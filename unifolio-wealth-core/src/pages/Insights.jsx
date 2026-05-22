@@ -112,8 +112,8 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
               </tr>
             </thead>
             <tbody>
-              {etf.underlyings.map(u => (
-                <tr key={u.ticker} className="border-t border-border/10">
+              {etf.underlyings.map((u, i) => (
+                <tr key={`${u.ticker}-${i}`} className="border-t border-border/10">
                   <td className="px-3 py-1.5" style={weightHeatStyle(u.weight, maxWeight)}>
                     <div className="flex items-center gap-1.5">
                       <span className={cn('font-mono font-semibold', u.overlapDirect ? 'text-amber-400' : 'text-foreground')}>{u.ticker}</span>
@@ -129,8 +129,8 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
           {etf.overlapTickers.length > 0 && (
             <div className="px-3 py-2 border-t border-border/20 bg-amber-500/5 flex flex-wrap gap-1.5 items-center">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">You also hold directly:</span>
-              {etf.overlapTickers.map(t => (
-                <span key={t} className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-mono font-semibold text-amber-300">{t}</span>
+              {etf.overlapTickers.map((t, i) => (
+                <span key={`${t}-${i}`} className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-mono font-semibold text-amber-300">{t}</span>
               ))}
             </div>
           )}
@@ -347,8 +347,8 @@ export default function Insights() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredExposure.slice(0, 60).map(row => (
-                        <tr key={row.ticker} className={cn('border-t border-border/10', row.totalPct > 8 && 'bg-amber-500/5')}>
+                      {filteredExposure.slice(0, 60).map((row, i) => (
+                        <tr key={`${row.ticker}-${i}`} className={cn('border-t border-border/10', row.totalPct > 8 && 'bg-amber-500/5')}>
                           <td className="px-3 py-1.5">
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono font-semibold text-foreground">{row.ticker}</span>
@@ -356,8 +356,8 @@ export default function Insights() {
                             </div>
                             {row.sources.length > 0 && (
                               <div className="flex flex-wrap gap-0.5 mt-0.5">
-                                {row.sources.slice(0, 3).map(s => (
-                                  <span key={s.etf} className="rounded bg-secondary border border-border/30 px-1 py-0 text-[8px] text-muted-foreground">{s.etf}</span>
+                                {row.sources.slice(0, 3).map((s, si) => (
+                                  <span key={`${s.etf}-${si}`} className="rounded bg-secondary border border-border/30 px-1 py-0 text-[8px] text-muted-foreground">{s.etf}</span>
                                 ))}
                                 {row.sources.length > 3 && <span className="text-[8px] text-muted-foreground">+{row.sources.length - 3}</span>}
                               </div>

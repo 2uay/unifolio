@@ -1157,7 +1157,7 @@ export default function Holdings() {
               />
               <tbody>
                 {/* Active holdings + nested realized positions */}
-                {displayHoldings.flatMap(h => {
+                {displayHoldings.flatMap((h, hIdx) => {
                   const acc = getAccount(h.account_id ?? h.accountId);
                   const inst = getInstitutionForAccount(h.account_id ?? h.accountId);
                   const nativeCurrency = h.currency || 'USD';
@@ -1188,7 +1188,7 @@ export default function Holdings() {
 
                   const rows = [
                     <tr
-                      key={h.id}
+                      key={`${h.id}-${hIdx}`}
                       style={heatmapEnabled ? heatmapStyle.bgStyle : {}}
                       className={cn(
                         'row-hover border-b border-border/50',
