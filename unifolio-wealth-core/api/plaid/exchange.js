@@ -1,4 +1,5 @@
 import { makePlaidClient, makeServiceSupabase, getAuthUser, cors } from './_client.js';
+import { syncItem } from './_sync-core.js';
 
 export default async function handler(req, res) {
   cors(res);
@@ -32,54 +33,42 @@ export default async function handler(req, res) {
     });
     if (upsertError) throw new Error(`DB upsert failed: ${upsertError.message}`);
 
-    // Trigger initial sync inline
-    await syncItem({ userId: user.id, itemId: item_id, accessToken: access_token, institutionName, supabase, plaid });
+    // Fetch institution logo if possible (optional metadata).
+    let institutionLogo = null;
+    if (institutionId) {
+      try {
+        const instRes = await plaid.institutionsGetById({
+          institution_id: institutionId,
+          country_codes: ['US', 'CA'],
+          options: { include_optional_metadata: true },
+        });
+        institutionLogo = instRes.data.institution?.logo || null;
+        if (institutionLogo) {
+          await supabase.from('plaid_items')
+            .update({ institution_logo: institutionLogo })
+            .eq('item_id', item_id);
+        }
+      } catch {
+        // logo is optional
+      }
+    }
+
+    // Initial sync via the shared core so transactions are imported on first
+    // connect (the previous inline path skipped investmentsTransactionsGet).
+    await syncItem({
+      userId: user.id,
+      itemId: item_id,
+      accessToken: access_token,
+      institutionId: institutionId || null,
+      institutionName,
+      institutionLogo,
+      plaid,
+      supabase,
+    });
 
     res.json({ itemId: item_id, success: true });
   } catch (err) {
     console.error('[Plaid exchange]', err?.response?.data || err.message);
     res.status(500).json({ error: err?.response?.data?.error_message || err.message || 'Exchange failed' });
   }
-}
-
-async function syncItem({ userId, itemId, accessToken, institutionName, supabase, plaid }) {
-  const { normalizePlaidData } = await import('../../src/lib/plaidNormalizer.js');
-
-  const [holdingsRes, accountsRes] = await Promise.all([
-    plaid.investmentsHoldingsGet({ access_token: accessToken }),
-    plaid.accountsGet({ access_token: accessToken }),
-  ]);
-
-  // Fetch institution logo if possible
-  let institutionLogo = null;
-  try {
-    const instRes = await plaid.institutionsGetById({
-      institution_id: holdingsRes.data.item?.institution_id || '',
-      country_codes: ['US', 'CA'],
-      options: { include_optional_metadata: true },
-    });
-    institutionLogo = instRes.data.institution?.logo || null;
-  } catch {
-    // logo is optional
-  }
-
-  const { institutions, accounts, holdings } = normalizePlaidData({
-    userId,
-    itemId,
-    institutionId: holdingsRes.data.item?.institution_id || null,
-    institutionName,
-    institutionLogo,
-    plaidAccounts: accountsRes.data.accounts,
-    plaidHoldings: holdingsRes.data.holdings,
-    plaidSecurities: holdingsRes.data.securities,
-  });
-
-  if (institutions.length) await supabase.from('institutions').upsert(institutions, { onConflict: 'id' });
-  if (accounts.length) await supabase.from('accounts').upsert(accounts, { onConflict: 'id' });
-  if (holdings.length) await supabase.from('holdings').upsert(holdings, { onConflict: 'id' });
-
-  // Update last_synced_at + institution logo
-  await supabase.from('plaid_items')
-    .update({ last_synced_at: new Date().toISOString(), status: 'active', institution_logo: institutionLogo })
-    .eq('item_id', itemId);
 }
