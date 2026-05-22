@@ -509,8 +509,17 @@ function daysBetweenDates(start, end) {
 function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}, institution = 'Interactive Brokers') {
   const realized = [];
   const lotsByTicker = {};
+  // Exclude FX / currency-conversion rows from realized-P/L FIFO. IBKR books FX
+  // trades with currency-pair tickers (EUR.USD, CAD.USD) and AssetClass CASH;
+  // they must not be lot-matched as equities. We key the exclusion on the row's
+  // type and asset class — NOT on the ticker containing a "." — because a
+  // dotted ticker is also how Canadian-listed equities (.TO/.NE/.V/.CN) and US
+  // dual-class shares (BRK.B) are spelled, and those are real realizable
+  // positions that must flow through the FIFO computation.
+  const isFxRow = t => t.type === 'Currency Conversion'
+    || String(t.assetClass || '').toUpperCase() === 'CASH';
   const sorted = [...trades]
-    .filter(t => t.ticker && !String(t.ticker).includes('.') && ['Buy', 'Sell'].includes(t.type))
+    .filter(t => t.ticker && !isFxRow(t) && ['Buy', 'Sell'].includes(t.type))
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 
   sorted.forEach(trade => {
