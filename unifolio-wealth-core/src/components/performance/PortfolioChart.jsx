@@ -309,8 +309,14 @@ export default function PortfolioChart() {
     });
   }, [baseSnapshots, activeBenchmarks, activeAccountIds, selectedAccounts, accountSnapshotMap, realBenchmarkSeries]);
 
+  // Benchmarks are only meaningful as a % comparison — plotting a raw-$ index
+  // line against the portfolio is nonsense (different scales). Force % mode
+  // whenever any benchmark is active; $ value stays available portfolio-only.
+  const benchmarksActive = activeBenchmarks.length > 0;
+  const effectiveViewMode = benchmarksActive ? 'pct' : viewMode;
+
   const displayData = useMemo(() => {
-    if (viewMode === 'dollar') return chartData;
+    if (effectiveViewMode === 'dollar') return chartData;
     const startRow = chartData[0] || {};
     return chartData.map(row => {
       const out = { date: row.date };
@@ -321,7 +327,7 @@ export default function PortfolioChart() {
       });
       return out;
     });
-  }, [chartData, viewMode]);
+  }, [chartData, effectiveViewMode]);
 
   const toggleBenchmark = (id) => {
     if (!validBenchmarkIds.has(id)) return;
@@ -341,11 +347,11 @@ export default function PortfolioChart() {
     });
   };
 
-  const tickFormatter = privacyMode ? () => '••••' : (viewMode === 'pct' ? v => v.toFixed(1) + '%' : v => '$' + (v / 1000).toFixed(0) + 'K');
+  const tickFormatter = privacyMode ? () => '••••' : (effectiveViewMode === 'pct' ? v => v.toFixed(1) + '%' : v => '$' + (v / 1000).toFixed(0) + 'K');
   const tooltipFormatter = (val, name) => {
     const label = name === 'portfolio' ? 'Portfolio' : (BENCHMARKS.find(b => b.id === name)?.label || name);
     if (privacyMode) return ['••••••', label];
-    return viewMode === 'pct' ? [val.toFixed(2) + '%', label] : [formatCurrency(val), label];
+    return effectiveViewMode === 'pct' ? [val.toFixed(2) + '%', label] : [formatCurrency(val), label];
   };
 
   const lineKeys = ['portfolio', ...activeBenchmarks.filter(id => validBenchmarkIds.has(id))];
@@ -360,7 +366,7 @@ export default function PortfolioChart() {
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Portfolio Value</h2>
           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">{displayCurrency}</span>
-          {viewMode === 'dollar' && isSample && (
+          {effectiveViewMode === 'dollar' && isSample && (
             <span className="flex items-center gap-1 text-[10px] text-amber-400/70">
               <AlertTriangle className="w-2.5 h-2.5" />
               <span className="hidden sm:inline">Uses latest available FX rate</span>
@@ -382,11 +388,15 @@ export default function PortfolioChart() {
           <div className="flex rounded-lg border border-border overflow-hidden text-xs">
             <button
               onClick={() => setViewMode('dollar')}
-              className={cn('px-3 py-1.5 transition-colors', viewMode === 'dollar' ? 'bg-primary text-white' : 'bg-secondary text-muted-foreground hover:text-foreground')}
+              disabled={benchmarksActive}
+              title={benchmarksActive ? 'Benchmarks compare as % return — clear benchmarks to view $ value' : undefined}
+              className={cn('px-3 py-1.5 transition-colors',
+                effectiveViewMode === 'dollar' ? 'bg-primary text-white' : 'bg-secondary text-muted-foreground hover:text-foreground',
+                benchmarksActive && 'opacity-40 cursor-not-allowed')}
             >$ Value</button>
             <button
               onClick={() => setViewMode('pct')}
-              className={cn('px-3 py-1.5 transition-colors', viewMode === 'pct' ? 'bg-primary text-white' : 'bg-secondary text-muted-foreground hover:text-foreground')}
+              className={cn('px-3 py-1.5 transition-colors', effectiveViewMode === 'pct' ? 'bg-primary text-white' : 'bg-secondary text-muted-foreground hover:text-foreground')}
             >% Return</button>
           </div>
           <Tabs value={period} onValueChange={setPeriod}>
