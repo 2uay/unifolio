@@ -21,7 +21,31 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 0 — Correctness: calculations & metrics (do first)
 
-- [ ] **T01 — Add Vitest + test the core holdings/transaction math.**
+- [ ] **T00 — Fix security currency mislabeling (USD securities shown as CAD).**
+  BUG: a USD-listed security (e.g. TTWO) displays its value in CAD — the number
+  is right, the currency label is wrong. ROOT CAUSE (already diagnosed): in
+  `src/lib/csvParser.js`, the currency fallback chains for securities/holdings/
+  transactions include the *account* currency — e.g.
+  `row.CurrencyPrimary || account.currency || 'USD'` (IBKR path, ~10 spots) and
+  several hard `|| 'CAD'` defaults (~6 spots). A security's NATIVE currency must
+  never inherit the account's denomination — a USD stock held in a CAD account
+  is still USD.
+  FIX:
+  - Remove `account.currency` from every *security/holding/transaction*
+    native-currency fallback. Derive currency from the broker's per-security
+    field (IBKR `CurrencyPrimary`; Wealthsimple `market price/value currency`);
+    when absent, resolve from the security's listing/exchange via
+    `listingResolver` (NASDAQ/NYSE → USD; TSX/Cboe Canada → CAD). Only a neutral
+    last-resort default if genuinely unknown.
+  - Replace hard `|| 'CAD'` security-currency defaults the same way.
+  - Do NOT change `account.currency` where it legitimately describes the account
+    entity itself or a cash balance — only the security-currency derivation.
+  - Verify with the `qa` sub-agent. Triple-check by grepping every `currency:`
+    and `listing_currency:` assignment in `csvParser.js` and confirming each
+    uses the security's own currency, never the account's.
+  This is money-correctness — get it exactly right.
+
+- [x] **T01 — Add Vitest + test the core holdings/transaction math.**
   Add `vitest` as a dev dependency, a `vitest.config.js`, and a `test` script to
   `unifolio-wealth-core/package.json`. Then write unit tests for
   `src/lib/transactionEngine.js` covering every column documented in
@@ -48,12 +72,12 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 1 — Safe hardening (low risk, merge fast)
 
-- [ ] **T04 — Replace the Base44 boilerplate README.**
+- [x] **T04 — Replace the Base44 boilerplate README.**
   `unifolio-wealth-core/README.md` still says "Welcome to your Base44 project."
   Write a real README: what Unifolio is, prerequisites, env vars, the
   dev/build/lint/typecheck/test commands, and the `src/` layout.
 
-- [ ] **T05 — Add `unifolio-wealth-core/.env.example`.**
+- [x] **T05 — Add `unifolio-wealth-core/.env.example`.**
   Document every env var the app reads. Frontend: `VITE_SUPABASE_URL`,
   `VITE_SUPABASE_ANON_KEY`, `VITE_FINNHUB_API_KEY`, `VITE_FRED_API_KEY`.
   Serverless (`api/`): `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV`,
@@ -103,7 +127,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 3 — Base44 removal
 
-- [ ] **T15 — Remove Base44 entirely, including its two dead pages.**
+- [x] **T15 — Remove Base44 entirely, including its two dead pages.** (PR #17)
   Both Base44-backed pages are already unreachable — `DebtsAndBalances`'s
   `/debts` route is commented out in `src/App.jsx`, and `PredictionMarkets` is
   not routed at all. In one branch/PR:
