@@ -248,7 +248,9 @@ function withAliases(holding, accountMap = {}) {
     dailyPnl: safeNumber(holding.daily_pnl_amount ?? holding.dailyPnl),
     daily_pnl_percent: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
     dailyPct: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
-    currency: holding.currency ?? account?.base_currency ?? 'USD',
+    // NOTE: `currency` is intentionally set once above to `correctedCurrency`.
+    // A duplicate `currency:` key here previously clobbered the corrected
+    // listing currency with the raw broker tag, defeating inferCanonicalCurrency.
     asset_class: holding.asset_class ?? holding.assetClass ?? 'Stock',
     assetClass: holding.asset_class ?? holding.assetClass ?? 'Stock',
     sector: holding.sector ?? 'Unknown',
