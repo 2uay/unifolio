@@ -1,23 +1,30 @@
-# Overnight task loop — runs ONE BACKLOG.md task per scheduled tick as a draft
-# PR. See BACKLOG.md and .claude/commands/next-task.md.
+# Overnight task loop — runs ONE BACKLOG.md task per run as a draft PR.
+# See BACKLOG.md and .claude/commands/next-task.md.
 #
-# The hourly schedule is ENABLED. The only remaining setup step:
-#   Add a repository secret named exactly  ANTHROPIC_API_KEY
-#   (Repo -> Settings -> Secrets and variables -> Actions -> New repository
-#   secret). Create the key at https://platform.claude.com — this billing is
-#   separate from your Claude subscription, so the loop runs continuously
-#   regardless of subscription usage limits.
+# COST: each run is a full Claude Code agent session billed to your
+# ANTHROPIC_API_KEY (pay-as-you-go API credits — separate from your Claude
+# subscription). Budget very roughly $1-5 per task run. This workflow is
+# therefore MANUAL-trigger only — it costs nothing until you start a run.
 #
-# Until the secret is added, scheduled runs fail harmlessly at the Claude step.
-# Once added, the loop runs hourly with no further action. You can also trigger
-# a run manually from the Actions tab ("Run workflow").
+# SETUP:
+#   1. Add an ANTHROPIC_API_KEY repo secret (Settings -> Secrets and variables
+#      -> Actions). Create the key at https://platform.claude.com.
+#   2. STRONGLY recommended: set a monthly spend limit on that key / workspace
+#      in the Anthropic Console, so a runaway loop can never exceed your budget.
+#   3. Run on demand: Actions tab -> "Overnight task loop" -> "Run workflow".
+#      Each click does exactly one backlog task.
+#
+# To run automatically on a clock, uncomment the `schedule:` block below — but
+# it will then run on that clock regardless of your subscription state, so it
+# can double-bill while you are also actively using Claude. Leave it commented
+# unless you specifically want that.
 
 name: Overnight task loop
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 * * * *"   # every hour, on the hour (UTC)
+  # schedule:
+  #   - cron: "0 * * * *"   # hourly — uncomment ONLY if you want clock-based runs
 
 permissions:
   contents: write
