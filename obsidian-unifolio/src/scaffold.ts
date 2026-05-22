@@ -5,6 +5,8 @@ import {
   CATEGORIES,
   BranchCategory,
   STATUS_META,
+  KB_FOLDERS,
+  KbFolder,
   branchById,
   branchesByCategory,
   dependentsOf,
@@ -28,6 +30,23 @@ export const planTemplatePath = (root: string) => `${templatesDir(root)}/Plan.md
 
 export const branchNotePath = (root: string, branch: Branch) =>
   `${branchesDir(root)}/${branch.name}.md`;
+
+export const kbDir = (root: string) => `${root}/Knowledge Base`;
+export const kbFolderDir = (root: string, folder: KbFolder) =>
+  `${kbDir(root)}/${folder.name}`;
+export const kbIndexPath = (root: string, folder: KbFolder) =>
+  `${kbFolderDir(root, folder)}/_Index.md`;
+export const kbIndexLink = (root: string, folder: KbFolder) =>
+  `${kbFolderDir(root, folder)}/_Index`;
+
+export const decisionsDir = (root: string) => `${kbDir(root)}/Decisions`;
+export const bugsDir = (root: string) => `${kbDir(root)}/Bugs`;
+export const sessionsDir = (root: string) => `${kbDir(root)}/Sessions`;
+
+export const masterContextPath = (root: string) => `${root}/MASTER_CONTEXT.md`;
+export const decisionTemplatePath = (root: string) => `${templatesDir(root)}/Decision.md`;
+export const bugTemplatePath = (root: string) => `${templatesDir(root)}/Bug.md`;
+export const sessionTemplatePath = (root: string) => `${templatesDir(root)}/Session.md`;
 
 // ─── Vault helpers ────────────────────────────────────────────────────────
 
@@ -148,6 +167,7 @@ function renderHqNote(settings: UnifolioSettings): string {
     "- ▶️ [[Roadmap]] — what is Now / Next / Later",
     "- 💡 [[Ideas Inbox]] — capture and triage ideas",
     `- 📊 \`${portfolioDir(settings.rootFolder)}/\` — imported portfolio snapshots`,
+    "- 🧠 [[MASTER_CONTEXT]] — the deeper engineering source of truth",
     "",
     "## Branches",
     "",
@@ -160,6 +180,14 @@ function renderHqNote(settings: UnifolioSettings): string {
     });
     lines.push("");
   });
+
+  lines.push("## Knowledge base", "");
+  KB_FOLDERS.forEach((f) => {
+    lines.push(
+      `- ${f.icon} [[${kbIndexLink(settings.rootFolder, f)}|${f.name}]] — ${f.purpose}`,
+    );
+  });
+  lines.push("");
 
   lines.push(
     "## Map",
@@ -360,6 +388,244 @@ export function renderPlanNote(
   ].join("\n");
 }
 
+// ─── Knowledge base renderers ─────────────────────────────────────────────
+
+function renderMasterContext(settings: UnifolioSettings): string {
+  const root = settings.rootFolder;
+  return [
+    "---",
+    "type: unifolio-master-context",
+    "tags: [unifolio]",
+    "---",
+    "",
+    "# 🧠 MASTER_CONTEXT",
+    "",
+    "> The human-readable source of truth for Unifolio. Start here.",
+    "",
+    "**For Claude / AI:** the file Claude Code reads automatically is `CLAUDE.md`",
+    "at the repo root — keep that one lean and factual. This note is the deeper,",
+    "evolving context for you.",
+    "",
+    "## Quick links",
+    "- 🧭 [[Unifolio HQ]] — branch index + map",
+    "- 🗺️ [[Unifolio Map.canvas|The canvas]]",
+    "- ▶️ [[Roadmap]]",
+    "- 💡 [[Ideas Inbox]]",
+    "",
+    "## Knowledge base",
+    ...KB_FOLDERS.map(
+      (f) => `- ${f.icon} [[${kbIndexLink(root, f)}|${f.name}]] — ${f.purpose}`,
+    ),
+    "",
+    "## How to keep this useful",
+    "- One topic per note. Link liberally.",
+    "- Log every durable decision in **Decisions/** as an ADR.",
+    "- Start each work session with a note in **Sessions/**.",
+    "- When something breaks, file it in **Bugs/**.",
+    "- Keep the repo's `CLAUDE.md` in sync with what stabilises here.",
+    "",
+  ].join("\n");
+}
+
+function renderKbIndex(folder: KbFolder): string {
+  const hints: Record<string, string> = {
+    Decisions: "Run **Unifolio: New decision** to add an Architecture Decision Record.",
+    Bugs: "Run **Unifolio: New bug** to file a defect.",
+    Sessions: "Run **Unifolio: New session log** to start a session note.",
+  };
+  return [
+    "---",
+    "type: unifolio-kb-index",
+    `kb: ${folder.name.toLowerCase()}`,
+    "tags: [unifolio/kb]",
+    "---",
+    "",
+    `# ${folder.icon} ${folder.name}`,
+    "",
+    `> ${folder.purpose}`,
+    "",
+    hints[folder.name] ?? "Add notes to this folder — one topic per note, link liberally.",
+    "",
+  ].join("\n");
+}
+
+export function renderDecisionNote(
+  _settings: UnifolioSettings,
+  title: string,
+  branch: Branch | null,
+  status: string,
+): string {
+  return [
+    "---",
+    "type: unifolio-decision",
+    `branch: ${branch ? branch.id : ""}`,
+    `status: ${status}`,
+    `created: ${today()}`,
+    "tags: [unifolio/decision]",
+    "---",
+    "",
+    `# ⚖️ ${title}`,
+    "",
+    `**Status:** ${status} · **Branch:** ${branch ? `[[${branch.name}]]` : "_unassigned_"} · **Date:** ${today()}`,
+    "",
+    "## Context",
+    "_What forced this decision? What constraints are in play?_",
+    "",
+    "## Decision",
+    "_What we are doing._",
+    "",
+    "## Consequences",
+    "_What this makes easy, what it makes hard, what we accept._",
+    "",
+    "## Alternatives considered",
+    "- ",
+    "",
+  ].join("\n");
+}
+
+export function renderBugNote(
+  _settings: UnifolioSettings,
+  title: string,
+  branch: Branch | null,
+  severity: string,
+): string {
+  return [
+    "---",
+    "type: unifolio-bug",
+    `branch: ${branch ? branch.id : ""}`,
+    `severity: ${severity}`,
+    "status: open",
+    `created: ${today()}`,
+    "tags: [unifolio/bug]",
+    "---",
+    "",
+    `# 🐞 ${title}`,
+    "",
+    `**Severity:** ${severity} · **Status:** open · **Branch:** ${branch ? `[[${branch.name}]]` : "_unassigned_"}`,
+    "",
+    "## Symptom",
+    "_What the user sees._",
+    "",
+    "## Repro steps",
+    "1. ",
+    "",
+    "## Expected vs actual",
+    "- Expected: ",
+    "- Actual: ",
+    "",
+    "## Root cause",
+    "_Filled once diagnosed._",
+    "",
+    "## Fix",
+    "- [ ] ",
+    "",
+  ].join("\n");
+}
+
+export function renderSessionNote(): string {
+  return [
+    "---",
+    "type: unifolio-session",
+    `date: ${today()}`,
+    "tags: [unifolio/session]",
+    "---",
+    "",
+    `# 📓 Session — ${today()}`,
+    "",
+    "## Focus",
+    "_What this session is about._",
+    "",
+    "## What changed",
+    "- ",
+    "",
+    "## Decisions",
+    "_Log anything durable as a note in Decisions/._",
+    "",
+    "## Open threads → next session",
+    "- ",
+    "",
+    "## Links",
+    "- ",
+    "",
+  ].join("\n");
+}
+
+function renderDecisionTemplate(): string {
+  return [
+    "---",
+    "type: unifolio-decision",
+    "branch: ",
+    "status: Proposed",
+    "created: ",
+    "tags: [unifolio/decision]",
+    "---",
+    "",
+    "# ⚖️ {{title}}",
+    "",
+    "## Context",
+    "",
+    "## Decision",
+    "",
+    "## Consequences",
+    "",
+    "## Alternatives considered",
+    "- ",
+    "",
+  ].join("\n");
+}
+
+function renderBugTemplate(): string {
+  return [
+    "---",
+    "type: unifolio-bug",
+    "branch: ",
+    "severity: Medium",
+    "status: open",
+    "created: ",
+    "tags: [unifolio/bug]",
+    "---",
+    "",
+    "# 🐞 {{title}}",
+    "",
+    "## Symptom",
+    "",
+    "## Repro steps",
+    "1. ",
+    "",
+    "## Expected vs actual",
+    "",
+    "## Root cause",
+    "",
+    "## Fix",
+    "- [ ] ",
+    "",
+  ].join("\n");
+}
+
+function renderSessionTemplate(): string {
+  return [
+    "---",
+    "type: unifolio-session",
+    "date: ",
+    "tags: [unifolio/session]",
+    "---",
+    "",
+    "# 📓 Session — {{date}}",
+    "",
+    "## Focus",
+    "",
+    "## What changed",
+    "- ",
+    "",
+    "## Decisions",
+    "- ",
+    "",
+    "## Open threads → next session",
+    "- ",
+    "",
+  ].join("\n");
+}
+
 // ─── Workspace setup ──────────────────────────────────────────────────────
 
 export interface SetupResult {
@@ -383,8 +649,12 @@ export async function setupWorkspace(
     plansDir(root),
     portfolioDir(root),
     templatesDir(root),
+    kbDir(root),
   ]) {
     await ensureFolder(app, dir);
+  }
+  for (const folder of KB_FOLDERS) {
+    await ensureFolder(app, kbFolderDir(root, folder));
   }
 
   const track = (r: { created: boolean }) => (r.created ? created++ : skipped++);
@@ -396,6 +666,14 @@ export async function setupWorkspace(
   track(await ensureFile(app, ideasInboxPath(root), renderIdeasInbox(settings)));
   track(await ensureFile(app, ideaTemplatePath(root), renderIdeaTemplate(settings)));
   track(await ensureFile(app, planTemplatePath(root), renderPlanTemplate()));
+  track(await ensureFile(app, decisionTemplatePath(root), renderDecisionTemplate()));
+  track(await ensureFile(app, bugTemplatePath(root), renderBugTemplate()));
+  track(await ensureFile(app, sessionTemplatePath(root), renderSessionTemplate()));
+
+  for (const folder of KB_FOLDERS) {
+    track(await ensureFile(app, kbIndexPath(root, folder), renderKbIndex(folder)));
+  }
+  track(await ensureFile(app, masterContextPath(root), renderMasterContext(settings)));
 
   const hq = await ensureFile(app, hqNotePath(root), renderHqNote(settings));
   track(hq);

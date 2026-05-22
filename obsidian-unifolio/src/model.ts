@@ -281,6 +281,58 @@ export const BRANCHES: Branch[] = [
   },
 ];
 
+// ─── Knowledge base ───────────────────────────────────────────────────────
+// The engineering-memory layer: durable notes Claude and you both rely on.
+
+export interface KbFolder {
+  name: string;
+  icon: string;
+  purpose: string;
+}
+
+export const KB_FOLDERS: KbFolder[] = [
+  {
+    name: "Vision",
+    icon: "✨",
+    purpose: "What Unifolio is, who it serves, and what it must never become.",
+  },
+  {
+    name: "Architecture",
+    icon: "🏛️",
+    purpose: "How the system is built — engines, contexts, data flow, trade-offs.",
+  },
+  {
+    name: "APIs",
+    icon: "🔌",
+    purpose: "Plaid, Finnhub, Base44, Supabase, FX feeds — contracts and quirks.",
+  },
+  {
+    name: "Infra",
+    icon: "⚙️",
+    purpose: "Hosting, environments, secrets, build and deploy pipeline.",
+  },
+  {
+    name: "Deployments",
+    icon: "🚀",
+    purpose: "A log of releases — what shipped, when, and what broke.",
+  },
+  {
+    name: "Bugs",
+    icon: "🐞",
+    purpose: "Tracked defects — symptom, root cause, fix, status.",
+  },
+  {
+    name: "Decisions",
+    icon: "⚖️",
+    purpose: "Architecture Decision Records — context, the call, consequences.",
+  },
+  {
+    name: "Sessions",
+    icon: "📓",
+    purpose: "Per-session work logs so context survives between sessions.",
+  },
+];
+
 export function branchById(id: string): Branch | undefined {
   return BRANCHES.find((b) => b.id === id);
 }

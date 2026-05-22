@@ -1,6 +1,6 @@
 {
   "name": "obsidian-unifolio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Unifolio Workspace plugin for Obsidian — branches on a canvas, idea/plan capture, portfolio import.",
   "main": "main.js",
   "scripts": {

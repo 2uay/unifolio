@@ -12,6 +12,7 @@ Running **Unifolio: Set up workspace** scaffolds this structure in your vault:
 
 ```
 Unifolio/
+├── MASTER_CONTEXT.md       — human-readable source of truth, links everything
 ├── Unifolio HQ.md          — dashboard: branch index + mermaid map + how-to
 ├── Unifolio Map.canvas     — the Figma-style board (see below)
 ├── Branches/               — one note per arm of the product (12 of them)
@@ -20,8 +21,15 @@ Unifolio/
 ├── Plans/
 │   └── Roadmap.md          — Now / Next / Later / Live
 ├── Portfolio/              — populated by the JSON import
-└── Templates/              — Idea + Plan templates for the core Templates plugin
+├── Knowledge Base/         — the engineering memory layer
+│   ├── Vision/   Architecture/   APIs/   Infra/
+│   └── Deployments/   Bugs/   Decisions/   Sessions/
+└── Templates/              — Idea/Plan/Decision/Bug/Session templates
 ```
+
+Each Knowledge Base folder has an `_Index.md` explaining what belongs there. The
+repo's `CLAUDE.md` stays the lean, auto-loaded source of truth for Claude Code;
+`MASTER_CONTEXT.md` is the deeper, evolving context for you.
 
 ### The map (`Unifolio Map.canvas`)
 
@@ -43,10 +51,13 @@ Open the command palette and search `Unifolio`:
 
 | Command | What it does |
 |---|---|
-| Set up workspace | Creates the folder structure, branch notes, and canvas (never overwrites your edits) |
+| Set up workspace | Creates the folders, branch notes, knowledge base, and canvas (never overwrites your edits) |
 | Rebuild map (canvas) | Regenerates `Unifolio Map.canvas` from the current branch model |
 | New idea | Capture an idea against a branch, with an impact rating |
 | New plan | Draft a Now / Next / Later plan |
+| New decision | Record an Architecture Decision Record in `Knowledge Base/Decisions/` |
+| New bug | File a defect in `Knowledge Base/Bugs/` with a severity |
+| New session log | Start a dated work-session note in `Knowledge Base/Sessions/` |
 | Import portfolio JSON | Paste a Unifolio Full JSON Backup → snapshot + holdings + transactions notes |
 | Open HQ / Open map | Jump to the HQ note or the canvas |
 

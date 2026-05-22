@@ -1,15 +1,22 @@
 import { Modal, Notice, Plugin, Setting, TFile, normalizePath } from "obsidian";
 import { DEFAULT_SETTINGS, UnifolioSettings, UnifolioSettingTab } from "./settings";
 import {
+  bugsDir,
   canvasPath,
+  decisionsDir,
   ensureFile,
   ensureFolder,
   hqNotePath,
   ideasDir,
   plansDir,
+  renderBugNote,
+  renderDecisionNote,
   renderIdeaNote,
   renderPlanNote,
+  renderSessionNote,
+  sessionsDir,
   setupWorkspace,
+  today,
 } from "./scaffold";
 import { buildCanvas } from "./canvas";
 import { importPortfolio } from "./portfolio";
@@ -24,35 +31,26 @@ export default class UnifolioPlugin extends Plugin {
 
     this.addRibbonIcon("compass", "Unifolio workspace", () => this.openOrSetup());
 
-    this.addCommand({
-      id: "setup-workspace",
-      name: "Set up workspace",
-      callback: () => this.runSetup(),
-    });
-    this.addCommand({
-      id: "rebuild-map",
-      name: "Rebuild map (canvas)",
-      callback: () => this.rebuildMap(),
-    });
-    this.addCommand({
-      id: "open-hq",
-      name: "Open HQ",
-      callback: () => this.openOrSetup(),
-    });
+    this.addCommand({ id: "setup-workspace", name: "Set up workspace", callback: () => this.runSetup() });
+    this.addCommand({ id: "rebuild-map", name: "Rebuild map (canvas)", callback: () => this.rebuildMap() });
+    this.addCommand({ id: "open-hq", name: "Open HQ", callback: () => this.openOrSetup() });
     this.addCommand({
       id: "open-map",
       name: "Open map (canvas)",
       callback: () => this.openFile(canvasPath(this.settings.rootFolder)),
     });
+    this.addCommand({ id: "new-idea", name: "New idea", callback: () => new CaptureModal(this, IDEA).open() });
+    this.addCommand({ id: "new-plan", name: "New plan", callback: () => new CaptureModal(this, PLAN).open() });
     this.addCommand({
-      id: "new-idea",
-      name: "New idea",
-      callback: () => new IdeaModal(this).open(),
+      id: "new-decision",
+      name: "New decision",
+      callback: () => new CaptureModal(this, DECISION).open(),
     });
+    this.addCommand({ id: "new-bug", name: "New bug", callback: () => new CaptureModal(this, BUG).open() });
     this.addCommand({
-      id: "new-plan",
-      name: "New plan",
-      callback: () => new PlanModal(this).open(),
+      id: "new-session",
+      name: "New session log",
+      callback: () => this.newSessionLog(),
     });
     this.addCommand({
       id: "import-portfolio",
@@ -111,6 +109,18 @@ export default class UnifolioPlugin extends Plugin {
     }
   }
 
+  async newSessionLog(): Promise<void> {
+    try {
+      const path = await this.uniquePath(
+        sessionsDir(this.settings.rootFolder),
+        `Session ${today()}`,
+      );
+      await this.createAndOpen(path, renderSessionNote());
+    } catch (e) {
+      new Notice(`Could not create session log: ${(e as Error).message}`);
+    }
+  }
+
   // ─── File helpers ───────────────────────────────────────────────────────
 
   async openFile(path: string): Promise<void> {
@@ -145,89 +155,74 @@ export default class UnifolioPlugin extends Plugin {
   }
 }
 
-// ─── Idea capture ─────────────────────────────────────────────────────────
+// ─── Capture (idea / plan / decision / bug) ───────────────────────────────
 
-class IdeaModal extends Modal {
-  private plugin: UnifolioPlugin;
-  private title = "";
-  private branchId = "";
-  private impact = "Medium";
-
-  constructor(plugin: UnifolioPlugin) {
-    super(plugin.app);
-    this.plugin = plugin;
-  }
-
-  onOpen(): void {
-    const { contentEl } = this;
-    contentEl.addClass("unifolio-modal");
-    contentEl.createEl("h3", { text: "💡 New Unifolio idea" });
-
-    new Setting(contentEl).setName("Idea").addText((t) => {
-      t.setPlaceholder("Short title…").onChange((v) => (this.title = v));
-      window.setTimeout(() => t.inputEl.focus(), 0);
-    });
-
-    new Setting(contentEl).setName("Branch").addDropdown((d) => {
-      d.addOption("", "— unassigned —");
-      BRANCHES.forEach((b) => d.addOption(b.id, `${b.icon} ${b.name}`));
-      d.onChange((v) => (this.branchId = v));
-    });
-
-    new Setting(contentEl).setName("Impact").addDropdown((d) => {
-      ["High", "Medium", "Low"].forEach((x) => d.addOption(x, x));
-      d.setValue(this.impact);
-      d.onChange((v) => (this.impact = v));
-    });
-
-    new Setting(contentEl).addButton((b) =>
-      b
-        .setButtonText("Create idea")
-        .setCta()
-        .onClick(() => this.submit()),
-    );
-  }
-
-  private async submit(): Promise<void> {
-    if (!this.title.trim()) {
-      new Notice("Give the idea a title.");
-      return;
-    }
-    const branch: Branch | null = branchById(this.branchId) ?? null;
-    const content = renderIdeaNote(this.plugin.settings, this.title.trim(), branch, this.impact);
-    const path = await this.plugin.uniquePath(
-      ideasDir(this.plugin.settings.rootFolder),
-      this.title.trim(),
-    );
-    this.close();
-    await this.plugin.createAndOpen(path, content);
-  }
-
-  onClose(): void {
-    this.contentEl.empty();
-  }
+interface CaptureKind {
+  heading: string;
+  placeholder: string;
+  extraLabel: string;
+  extraOptions: string[];
+  dir: (s: UnifolioSettings) => string;
+  build: (s: UnifolioSettings, title: string, branch: Branch | null, extra: string) => string;
 }
 
-// ─── Plan capture ─────────────────────────────────────────────────────────
+const IDEA: CaptureKind = {
+  heading: "💡 New Unifolio idea",
+  placeholder: "Short title…",
+  extraLabel: "Impact",
+  extraOptions: ["High", "Medium", "Low"],
+  dir: (s) => ideasDir(s.rootFolder),
+  build: (s, t, b, x) => renderIdeaNote(s, t, b, x),
+};
 
-class PlanModal extends Modal {
+const PLAN: CaptureKind = {
+  heading: "🗺️ New Unifolio plan",
+  placeholder: "What are you planning?",
+  extraLabel: "Horizon",
+  extraOptions: ["Now", "Next", "Later"],
+  dir: (s) => plansDir(s.rootFolder),
+  build: (_s, t, b, x) => renderPlanNote(t, b, x),
+};
+
+const DECISION: CaptureKind = {
+  heading: "⚖️ New decision (ADR)",
+  placeholder: "The decision, stated as a title…",
+  extraLabel: "Status",
+  extraOptions: ["Proposed", "Accepted", "Superseded"],
+  dir: (s) => decisionsDir(s.rootFolder),
+  build: (s, t, b, x) => renderDecisionNote(s, t, b, x),
+};
+
+const BUG: CaptureKind = {
+  heading: "🐞 New bug",
+  placeholder: "Short description of the bug…",
+  extraLabel: "Severity",
+  extraOptions: ["Critical", "High", "Medium", "Low"],
+  dir: (s) => bugsDir(s.rootFolder),
+  build: (s, t, b, x) => renderBugNote(s, t, b, x),
+};
+
+class CaptureModal extends Modal {
   private plugin: UnifolioPlugin;
+  private kind: CaptureKind;
   private title = "";
   private branchId = "";
-  private horizon = "Next";
+  private extra: string;
 
-  constructor(plugin: UnifolioPlugin) {
+  constructor(plugin: UnifolioPlugin, kind: CaptureKind) {
     super(plugin.app);
     this.plugin = plugin;
+    this.kind = kind;
+    this.extra = kind.extraOptions[0];
   }
 
   onOpen(): void {
     const { contentEl } = this;
     contentEl.addClass("unifolio-modal");
-    contentEl.createEl("h3", { text: "🗺️ New Unifolio plan" });
+    contentEl.createEl("h3", { text: this.kind.heading });
 
-    new Setting(contentEl).setName("Plan").addText((t) => {
-      t.setPlaceholder("What are you planning?").onChange((v) => (this.title = v));
+    new Setting(contentEl).setName("Title").addText((t) => {
+      t.setPlaceholder(this.kind.placeholder).onChange((v) => (this.title = v));
       window.setTimeout(() => t.inputEl.focus(), 0);
     });
 
@@ -237,15 +232,15 @@ class PlanModal extends Modal {
       d.onChange((v) => (this.branchId = v));
     });
 
-    new Setting(contentEl).setName("Horizon").addDropdown((d) => {
-      ["Now", "Next", "Later"].forEach((x) => d.addOption(x, x));
-      d.setValue(this.horizon);
-      d.onChange((v) => (this.horizon = v));
+    new Setting(contentEl).setName(this.kind.extraLabel).addDropdown((d) => {
+      this.kind.extraOptions.forEach((o) => d.addOption(o, o));
+      d.setValue(this.extra);
+      d.onChange((v) => (this.extra = v));
     });
 
     new Setting(contentEl).addButton((b) =>
       b
-        .setButtonText("Create plan")
+        .setButtonText("Create")
         .setCta()
         .onClick(() => this.submit()),
     );
@@ -253,13 +248,13 @@ class PlanModal extends Modal {
 
   private async submit(): Promise<void> {
     if (!this.title.trim()) {
-      new Notice("Give the plan a title.");
+      new Notice("Give it a title.");
       return;
     }
     const branch: Branch | null = branchById(this.branchId) ?? null;
-    const content = renderPlanNote(this.title.trim(), branch, this.horizon);
+    const content = this.kind.build(this.plugin.settings, this.title.trim(), branch, this.extra);
     const path = await this.plugin.uniquePath(
-      plansDir(this.plugin.settings.rootFolder),
+      this.kind.dir(this.plugin.settings),
       this.title.trim(),
     );
     this.close();
