@@ -80,7 +80,6 @@ const AuthenticatedApp = () => {
         <Route path="/" element={<Dashboard />} />
         <Route path="/holdings" element={<Holdings />} />
         <Route path="/accounts" element={<Accounts />} />
-        {/* <Route path="/debts" element={<DebtsAndBalances />} /> */}
         <Route path="/performance" element={<Performance />} />
         <Route path="/transactions" element={<Transactions />} />
         <Route path="/insights" element={<Insights />} />
