@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/lib/ThemeContext';
+import { useMotion } from '@/lib/MotionContext';
 
 // ── Login page bumper-car floater seed ────────────────────────────────────
 // Opacity halved from the original spec so the floaters feel like a lit
@@ -612,6 +613,7 @@ function RibbonBackground({ className }) {
 // ── Main export ────────────────────────────────────────────────────────────
 export default function ThemedWaveBackground({ className = '', intensity = 'default', variant = 'waves', density = 'app' }) {
   const { selectedTheme, chartColors } = useTheme();
+  const { lowMotion } = useMotion();
   const isRainbow = selectedTheme === 'rainbow';
   const strong = intensity === 'strong';
 
@@ -640,7 +642,7 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
     });
     ro.observe(el);
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches || lowMotion;
 
     const onMove = (e) => {
       const s = animState.current;
@@ -720,7 +722,7 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
       cancelAnimationFrame(animState.current.frame);
       ro.disconnect();
     };
-  }, []);
+  }, [lowMotion]);
 
   const { w, h } = dims;
   const s = animState.current;

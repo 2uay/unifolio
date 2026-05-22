@@ -10,6 +10,7 @@ import { CurrencyProvider } from '@/lib/CurrencyContext';
 import { PrivacyProvider } from '@/lib/PrivacyContext.jsx';
 import { ResearchWindowProvider } from '@/lib/ResearchWindowContext';
 import { ThemeProvider } from '@/lib/ThemeContext';
+import { MotionProvider } from '@/lib/MotionContext';
 import { LiveDataProvider } from '@/lib/LiveDataContext';
 import { SecondaryColorsProvider } from '@/lib/SecondaryColorsContext';
 import { AccentBarsProvider } from '@/lib/AccentBarsContext';
@@ -116,6 +117,7 @@ const AuthenticatedApp = () => {
 function App() {
   return (
     <ErrorBoundary>
+      <MotionProvider>
       <ThemeProvider>
         <SecondaryColorsProvider>
           <AccentBarsProvider>
@@ -151,6 +153,7 @@ function App() {
           </AccentBarsProvider>
         </SecondaryColorsProvider>
       </ThemeProvider>
+      </MotionProvider>
     </ErrorBoundary>
   );
 }

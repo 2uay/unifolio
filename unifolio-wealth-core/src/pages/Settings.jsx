@@ -12,6 +12,7 @@ import { getCurrencyRates, FX_PROVIDER, FX_IS_SAMPLE } from '@/lib/exchangeRates
 import { useAuth } from '@/lib/AuthContext';
 import { useLiveData } from '@/lib/LiveDataContext';
 import { useAccentBars } from '@/lib/AccentBarsContext';
+import { useMotion } from '@/lib/MotionContext';
 import Avatar from '@/components/shared/Avatar';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
 import { cn } from '@/lib/utils';
@@ -26,6 +27,7 @@ export default function Settings() {
   const { user, fullName, logout, sendPasswordReset, isAuthenticated } = useAuth();
   const { liveDataEnabled, setLiveDataEnabled } = useLiveData();
   const { accentBarsEnabled, toggleAccentBars } = useAccentBars();
+  const { lowMotion, setLowMotion } = useMotion();
   const [excludedAccounts, setExcludedAccounts] = useState([]);
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [priceAlerts, setPriceAlerts] = useState(true);
@@ -137,6 +139,13 @@ export default function Settings() {
                window.dispatchEvent(new CustomEvent('unifolio:cursor-pref-changed'));
              }}
            />
+         </div>
+         <div className="flex items-center justify-between rounded-lg border border-border/50 bg-secondary/20 px-3 py-2">
+           <div>
+             <p className="text-sm font-medium">Low-Movement Mode</p>
+             <p className="text-xs text-muted-foreground">Turns off animations, the 3D login scene, and background motion. Recommended on older or slower machines.</p>
+           </div>
+           <ThemedSwitch checked={lowMotion} onCheckedChange={setLowMotion} />
          </div>
        </div>
 

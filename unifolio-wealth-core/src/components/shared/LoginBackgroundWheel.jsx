@@ -1,5 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState, useMemo } from 'react';
 import { useTheme } from '@/lib/ThemeContext';
+import { useMotion } from '@/lib/MotionContext';
 
 const N_DOTS = 24;
 const CX = 50;
@@ -14,6 +15,7 @@ function randomColor() {
 
 const LoginBackgroundWheel = forwardRef(function LoginBackgroundWheel({ hovered = false }, ref) {
   const { chartColors } = useTheme();
+  const { lowMotion } = useMotion();
   const dotsRef = useRef(null);
   const stateRef = useRef({
     angle: 0, speed: BASE_SPEED, lastTime: null, frame: null, reducedMotion: false,
@@ -41,7 +43,7 @@ const LoginBackgroundWheel = forwardRef(function LoginBackgroundWheel({ hovered 
     if (typeof window === 'undefined') return undefined;
     const state = stateRef.current;
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    state.reducedMotion = media.matches;
+    state.reducedMotion = media.matches || lowMotion;
     if (state.reducedMotion) return undefined;
 
     const tick = (time) => {
@@ -73,7 +75,7 @@ const LoginBackgroundWheel = forwardRef(function LoginBackgroundWheel({ hovered 
       state.frame = null;
       state.lastTime = null;
     };
-  }, [breathePhases]);
+  }, [breathePhases, lowMotion]);
 
   const handleDotClick = (i, e) => {
     e.stopPropagation();
