@@ -151,7 +151,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   page renders, demo-mode entry works, and primary navigation between pages
   works. Keep it a lightweight, reliable smoke suite — not exhaustive coverage.
 
-- [ ] **D3 — Fix MFA bypass at sign-in (BUG-AUDIT B1, HIGH / security).**
+- [x] **D3 — Fix MFA bypass at sign-in (BUG-AUDIT B1, HIGH / security).** (PR #26)
   A user with TOTP/MFA enrolled reaches the full app with only a password.
   Supabase returns an AAL1 session on sign-in; `AuthenticatedApp` swaps to the
   routed app the instant `isAuthenticated` flips, unmounting `Welcome` before
