@@ -1,63 +1,66 @@
 ---
-description: Complete the single highest-priority task from BACKLOG.md as its own draft PR
+description: Complete one backlog task cumulatively on the persistent claude/autodev branch, recording progress
 ---
 
-Complete exactly ONE task from the autonomous backlog, then stop.
+Complete exactly ONE task from the backlog, building on all prior work, then stop.
+
+This loop is RECURSIVE. Every run works on the persistent `claude/autodev`
+branch — which carries all accumulated work — and records what it did in
+`PROGRESS.md`. Each run builds on the last; it never restarts from scratch.
 
 ## Steps
 
-1. **Pick the task.** Read `BACKLOG.md` at the repo root. Find the FIRST task
-   that is unchecked `[ ]` and is NOT marked `🚧 BLOCKED`.
-   - If one exists, continue to step 2.
-   - If NONE exists, do a **replenish pass** instead, so the loop never idles:
-     review `docs/BUG-AUDIT.md`, `docs/CALC-AUDIT.md`, and `docs/IMPROVEMENTS.md`
-     (if present) for findings not yet turned into tasks, and scan the codebase
-     for genuine, high-value improvements aligned with Unifolio's direction —
-     an institution-grade fintech product: correctness, reliability, security,
-     performance, UX polish, and new user-facing value. Append 4-6 concrete,
-     well-scoped `[ ]` tasks to `BACKLOG.md` (real, specific work — never
-     filler), plus one fresh `INT` integration task at the very end. Commit
-     `BACKLOG.md` to `main`, output `Backlog replenished`, and STOP — the next
-     run executes the new tasks.
+1. **Sync the cumulative branch.** `git fetch origin`. Check out `claude/autodev`
+   — if it does not exist, create it from `origin/main`. Merge `origin/main`
+   into it so it absorbs anything the owner has merged since. Resolve any
+   conflict conservatively (prefer keeping the app building).
 
-2. **Start clean.** `git checkout main && git pull`. Then create a branch named
-   `claude/auto/<task-id>-<short-slug>` (e.g. `claude/auto/t01-vitest`).
+2. **Load memory.** Read `BACKLOG.md` and `PROGRESS.md` at the repo root.
+   `PROGRESS.md` is the recorded history of every prior run — read it so you
+   build on past work and decisions instead of repeating or undoing them.
 
-3. **Prepare deps.** If `unifolio-wealth-core/node_modules` is missing, run
-   `npm install` there first.
+3. **Pick the task.** Find the FIRST unchecked `[ ]`, non-`🚧 BLOCKED` task in
+   `BACKLOG.md`.
+   - If one exists, continue to step 4.
+   - If NONE exists, do a **replenish pass**: review `docs/BUG-AUDIT.md`,
+     `docs/CALC-AUDIT.md`, `docs/IMPROVEMENTS.md` and the codebase for genuine,
+     high-value improvements aligned with Unifolio's direction — an institution-
+     grade fintech product: correctness, reliability, security, performance, UX
+     polish, and new user-facing value. Append 4-6 concrete, well-scoped `[ ]`
+     tasks to `BACKLOG.md` (real work, never filler). Commit `BACKLOG.md` to
+     `claude/autodev`, push, output `Backlog replenished`, and STOP. The next
+     run executes them — so there are always next tasks.
 
-4. **Do the task — only that task.** Stay strictly in scope. No drive-by
-   refactors, no unrelated cleanup, no scope creep. Fix only what the task
-   names; pre-existing lint/type noise elsewhere is out of scope.
+4. **Prepare deps.** If `unifolio-wealth-core/node_modules` is missing, run
+   `npm install` there.
 
-5. **Verify.** In `unifolio-wealth-core/`:
-   - `npm run build` MUST succeed. This is the hard gate.
-   - Run `npm run lint`. Your change must not introduce NEW errors versus
-     `main` (the repo may already have warnings — not yours to fix here).
-   - If a `test` script exists, `npm run test` must pass.
-   If you cannot clear these, go to step 8.
+5. **Do the task — only that task.** Stay strictly in scope. You are working
+   directly on `claude/autodev`, on top of all prior accumulated work.
 
-6. **Self-review.** Have the `review` sub-agent critique your diff and address
-   every blocking finding. If the task touches money math, tax logic, metrics,
-   or data correctness, also run the `qa` sub-agent.
+6. **Verify.** In `unifolio-wealth-core/`: `npm run build` MUST succeed; no NEW
+   lint errors versus the branch baseline; `npm run test` must pass if a `test`
+   script exists.
+   - If you CANNOT make it pass: `git reset --hard` to discard your changes so
+     `claude/autodev` stays green for the next run, mark the task `[~]` in
+     `BACKLOG.md` with a one-line reason, commit that, push, and STOP.
 
-7. **Open a draft PR.** Commit, push with `-u origin <branch>`, and open a
-   **draft** PR titled `[auto] <task-id>: <summary>`. In the body, state what
-   you did, what you verified (build/lint/test/agents), and anything the human
-   should check before merging. Then mark the task `[x]` in `BACKLOG.md` and
-   commit that one-line change directly to `main`.
+7. **Record the update.** Append a dated entry to `PROGRESS.md`: the task id +
+   title, what changed (files + concise summary), and any decision a future run
+   must know. This is the loop's recursive memory — keep it accurate and tight.
 
-8. **If you cannot finish confidently** — the task is ambiguous, needs a human
-   decision, needs credentials, or would require a risky change — do NOT force
-   it. Discard the branch's changes, change the task's `[ ]` to `[~]` in
-   `BACKLOG.md` with a one-line reason, commit that to `main`, and stop.
+8. **Commit cumulatively.** Mark the task `[x]` in `BACKLOG.md`. Commit
+   everything (code + `BACKLOG.md` + `PROGRESS.md`) to `claude/autodev` with a
+   clear message. Push `claude/autodev`.
+
+9. **Keep one open PR.** Ensure exactly one open draft PR exists from
+   `claude/autodev` to `main`, titled `[autodev] Cumulative release`. Create it
+   if missing; otherwise leave it (it auto-updates). This single PR is always
+   the full, current, deployable state — the owner's one-click deploy.
 
 ## Hard rules
 
-- Draft PRs only. NEVER merge to main. NEVER force-push.
-- One task per run. Stop after one — do not chain into the next.
-- `npm run build` must succeed before any PR is opened.
-- A skipped `[~]` task is always better than a bad change.
-- Never touch secrets, payments, or auth logic without flagging for a human.
-- The `[x]`/`[~]` bookkeeping commit goes to `main`; the task's code stays in
-  its draft PR, unmerged.
+- Work on `claude/autodev` only. NEVER commit to `main`. NEVER merge the PR.
+- One task per run. Keep `claude/autodev` building — never push a broken build.
+- A skipped `[~]` task is better than a bad change or a broken branch.
+- Never touch secrets, payments, or auth logic destructively without flagging.
+- `PROGRESS.md` is the loop's memory — always read it first, always append.
