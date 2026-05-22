@@ -8,6 +8,8 @@
 // Pulls holdings + accounts + investment transactions, normalizes via
 // plaidNormalizer, upserts into Supabase, and updates plaid_items.status.
 
+import { safeLog } from './_client.js';
+
 export async function syncItem({ userId, itemId, accessToken, institutionId, institutionName, institutionLogo, plaid, supabase }) {
   const { normalizePlaidData } = await import('../../src/lib/plaidNormalizer.js');
 
@@ -19,7 +21,7 @@ export async function syncItem({ userId, itemId, accessToken, institutionId, ins
     ]);
   } catch (err) {
     const errorCode = err?.response?.data?.error_code || null;
-    console.warn('[plaid sync-core] holdings/accounts fetch failed:', errorCode || err?.message);
+    safeLog('[plaid sync-core] holdings/accounts fetch failed:', err);
     await supabase.from('plaid_items')
       .update({ status: errorCode ? 'login_required' : 'error', error_code: errorCode })
       .eq('item_id', itemId);

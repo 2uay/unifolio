@@ -1,10 +1,9 @@
 import { Products, CountryCodes } from 'plaid';
-import { makePlaidClient, getAuthUser, cors } from './_client.js';
+import { makePlaidClient, getAuthUser, cors, rejectBadMethod, sendError } from './_client.js';
 
 export default async function handler(req, res) {
   cors(res);
-  if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (rejectBadMethod(req, res, ['POST', 'OPTIONS'])) return;
 
   const user = await getAuthUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
@@ -24,7 +23,6 @@ export default async function handler(req, res) {
     });
     res.json({ link_token: response.data.link_token });
   } catch (err) {
-    console.error('[Plaid link-token]', err?.response?.data || err.message);
-    res.status(500).json({ error: err?.response?.data?.error_message || 'Failed to create link token' });
+    return sendError(res, 500, 'Failed to create link token', '[Plaid link-token]', err);
   }
 }
