@@ -288,7 +288,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier INT — Integration & deploy
 
-- [ ] **INT — Integrate completed task branches into one cohesive PR.**
+- [x] **INT — Integrate completed task branches into one cohesive PR.**
   Create an integration branch off `main`; merge in each `claude/auto/*` branch
   that has an open PR — the V1->V2->V3->V4 chain first (already stacked), then
   the independent task branches — resolving conflicts conservatively. Get

@@ -233,3 +233,49 @@ At component mount, `tickersRef.current` is empty — tickers are loaded asynchr
   deferred; they depend on I12 (naming) and I14 (phase 1 extraction) completing first.
 - These items (I01–I25) should be appended to BACKLOG.md in the next replenish pass or
   as individual tasks.
+
+---
+
+### 2026-05-22 — INT: Integrate all individual claude/auto/* branches into claude/autodev
+
+**Task:** INT — Integrate completed task branches into one cohesive PR.
+
+**Approach:** Merged all 25 open `claude/auto/*` PR branches into `claude/autodev` in
+dependency order, resolving conflicts conservatively to keep build green.
+
+**Merge order and conflict notes:**
+- T04 (README), T05 (.env.example): clean merges
+- T03 (calc audit docs), D1 (bug audit docs), D2 (Playwright), T01 (Vitest), T02 (engine
+  tests): clean merges; T02 had vitest version conflict (kept higher ^4.1.7)
+- T00 (csvParser currency), T00c (WS map), C1 (tax FX), C2 (dotted tickers), C3 (calc fixes): clean
+- D3 (MFA gate): App.jsx conflict with T16 lazy imports — kept lazy imports, added MfaGate static import
+- D4 (Plaid initial sync), D6 (ProtectedRoute removal): clean
+- T06 (ESLint): clean (auto-merged around existing changes)
+- T09 (error boundary): App.jsx conflict with T16 — combined: Suspense for lazy + ErrorBoundary for crash isolation
+- T10 (entity guards), T14 (API hardening): D4 exchanged.js conflict resolved by merging input-validation from T14 with logo-fetching from D4
+- T00b (dup currency key): PortfolioDataContext.jsx conflict with T11 — HEAD already had fix, kept HEAD's explanatory comment
+- D5 (load error state): Performance.jsx conflict with T08 — combined: loading skeleton (T08) + error state (D5)
+- T15 (Base44 removal): App.jsx conflict with T16 — kept lazy imports + removed commented debts route; accepted T15 file deletions
+- V4 chain (V1→V2→V3→V4): major visual overhaul — 6 conflicts:
+  - Base44 files already deleted by T15 → re-deleted
+  - Performance.jsx: kept D5+T08 state handling, adopted V4 styling for account list
+  - AppLayout.jsx: kept V4 spacing/max-width, added T09 ErrorBoundary back
+  - CurrencySelector.jsx: combined V4 glass-overlay style + T17 focus-visible rings + ARIA attributes
+  - Sidebar.jsx, UserMenu.jsx: took V4 version (major rework); T17 accessibility partially retained via V4's existing aria-label="Open navigation"
+
+**Post-merge fixes:**
+- Sidebar.jsx: removed unused `Link2` import introduced by V4
+- ThemedWaveBackground.jsx: fixed conditional hook violation (moved `useEffect` before early return for ribbon variant)
+
+**Final state:** build ✓ (8.67s), lint ✓ (0 errors), test ✓ (120/120 passing)
+
+**PR #39** `[autodev] Cumulative release` (claude/autodev → main) already open and now
+contains all 25 individual task PRs' work plus the earlier cumulative additions.
+
+**Decisions for future runs:**
+- The T17 accessibility attributes on Sidebar/UserMenu (aria-expanded, aria-controls,
+  role=menu/menuitem on the V2-styled components) were not re-applied to V4's restructured
+  Sidebar. A future accessibility pass should audit V4's Sidebar/UserMenu and add ARIA
+  where missing now that V4 is the canonical version.
+- All individual `claude/auto/*` PRs (#15–#42) can be closed — their work is fully absorbed
+  into PR #39 via this integration commit chain.
