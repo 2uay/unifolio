@@ -1,0 +1,10 @@
+{
+  "id": "unifolio-workspace",
+  "name": "Unifolio Workspace",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Turn your vault into a Unifolio command center — every product branch on a canvas, idea and plan capture, and portfolio data import.",
+  "author": "Unifolio",
+  "authorUrl": "https://unifolio.ca",
+  "isDesktopOnly": false
+}

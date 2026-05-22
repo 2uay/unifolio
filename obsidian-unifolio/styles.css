@@ -1,0 +1,21 @@
+.unifolio-modal .unifolio-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin: 4px 0 12px;
+  line-height: 1.5;
+}
+
+.unifolio-modal textarea {
+  width: 100%;
+  min-height: 240px;
+  resize: vertical;
+  font-family: var(--font-monospace);
+  font-size: 12px;
+}
+
+.unifolio-modal .unifolio-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
