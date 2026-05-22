@@ -100,9 +100,9 @@ export default function WatchlistRow({ item, onRemove }) {
         <td className="px-4 py-3 text-right hidden xl:table-cell">
           <div className="text-xs font-mono text-muted-foreground">
             {privacyMode ? <span className="tracking-widest">••••</span> : <>
-              <span className="text-emerald-400">{convertedHigh52 ? '$' + convertedHigh52.toFixed(2) : '—'}</span>
+              <span className="text-emerald-400">{convertedHigh52 ? formatCurrency(convertedHigh52) : '—'}</span>
               <span className="text-muted-foreground/40 mx-1">/</span>
-              <span className="text-red-400">{convertedLow52 ? '$' + convertedLow52.toFixed(2) : '—'}</span>
+              <span className="text-red-400">{convertedLow52 ? formatCurrency(convertedLow52) : '—'}</span>
             </>}
           </div>
         </td>
@@ -117,7 +117,7 @@ export default function WatchlistRow({ item, onRemove }) {
         <td className="px-4 py-3 text-right hidden md:table-cell">
           {convertedTargetPrice ? (
             <div>
-              <span className="text-xs font-mono text-amber-400">{privacyMode ? '••••' : '$' + convertedTargetPrice.toFixed(2)}</span>
+              <span className="text-xs font-mono text-amber-400">{privacyMode ? '••••' : formatCurrency(convertedTargetPrice)}</span>
               {upside !== null && (
                 <span className={cn('block text-[10px] font-mono', upside >= 0 ? 'text-emerald-400' : 'text-red-400')}>
                   {upside >= 0 ? '+' : ''}{upside.toFixed(1)}%
@@ -162,8 +162,8 @@ export default function WatchlistRow({ item, onRemove }) {
                       <StatItem label="Mkt Cap" value={item.marketCap || '—'} />
                       <StatItem label="Volume" value={item.volume || '—'} />
                       <StatItem label="P/E Ratio" value={item.pe || '—'} />
-                      <StatItem label="52W High" value={privacyMode ? '••••' : (convertedHigh52 ? '$' + convertedHigh52.toFixed(2) : '—')} className="text-emerald-400" />
-                      <StatItem label="52W Low" value={privacyMode ? '••••' : (convertedLow52 ? '$' + convertedLow52.toFixed(2) : '—')} className="text-red-400" />
+                      <StatItem label="52W High" value={privacyMode ? '••••' : (convertedHigh52 ? formatCurrency(convertedHigh52) : '—')} className="text-emerald-400" />
+                      <StatItem label="52W Low" value={privacyMode ? '••••' : (convertedLow52 ? formatCurrency(convertedLow52) : '—')} className="text-red-400" />
                       <StatItem label="Div Yield" value={item.divYield || '—'} />
                     </div>
                   </div>
@@ -187,7 +187,7 @@ export default function WatchlistRow({ item, onRemove }) {
                   {item.relatedHolding && (
                     <div className="p-2.5 rounded-lg bg-primary/10 border border-primary/20 text-xs">
                       <p className="font-semibold text-primary mb-1">You own this stock</p>
-                      <p className="text-muted-foreground">{item.relatedHolding.position} shares{!privacyMode && ` @ $${item.relatedHolding.avgPrice?.toFixed(2)}`}</p>
+                      <p className="text-muted-foreground">{item.relatedHolding.position} shares{!privacyMode && ` @ ${formatCurrency(item.relatedHolding.avgPrice)}`}</p>
                     </div>
                   )}
                 </div>

@@ -76,3 +76,22 @@ _Each `/next-task` run appends its entry below, newest last._
 **Decisions for future runs:**
 - API shape (function signatures, returned field names) is unchanged — pure performance improvement with no behavior change.
 - Build passes, no new lint errors.
+
+---
+
+### 2026-05-22 — T12: Currency-formatting consistency
+
+**Task:** T12 — Currency-formatting consistency
+
+**Changes:**
+- `src/components/transactions/SecurityHistoryPanel.jsx`: replaced `'$' + Number(tx.price).toFixed(2)` with `formatCurrency(tx.price)` (already imported).
+- `src/components/watchlist/WatchlistRow.jsx`: replaced 5 instances of `'$' + x.toFixed(2)` with `formatCurrency(x)` for 52W High/Low, target price, avg purchase price (already imported).
+- `src/components/watchlist/ExploreSection.jsx`: added `formatCurrency` import; replaced `` `$${convertedPrice.toFixed(2)}` `` with `formatCurrency(convertedPrice)`.
+- `src/components/watchlist/ExploreCarousel.jsx`: added `formatCurrency` import; replaced `` `$${convertedPrice.toFixed(2)}` `` with `formatCurrency(convertedPrice)`.
+- `src/components/dashboard/SlidingStockUpdater.jsx`: added `formatCurrency` import; replaced `` `$${item.price.toFixed(2)}` `` with `formatCurrency(item.price)`.
+- `src/components/charts/FullscreenChart.jsx`: added `formatCurrency` import; replaced two instances (price toolbar + OHLCV panel) of raw `.toFixed(2)` dollar formatting.
+
+**Decisions for future runs:**
+- CustomAssetModal and CustomAssetCard were intentionally left unchanged — they use `toLocaleString` with no decimals for large values and include a currency code suffix, which `formatCurrency` cannot replicate without breaking their UI.
+- The two pre-existing `formatCurrency` unused-import lint errors (DisconnectedAccountCard, Watchlist.jsx) were already there before this run and were not introduced here.
+- Build passes, no new lint errors.

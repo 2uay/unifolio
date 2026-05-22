@@ -4,6 +4,7 @@ import { getExploreStocks } from '@/lib/watchlistData';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { useResearchWindows } from '@/lib/ResearchWindowContext';
+import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { cn } from '@/lib/utils';
 
 function TickerIcon({ ticker }) {
@@ -72,7 +73,7 @@ function ExploreCard({ stock, onAdd, onDismiss, watchlists, currentWatchlistId }
       {/* Row 3: price + add button */}
       <div className="flex items-center justify-between gap-2 mt-auto">
         <span className="font-mono text-sm font-semibold tabular-nums">
-          {privacyMode ? '••••••' : `$${convertedPrice.toFixed(2)}`}
+          {privacyMode ? '••••••' : formatCurrency(convertedPrice)}
         </span>
 
         <div className="relative">

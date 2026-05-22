@@ -234,7 +234,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   Ensure the context `value` is wrapped in `useMemo` and expensive derived data
   is memoized, to cut re-renders. No behavior change.
 
-- [ ] **T12 — Currency-formatting consistency.**
+- [x] **T12 — Currency-formatting consistency.**
   Find places rendering money without the shared `formatCurrency` helper
   (`src/components/shared/ValueDisplay`). Route them through it.
 
