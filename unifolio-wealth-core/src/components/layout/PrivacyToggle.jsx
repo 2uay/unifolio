@@ -14,7 +14,7 @@ export default function PrivacyToggle({ collapsed = false }) {
         'flex items-center justify-center rounded-lg border transition-all duration-150',
         privacyMode
           ? 'border-primary/60 bg-primary/15 text-primary hover:bg-primary/25'
-          : 'border-border bg-secondary text-muted-foreground hover:text-foreground hover:border-border/80 hover:bg-secondary/80',
+          : 'border-border/60 bg-secondary/60 text-muted-foreground hover:text-foreground hover:border-border hover:bg-secondary',
         collapsed ? 'p-2 w-full' : 'p-1.5'
       )}
     >

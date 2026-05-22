@@ -90,9 +90,9 @@ export default function MonthlyReturnsTable() {
   const [columnOrder, setColumnOrder] = usePersistentTableColumns('performance_monthly_returns_table', ['year', ...MONTHS, 'total']);
 
   return (
-    <div className="bg-card rounded-xl border border-border overflow-hidden">
-      <div className="px-4 py-3 border-b border-border">
-        <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Monthly Returns</h2>
+    <div className="glass-panel rounded-2xl overflow-hidden">
+      <div className="px-4 py-3 hairline-b">
+        <h2 className="text-[11px] font-semibold text-muted-foreground/80 uppercase tracking-wider">Monthly Returns</h2>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

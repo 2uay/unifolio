@@ -140,7 +140,7 @@ export default function Institutions() {
 
       {/* Plaid API connections */}
       {user && (
-        <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+        <div className="glass-panel rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-semibold flex items-center gap-2">
@@ -281,7 +281,7 @@ export default function Institutions() {
             const cfg = statusConfig[status] ?? statusConfig['not_connected'];
             const Icon = cfg.icon;
             return (
-              <div key={inst.id} className="rounded-xl border border-border bg-card p-5 opacity-70 hover:opacity-100 transition-opacity">
+              <div key={inst.id} className="glass-panel card-hover rounded-2xl p-5 opacity-70 hover:opacity-100 transition-opacity">
                 <div className="flex items-center gap-3">
                   <InstitutionLogo institution={inst} size="lg" />
                   <div>

@@ -28,7 +28,7 @@ export default function PredictionMarketPlatformCard({ platform, connectedData }
   // If no connected data, show connection card
   if (!connectedData) {
     return (
-      <div className="bg-card rounded-xl border border-border/50 p-5 space-y-4">
+      <div className="glass-panel rounded-2xl p-5 space-y-4">
         <div className="flex items-center gap-3">
           <span className="text-3xl">{PLATFORM_LOGOS[platform]}</span>
           <div>

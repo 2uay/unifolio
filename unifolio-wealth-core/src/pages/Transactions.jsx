@@ -292,10 +292,18 @@ export default function Transactions() {
             ))}
           </SelectContent>
         </Select>
-        <span className="text-xs text-muted-foreground ml-auto">{filtered.length} transactions</span>
+        <span className="text-xs text-muted-foreground ml-auto tabular-nums">{filtered.length} transactions</span>
       </div>
 
-      <div className="bg-card rounded-xl border border-border overflow-hidden">
+      <div className="glass-panel rounded-2xl overflow-hidden">
+        {filtered.length === 0 ? (
+          <div className="p-12 text-center">
+            <Receipt className="mx-auto mb-3 h-7 w-7 text-muted-foreground/30" />
+            <p className="text-sm font-medium text-foreground">No transactions match this filter.</p>
+            <p className="mt-1 text-xs text-muted-foreground/60">Adjust the filter above to see more activity.</p>
+          </div>
+        ) : (
+        <>
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <DraggableTableHeader
@@ -360,12 +368,12 @@ export default function Transactions() {
                         <td colSpan={visibleColumns.length} className="p-0">
                           <div className="bg-secondary/15 border-t border-border/30">
                             <div className="grid gap-3 px-4 py-3 md:grid-cols-4">
-                              <div className="rounded-lg border border-border/40 bg-card/40 p-3">
+                              <div className="rounded-xl hairline-border border bg-card/60 p-3">
                                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Trade</p>
                                 <p className="mt-1 text-sm font-medium">{tx.securityName}</p>
                                 <p className="text-[11px] text-muted-foreground">{tx.ticker || 'No ticker'} · {tx.type}</p>
                               </div>
-                              <div className="rounded-lg border border-border/40 bg-card/40 p-3">
+                              <div className="rounded-xl hairline-border border bg-card/60 p-3">
                                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Position Impact</p>
                                 <p className="mt-1 text-sm font-medium">{tx.closedPosition ? 'This trade fully closed the position.' : 'This trade did not fully close the position.'}</p>
                                 {tx.realizedMatch && (
@@ -374,12 +382,12 @@ export default function Transactions() {
                                   </p>
                                 )}
                               </div>
-                              <div className="rounded-lg border border-border/40 bg-card/40 p-3">
+                              <div className="rounded-xl hairline-border border bg-card/60 p-3">
                                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Account</p>
                                 <p className="mt-1 text-sm font-medium">{getAccount(tx.accountId)?.account_type ?? getAccount(tx.accountId)?.type ?? '—'}</p>
                                 <p className="text-[11px] text-muted-foreground">{getInstitutionForAccount(tx.accountId)?.name || 'Unknown Institution'}</p>
                               </div>
-                              <div className="rounded-lg border border-border/40 bg-card/40 p-3">
+                              <div className="rounded-xl hairline-border border bg-card/60 p-3">
                                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Numbers</p>
                                 <p className="mt-1 text-sm font-medium">{privacyMode ? PM : formatCurrency(convert(tx.total ?? tx.total_amount ?? 0, tx.currency || 'USD'))}</p>
                                 <p className="text-[11px] text-muted-foreground">Qty {tx.qty || tx.quantity || '—'} · Fees {privacyMode ? PM : formatCurrency(convert(tx.fees || 0, tx.currency || 'USD'))}</p>
@@ -402,7 +410,7 @@ export default function Transactions() {
           </datalist>
         </div>
 
-        <div className="md:hidden divide-y divide-border">
+        <div className="md:hidden divide-y divide-border/40">
           {filtered.map((tx) => {
             const cfg = typeConfig[tx.type] ?? { icon: RefreshCw, color: 'text-muted-foreground', bg: 'bg-secondary', label: tx.type || 'Other' };
             const Icon = cfg.icon;
@@ -430,6 +438,8 @@ export default function Transactions() {
             );
           })}
         </div>
+        </>
+        )}
       </div>
     </div>
   );

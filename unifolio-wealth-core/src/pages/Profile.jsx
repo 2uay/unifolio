@@ -167,7 +167,7 @@ export default function Profile() {
 
       <ProfilePictureSection />
 
-      <div className="bg-card rounded-xl border border-border p-4 sm:p-6 space-y-4">
+      <div className="glass-panel rounded-2xl p-4 sm:p-6 space-y-4">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
           <User className="w-4 h-4" />
           Personal Details
@@ -261,7 +261,7 @@ export default function Profile() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-        <div className="bg-card rounded-xl border border-border p-4 sm:p-6 space-y-4">
+        <div className="glass-panel rounded-2xl p-4 sm:p-6 space-y-4">
           <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
             <Mail className="w-4 h-4" />
             Contact Snapshot
@@ -282,7 +282,7 @@ export default function Profile() {
           </div>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4 sm:p-6 space-y-4">
+        <div className="glass-panel rounded-2xl p-4 sm:p-6 space-y-4">
           <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
             <Lock className="w-4 h-4" />
             Account Access

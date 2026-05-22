@@ -25,7 +25,7 @@ export default function UserMenu({ collapsed }) {
       <button
         onClick={() => setOpen(!open)}
         className={cn(
-          'flex items-center gap-2 w-full px-2 py-2 rounded-lg hover:bg-secondary transition-colors text-left',
+          'flex items-center gap-2 w-full px-2 py-2 rounded-lg hover:bg-accent/50 transition-colors text-left',
           collapsed && 'justify-center px-1'
         )}
       >
@@ -43,10 +43,10 @@ export default function UserMenu({ collapsed }) {
 
       {open && (
         <div className={cn(
-          'absolute bottom-full mb-1 z-50 bg-popover border border-border rounded-xl shadow-xl py-1 min-w-[180px]',
+          'absolute bottom-full mb-2 z-50 glass-overlay rounded-xl py-1.5 min-w-[180px]',
           collapsed ? 'left-0' : 'left-0 right-0'
         )}>
-          <div className="px-3 py-2 border-b border-border">
+          <div className="px-3 py-2 mb-1 hairline-b">
             <p className="text-xs font-semibold text-foreground truncate">{displayName}</p>
             <p className="text-[10px] text-muted-foreground truncate">{user.email}</p>
           </div>
@@ -54,7 +54,7 @@ export default function UserMenu({ collapsed }) {
             to="/profile"
             onMouseDown={(e) => e.stopPropagation()}
             onClick={() => setOpen(false)}
-            className="flex items-center gap-2.5 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+            className="mx-1.5 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
           >
             <User className="w-3.5 h-3.5" />
             My Profile
@@ -63,18 +63,20 @@ export default function UserMenu({ collapsed }) {
             to="/settings"
             onMouseDown={(e) => e.stopPropagation()}
             onClick={() => setOpen(false)}
-            className="flex items-center gap-2.5 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+            className="mx-1.5 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
           >
             <Settings className="w-3.5 h-3.5" />
             Settings
           </Link>
-          <button
-            onClick={() => { setOpen(false); logout(); }}
-            className="flex items-center gap-2.5 px-3 py-2 text-sm text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors w-full text-left"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Sign Out
-          </button>
+          <div className="mt-1 pt-1 hairline-t">
+            <button
+              onClick={() => { setOpen(false); logout(); }}
+              className="mx-1.5 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors w-[calc(100%-0.75rem)] text-left"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign Out
+            </button>
+          </div>
         </div>
       )}
     </div>

@@ -20,8 +20,8 @@ function HealthScoreCard({ holdings, accounts, totalValue, cashTotal, portfolioS
   const scoreColor = health.score >= 75 ? 'text-emerald-400' : health.score >= 50 ? 'text-amber-400' : 'text-red-400';
   const trackColor = health.score >= 75 ? 'bg-emerald-500' : health.score >= 50 ? 'bg-amber-500' : 'bg-red-500';
   return (
-    <div className="rounded-xl border border-border bg-card overflow-hidden">
-      <button type="button" className="w-full flex items-center gap-4 px-5 py-4 text-left hover:bg-secondary/20 transition-colors" onClick={() => setExpanded(v => !v)}>
+    <div className="glass-panel rounded-2xl overflow-hidden">
+      <button type="button" className="w-full flex items-center gap-4 px-5 py-4 text-left hover:bg-accent/8 transition-colors" onClick={() => setExpanded(v => !v)}>
         <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-secondary"><Shield className="h-6 w-6 text-muted-foreground" /></div>
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2">
@@ -39,10 +39,10 @@ function HealthScoreCard({ holdings, accounts, totalValue, cashTotal, portfolioS
         {expanded ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
       </button>
       {expanded && (
-        <div className="border-t border-border/30 px-5 py-4">
+        <div className="hairline-t px-5 py-4">
           <div className="grid gap-3 sm:grid-cols-2">
             {health.factors.map(f => (
-              <div key={f.id} className="flex items-start gap-3 rounded-lg bg-secondary/30 p-3">
+              <div key={f.id} className="flex items-start gap-3 rounded-xl bg-secondary/30 hairline-border border p-3">
                 <div className="flex-shrink-0 mt-0.5">{f.good ? <CheckCircle className="h-4 w-4 text-emerald-500" /> : <AlertTriangle className="h-4 w-4 text-amber-400" />}</div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
@@ -77,8 +77,8 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
   const [expanded, setExpanded] = useState(true);
   const maxWeight = Math.max(...etf.underlyings.map(u => u.weight), 0.01);
   return (
-    <div className={cn('rounded-xl border bg-card overflow-hidden transition-all', isSelected ? 'border-primary ring-1 ring-primary/30' : 'border-border')}>
-      <button type="button" onClick={() => { setExpanded(v => !v); onSelect?.(etf.ticker); }} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-secondary/20 text-left">
+    <div className={cn('glass-panel rounded-2xl overflow-hidden transition-all', isSelected && 'ring-1 ring-primary/40')}>
+      <button type="button" onClick={() => { setExpanded(v => !v); onSelect?.(etf.ticker); }} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-accent/8 text-left">
         <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-primary/10">
           <Layers className="h-4 w-4 text-primary" />
         </div>
@@ -249,33 +249,33 @@ export default function Insights() {
 
       {/* Hero summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-card rounded-xl border border-border p-4">
-          <div className="flex items-center gap-2 mb-2"><Layers className="w-4 h-4 text-primary" /><span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">ETFs Held</span></div>
-          <p className="text-xl font-bold font-mono">{heldEtfs.length}</p>
-          <p className="text-xs text-muted-foreground mt-1">{heldEtfs.map(e => e.ticker).slice(0, 3).join(', ')}{heldEtfs.length > 3 ? ` +${heldEtfs.length - 3}` : ''}</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <div className="flex items-center gap-2 mb-2"><Layers className="w-4 h-4 text-primary" /><span className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">ETFs Held</span></div>
+          <p className="text-2xl font-semibold font-mono tabular-nums">{heldEtfs.length}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1 truncate">{heldEtfs.map(e => e.ticker).slice(0, 3).join(', ')}{heldEtfs.length > 3 ? ` +${heldEtfs.length - 3}` : ''}</p>
         </div>
-        <div className="bg-card rounded-xl border border-border p-4">
-          <div className="flex items-center gap-2 mb-2"><Zap className="w-4 h-4 text-amber-400" /><span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Underlying Stocks Touched</span></div>
-          <p className="text-xl font-bold font-mono">{fullExposure.length}</p>
-          <p className="text-xs text-muted-foreground mt-1">unique tickers across direct + ETF</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <div className="flex items-center gap-2 mb-2"><Zap className="w-4 h-4 text-amber-400" /><span className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Underlying Stocks Touched</span></div>
+          <p className="text-2xl font-semibold font-mono tabular-nums">{fullExposure.length}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">unique tickers across direct + ETF</p>
         </div>
-        <div className="bg-card rounded-xl border border-border p-4">
-          <div className="flex items-center gap-2 mb-2"><AlertTriangle className="w-4 h-4 text-amber-400" /><span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Overlapping Positions</span></div>
-          <p className="text-xl font-bold font-mono">{overlapCount}</p>
-          <p className="text-xs text-muted-foreground mt-1">held both directly + via ETFs</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <div className="flex items-center gap-2 mb-2"><AlertTriangle className="w-4 h-4 text-amber-400" /><span className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Overlapping Positions</span></div>
+          <p className="text-2xl font-semibold font-mono tabular-nums">{overlapCount}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">held both directly + via ETFs</p>
         </div>
-        <div className="bg-card rounded-xl border border-border p-4">
-          <div className="flex items-center gap-2 mb-2"><AlertCircle className="w-4 h-4 text-red-400" /><span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Concentrated &gt;8%</span></div>
-          <p className="text-xl font-bold font-mono">{concentratedCount}</p>
-          <p className="text-xs text-muted-foreground mt-1">positions over 8% true exposure</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <div className="flex items-center gap-2 mb-2"><AlertCircle className="w-4 h-4 text-red-400" /><span className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Concentrated &gt;8%</span></div>
+          <p className="text-2xl font-semibold font-mono tabular-nums">{concentratedCount}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">positions over 8% true exposure</p>
         </div>
       </div>
 
       {heldEtfs.length === 0 && (
-        <div className="rounded-xl border border-border/40 bg-card/50 p-8 text-center">
+        <div className="glass-panel rounded-2xl p-10 text-center">
           <Layers className="h-8 w-8 text-muted-foreground/30 mx-auto mb-3" />
-          <p className="text-sm text-muted-foreground">No ETFs found in your portfolio.</p>
-          <p className="text-[11px] text-muted-foreground/60 mt-1">Buy any ETF (VOO, VFV, XIC, QQQ, etc.) and the X-Ray will reveal what you really own.</p>
+          <p className="text-sm font-medium text-foreground">No ETFs found in your portfolio.</p>
+          <p className="text-xs text-muted-foreground/60 mt-1.5 max-w-md mx-auto leading-relaxed">Buy any ETF (VOO, VFV, XIC, QQQ, etc.) and the X-Ray will reveal what you really own once we look through every fund.</p>
         </div>
       )}
 
@@ -312,7 +312,8 @@ export default function Insights() {
                 <span className="text-[11px] text-muted-foreground">{filteredXray.length} of {xray.length}</span>
               </div>
               {filteredXray.length === 0 && (
-                <div className="rounded-xl border border-border/40 bg-card/50 p-6 text-center">
+                <div className="glass-panel rounded-2xl p-8 text-center">
+                  <Search className="h-6 w-6 text-muted-foreground/30 mx-auto mb-2.5" />
                   <p className="text-xs text-muted-foreground">No ETFs match "{search}".</p>
                 </div>
               )}
@@ -329,8 +330,8 @@ export default function Insights() {
 
             {/* Right: total exposure table (2/5) */}
             <div className="lg:col-span-2">
-              <div className="rounded-xl border border-border bg-card overflow-hidden sticky top-4">
-                <div className="px-4 py-3 border-b border-border/30">
+              <div className="glass-panel rounded-2xl overflow-hidden sticky top-4">
+                <div className="px-4 py-3 hairline-b">
                   <h2 className="text-sm font-semibold text-foreground">True Exposure</h2>
                   <p className="text-[11px] text-muted-foreground mt-0.5">
                     Direct + indirect via ETFs. Sorted by total $.
@@ -347,6 +348,13 @@ export default function Insights() {
                       </tr>
                     </thead>
                     <tbody>
+                      {filteredExposure.length === 0 && (
+                        <tr>
+                          <td colSpan={4} className="px-3 py-8 text-center text-[11px] text-muted-foreground/60">
+                            No positions match this filter.
+                          </td>
+                        </tr>
+                      )}
                       {filteredExposure.slice(0, 60).map(row => (
                         <tr key={row.ticker} className={cn('border-t border-border/10', row.totalPct > 8 && 'bg-amber-500/5')}>
                           <td className="px-3 py-1.5">

@@ -16,7 +16,7 @@ export default function PredictionMarketPositionsTable({ positions }) {
   const sortedPositions = [...safePositions].sort((a, b) => (b.unrealized_gain_loss || 0) - (a.unrealized_gain_loss || 0));
 
   return (
-    <div className="bg-card rounded-xl border border-border overflow-hidden">
+    <div className="glass-panel rounded-2xl overflow-hidden">
       {/* Desktop table */}
       <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-sm">

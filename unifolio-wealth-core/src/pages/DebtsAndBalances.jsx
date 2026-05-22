@@ -130,30 +130,30 @@ export default function DebtsAndBalances() {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Total Debts</p>
-          <p className="text-2xl font-bold font-mono mt-2">
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Total Debts</p>
+          <p className="text-2xl font-bold font-mono tabular-nums mt-2">
             {privacyMode ? PM : formatCurrency(totalDebt)}
           </p>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Credit Card Debt</p>
-          <p className="text-2xl font-bold font-mono mt-2 text-red-400">
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Credit Card Debt</p>
+          <p className="text-2xl font-bold font-mono tabular-nums mt-2 text-[hsl(var(--semantic-danger))]">
             {privacyMode ? PM : formatCurrency(totalCreditCardDebt)}
           </p>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Loan Debt</p>
-          <p className="text-2xl font-bold font-mono mt-2">
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Loan Debt</p>
+          <p className="text-2xl font-bold font-mono tabular-nums mt-2">
             {privacyMode ? PM : formatCurrency(totalLoanDebt)}
           </p>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Positive Balances</p>
-          <p className="text-2xl font-bold font-mono mt-2 text-emerald-400">
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Positive Balances</p>
+          <p className="text-2xl font-bold font-mono tabular-nums mt-2 text-[hsl(var(--semantic-success))]">
             {privacyMode ? PM : formatCurrency(positivePaymentBalances)}
           </p>
         </div>
@@ -161,11 +161,11 @@ export default function DebtsAndBalances() {
 
       {/* Alerts */}
       {highestInterestDebt && (
-        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 flex gap-3">
+        <div className="p-4 rounded-xl bg-[hsl(var(--semantic-warning)/0.1)] border border-[hsl(var(--semantic-warning)/0.28)] text-[hsl(var(--semantic-warning))] flex gap-3">
           <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
           <div className="text-sm">
             <p className="font-semibold">Highest Interest Debt</p>
-            <p className="text-xs mt-1">
+            <p className="text-xs mt-1 text-foreground/80">
               {highestInterestDebt.card_name || highestInterestDebt.loan_name} at {highestInterestDebt.interest_rate}%
             </p>
           </div>
@@ -173,11 +173,11 @@ export default function DebtsAndBalances() {
       )}
 
       {upcomingPayments.length > 0 && (
-        <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-700 flex gap-3">
+        <div className="p-4 rounded-xl bg-[hsl(var(--semantic-info)/0.1)] border border-[hsl(var(--semantic-info)/0.28)] text-[hsl(var(--semantic-info))] flex gap-3">
           <Zap className="w-5 h-5 flex-shrink-0 mt-0.5" />
           <div className="text-sm">
             <p className="font-semibold">{upcomingPayments.length} Payment(s) Due Soon</p>
-            <p className="text-xs mt-1">
+            <p className="text-xs mt-1 text-foreground/80">
               {upcomingPayments.map(p => p.card_name || p.loan_name).join(', ')} due within 7 days
             </p>
           </div>
@@ -192,14 +192,14 @@ export default function DebtsAndBalances() {
             {creditCards.map(card => {
               const utilization = calculateCreditUtilization(card.current_balance, card.credit_limit);
               return (
-                <div key={card.id} className="bg-card rounded-xl border border-border p-4">
+                <div key={card.id} className="glass-panel card-hover rounded-xl p-4">
                   <div className="flex items-start justify-between mb-3">
                     <div>
                       <h3 className="font-semibold">{card.card_name}</h3>
                       <p className="text-xs text-muted-foreground">{card.provider_name} {card.last_four_digits && `•${card.last_four_digits}`}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-lg font-bold font-mono text-red-400">
+                      <p className="text-lg font-bold font-mono tabular-nums text-[hsl(var(--semantic-danger))]">
                         {privacyMode ? PM : formatCurrency(convert(card.current_balance, card.currency))}
                       </p>
                       {card.interest_rate && <p className="text-[10px] text-muted-foreground">{card.interest_rate}% APR</p>}
@@ -210,25 +210,25 @@ export default function DebtsAndBalances() {
                     {card.credit_limit && (
                       <div>
                         <p className="text-muted-foreground mb-1">Limit</p>
-                        <p className="font-mono font-semibold">{privacyMode ? PM : formatCurrency(convert(card.credit_limit, card.currency))}</p>
+                        <p className="font-mono tabular-nums font-semibold">{privacyMode ? PM : formatCurrency(convert(card.credit_limit, card.currency))}</p>
                       </div>
                     )}
                     {utilization && (
                       <div>
                         <p className="text-muted-foreground mb-1">Usage</p>
-                        <p className="font-mono font-semibold">{utilization}%</p>
+                        <p className="font-mono tabular-nums font-semibold">{utilization}%</p>
                       </div>
                     )}
                     {card.minimum_payment && (
                       <div>
                         <p className="text-muted-foreground mb-1">Min Payment</p>
-                        <p className="font-mono">{privacyMode ? PM : formatCurrency(convert(card.minimum_payment, card.currency))}</p>
+                        <p className="font-mono tabular-nums">{privacyMode ? PM : formatCurrency(convert(card.minimum_payment, card.currency))}</p>
                       </div>
                     )}
                     {card.payment_due_date && (
                       <div>
                         <p className="text-muted-foreground mb-1">Due</p>
-                        <p className="font-mono">{new Date(card.payment_due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>
+                        <p className="font-mono tabular-nums">{new Date(card.payment_due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>
                       </div>
                     )}
                   </div>
@@ -245,14 +245,14 @@ export default function DebtsAndBalances() {
           <h2 className="text-lg font-semibold">Loans ({loans.length})</h2>
           <div className="space-y-3">
             {loans.map(loan => (
-              <div key={loan.id} className="bg-card rounded-xl border border-border p-4">
+              <div key={loan.id} className="glass-panel card-hover rounded-xl p-4">
                 <div className="flex items-start justify-between mb-3">
                   <div>
                     <h3 className="font-semibold">{loan.loan_name}</h3>
                     <p className="text-xs text-muted-foreground">{loan.lender_name} • {loan.loan_type}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-lg font-bold font-mono">
+                    <p className="text-lg font-bold font-mono tabular-nums">
                       {privacyMode ? PM : formatCurrency(convert(loan.outstanding_balance, loan.currency))}
                     </p>
                     {loan.interest_rate && <p className="text-[10px] text-muted-foreground">{loan.interest_rate}%</p>}
@@ -263,24 +263,24 @@ export default function DebtsAndBalances() {
                   {loan.monthly_payment && (
                     <div>
                       <p className="text-muted-foreground mb-1">Monthly</p>
-                      <p className="font-mono font-semibold">{privacyMode ? PM : formatCurrency(convert(loan.monthly_payment, loan.currency))}</p>
+                      <p className="font-mono tabular-nums font-semibold">{privacyMode ? PM : formatCurrency(convert(loan.monthly_payment, loan.currency))}</p>
                     </div>
                   )}
                   {loan.next_payment_date && (
                     <div>
                       <p className="text-muted-foreground mb-1">Next Payment</p>
-                      <p className="font-mono">{new Date(loan.next_payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>
+                      <p className="font-mono tabular-nums">{new Date(loan.next_payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>
                     </div>
                   )}
                   {loan.maturity_date && (
                     <div>
                       <p className="text-muted-foreground mb-1">Payoff Date</p>
-                      <p className="font-mono">{new Date(loan.maturity_date).toLocaleDateString('en-US', { month: 'short', year: '2-digit' })}</p>
+                      <p className="font-mono tabular-nums">{new Date(loan.maturity_date).toLocaleDateString('en-US', { month: 'short', year: '2-digit' })}</p>
                     </div>
                   )}
                   <div>
                     <p className="text-muted-foreground mb-1">Status</p>
-                    <p className="font-mono text-emerald-400">{loan.connection_status}</p>
+                    <p className="font-mono text-[hsl(var(--semantic-success))]">{loan.connection_status}</p>
                   </div>
                 </div>
               </div>
@@ -297,13 +297,13 @@ export default function DebtsAndBalances() {
             {paymentBalances.map(balance => {
               const isPositive = balance.balance > 0;
               return (
-                <div key={balance.id} className={cn('rounded-xl border p-4', isPositive ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-red-500/5 border-red-500/20')}>
+                <div key={balance.id} className={cn('glass-panel card-hover rounded-xl p-4 border', isPositive ? 'border-[hsl(var(--semantic-success)/0.28)]' : 'border-[hsl(var(--semantic-danger)/0.28)]')}>
                   <div className="flex items-start justify-between">
                     <div>
                       <h3 className="font-semibold text-sm">{balance.account_name}</h3>
                       <p className="text-xs text-muted-foreground">{balance.provider_name}</p>
                     </div>
-                    <p className={cn('text-lg font-bold font-mono', isPositive ? 'text-emerald-400' : 'text-red-400')}>
+                    <p className={cn('text-lg font-bold font-mono tabular-nums', isPositive ? 'text-[hsl(var(--semantic-success))]' : 'text-[hsl(var(--semantic-danger))]')}>
                       {privacyMode ? PM : (isPositive ? '+' : '') + formatCurrency(convert(balance.balance, balance.currency))}
                     </p>
                   </div>
@@ -315,10 +315,15 @@ export default function DebtsAndBalances() {
       )}
 
       {creditCards.length === 0 && loans.length === 0 && paymentBalances.length === 0 && (
-        <div className="bg-card rounded-xl border border-border border-dashed p-10 text-center">
-          <p className="text-sm text-muted-foreground">No debts or balances added yet.</p>
-          <p className="text-xs text-muted-foreground/60 mt-1 mb-4">Track credit cards, loans, and payment app balances here.</p>
-          <Button size="sm" onClick={() => setShowModal(true)} className="gap-1.5">
+        <div className="glass-panel rounded-2xl p-10 text-center">
+          <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <TrendingDown className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-semibold text-foreground">No debts or balances yet</h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
+            Add credit cards, loans, and payment app balances to see them factored into your true net worth.
+          </p>
+          <Button size="sm" onClick={() => setShowModal(true)} className="gap-1.5 mt-4">
             <Plus className="w-3.5 h-3.5" /> Add your first entry
           </Button>
         </div>

@@ -75,11 +75,13 @@ export default function PredictionMarkets() {
 
       {!hasConnectedAccounts ? (
         // Empty state
-        <div className="bg-card rounded-xl border border-border border-dashed p-10 text-center space-y-4">
-          <BarChart3 className="w-12 h-12 mx-auto text-muted-foreground/40" />
+        <div className="glass-panel rounded-2xl p-10 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <BarChart3 className="w-5 h-5" />
+          </div>
           <div>
             <p className="text-base font-semibold text-foreground mb-1">No prediction market accounts connected</p>
-            <p className="text-sm text-muted-foreground mb-4">
+            <p className="text-sm text-muted-foreground mb-4 max-w-md mx-auto leading-relaxed">
               Connect Polymarket or Kalshi to track prediction market positions.
             </p>
             <p className="text-xs text-muted-foreground/60 mb-6">
@@ -126,21 +128,21 @@ export default function PredictionMarkets() {
 
           {/* Positions stats */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-card rounded-xl border border-border p-4">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Open Positions</p>
-              <p className="text-2xl font-bold mt-2">{openPositionsCount}</p>
+            <div className="glass-panel stat-card-hover rounded-xl p-4">
+              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Open Positions</p>
+              <p className="text-2xl font-bold font-mono tabular-nums mt-2">{openPositionsCount}</p>
             </div>
-            <div className="bg-card rounded-xl border border-border p-4">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Settled</p>
-              <p className="text-2xl font-bold mt-2">{settledPositionsCount}</p>
+            <div className="glass-panel stat-card-hover rounded-xl p-4">
+              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Settled</p>
+              <p className="text-2xl font-bold font-mono tabular-nums mt-2">{settledPositionsCount}</p>
             </div>
-            <div className="bg-card rounded-xl border border-border p-4">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Best Market</p>
-              <p className="text-sm font-semibold mt-2 text-emerald-400 truncate">{bestPosition?.market_title || '—'}</p>
+            <div className="glass-panel stat-card-hover rounded-xl p-4">
+              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Best Market</p>
+              <p className="text-sm font-semibold mt-2 text-[hsl(var(--semantic-success))] truncate">{bestPosition?.market_title || '—'}</p>
             </div>
-            <div className="bg-card rounded-xl border border-border p-4">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Worst Market</p>
-              <p className="text-sm font-semibold mt-2 text-red-400 truncate">{worstPosition?.market_title || '—'}</p>
+            <div className="glass-panel stat-card-hover rounded-xl p-4">
+              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Worst Market</p>
+              <p className="text-sm font-semibold mt-2 text-[hsl(var(--semantic-danger))] truncate">{worstPosition?.market_title || '—'}</p>
             </div>
           </div>
 

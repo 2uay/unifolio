@@ -1112,12 +1112,12 @@ export default function Holdings() {
       </div>
 
       {displayHoldings.length === 0 && filteredRealized.length === 0 ? (
-        <div className="bg-card rounded-lg border border-border/30 p-12 text-center">
-          <p className="text-muted-foreground text-sm">No holdings found for this date range.</p>
-          <p className="text-muted-foreground/60 text-xs mt-1">Try a different date or connect full transaction history.</p>
+        <div className="glass-panel rounded-2xl p-12 text-center">
+          <p className="text-foreground text-sm font-medium">No holdings found for this date range.</p>
+          <p className="text-muted-foreground/60 text-xs mt-1.5">Try a different date, clear your filters, or connect full transaction history.</p>
         </div>
       ) : (
-        <div className="bg-card rounded-lg border border-border/30 overflow-hidden">
+        <div className="glass-panel rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-[11px] sm:text-sm">
               <DraggableTableHeader
@@ -1513,7 +1513,7 @@ export default function Holdings() {
 
       {/* Heatmap & Column Controls */}
       <div className="flex flex-wrap gap-2 items-center">
-        <div className="flex items-center gap-1 sm:gap-2 rounded-lg border border-border/50 bg-card/70 px-2 py-1.5">
+        <div className="flex items-center gap-1 sm:gap-2 rounded-lg hairline-border border bg-card/70 px-2 py-1.5">
           <ThemedSwitch
             id="heatmap-toggle"
             checked={heatmapEnabled}
@@ -1579,19 +1579,20 @@ export default function Holdings() {
         )}
       />
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <div className="rounded-lg border border-border/30 bg-card/50 px-3 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Total Deposited</p>
-          <p className="mt-1 font-mono text-sm font-semibold">{privacyMode ? PM : formatCurrency(convertedDeposited)}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="glass-panel rounded-xl px-3.5 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">Total Deposited</p>
+          <p className="mt-1 font-mono text-base font-semibold tabular-nums">{privacyMode ? PM : formatCurrency(convertedDeposited)}</p>
         </div>
-        <div className="rounded-lg border border-border/30 bg-card/50 px-3 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Net Contributions</p>
-          <p className="mt-1 font-mono text-sm font-semibold">{privacyMode ? PM : formatCurrency(convertedNetContributions)}</p>
+        <div className="glass-panel rounded-xl px-3.5 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">Net Contributions</p>
+          <p className="mt-1 font-mono text-base font-semibold tabular-nums">{privacyMode ? PM : formatCurrency(convertedNetContributions)}</p>
         </div>
       </div>
 
       {!extractedOpen ? holdingsTableSection : (
-        <div className="rounded-xl border border-primary/20 bg-card/50 p-6 text-center">
+        <div className="glass-panel rounded-2xl p-8 text-center">
+          <ExternalLink className="mx-auto mb-3 h-6 w-6 text-primary/70" />
           <p className="text-sm font-semibold text-foreground">Holdings table is floating</p>
           <p className="mt-1 text-xs text-muted-foreground">Drag the floating window to reposition, or click × to close it.</p>
         </div>
