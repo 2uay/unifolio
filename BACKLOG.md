@@ -216,7 +216,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   Remove stray debug `console.log` calls in `src/`. Keep intentional
   `console.warn` / `console.error`.
 
-- [ ] **T08 — Loading & empty states for `src/pages/Performance.jsx`.**
+- [x] **T08 — Loading & empty states for `src/pages/Performance.jsx`.**
   Ensure a proper loading state and a graceful empty state (no blank flash).
 
 - [x] **T09 — Error boundary coverage.**
