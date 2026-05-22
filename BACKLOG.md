@@ -19,6 +19,49 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ---
 
+## Tier V — Visual Identity Overhaul (HIGHEST PRIORITY)
+
+- [ ] **V1 — New default theme + theme-system overhaul.**
+  In one coherent PR:
+  - In `src/lib/themes.js`, add a new theme `liquidglass` — an "Apple Liquid
+    Glass / Hyperclean Finance" aesthetic: refined, institution-grade, premium,
+    minimal. Translucent/frosted glass panels, subtle blur, soft hairline
+    borders, layered depth, muted gradients, restrained highlights. A
+    sophisticated near-neutral base with ONE calm accent; semantic green/red
+    reserved strictly for financial up/down. Professional and highly readable,
+    not gimmicky. Make a strong cohesive design decision and execute it fully.
+  - Set a modern, highly-readable font (Inter or comparable geometric sans) as
+    the app default via the Tailwind/CSS font stack.
+  - In `src/lib/ThemeContext.jsx`: make `liquidglass` the `DEFAULT_THEME`, and
+    remove the random-theme-on-load behavior for guests and non-Pro users — they
+    must ALWAYS get `liquidglass`, never a random theme.
+  - Gate ALL other themes behind Pro: non-Pro users can only use `liquidglass`.
+    Update `ThemeSelector.jsx` so every non-default theme is locked for non-Pro
+    (it currently only locks `theme.pro` themes), with clear "Themes are a Pro
+    feature" messaging.
+  - Rainbow cycling: the living-theme hue animation in `ThemeContext.jsx`
+    (~lines 164-228) runs for ANY `isLiving` theme. Restrict it so active
+    rainbow hue-cycling ONLY runs for the explicit Rainbow Pro theme(s)
+    (`rainbow` / `prismatica` / rainbow-tagged pro themes). The new default and
+    all non-rainbow themes must never cycle.
+  - Remove any remaining Base44 visual indications (page `<title>`, favicon,
+    meta tags in `index.html` / `public/`).
+  Preserve all existing themes and the themes feature; preserve functionality.
+
+- [ ] **V2 — Hyperclean UI polish: app shell & primitives.**
+  Apply the new visual system to `src/components/layout/` (Sidebar, Topbar,
+  AppLayout) and `src/components/ui/` (cards, buttons, inputs, tabs, dialogs):
+  translucent glass panels, soft hairline borders, generous consistent spacing,
+  refined typography. Remove boxy/outlined/"Windows-looking" panels and heavy
+  borders. Everything must use theme CSS variables (no hard-coded colors). No
+  loud colors except intentional semantic financial states. Preserve behavior.
+
+- [ ] **V3 — Hyperclean UI polish: data surfaces.**
+  Apply the new visual system to Dashboard, Holdings, Accounts, Performance,
+  Transactions, Insights: refined cards, clean readable tables, clear layout
+  hierarchy, polished empty and loading states, better responsive behavior.
+  Use theme variables only. Preserve all functionality and existing flows.
+
 ## Tier 0 — Correctness: calculations & metrics (do first)
 
 - [x] **T00 — Fix security currency mislabeling (USD securities shown as CAD).** (PR #19)
@@ -52,6 +95,15 @@ This is the queue the `/next-task` command works through. Run it on a loop
   security's own native currency, consistent with the T00 fix), remove the wrong
   duplicate, and confirm `npm run build` still passes.
 
+- [ ] **T00c — Close the Wealthsimple currency-map gap.**
+  Per the PR #19 audit: `src/lib/csvParser.js` line ~229 — the
+  `wealthsimple_holdings` column map still lists `'account currency'` as a
+  fallback for the security `currency` field, so `deriveSecurityCurrency` can
+  receive the account currency as if authoritative. Drop `'account currency'`
+  from that map (or have `parseHoldingsRows` read a dedicated market-price
+  currency column distinct from account currency) so a security's currency is
+  never seeded from the account.
+
 - [x] **T01 — Add Vitest + test the core holdings/transaction math.**
   Add `vitest` as a dev dependency, a `vitest.config.js`, and a `test` script to
   `unifolio-wealth-core/package.json`. Then write unit tests for
@@ -62,7 +114,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   NVO from the IBKR sample) as fixtures with their stated expected values. Any
   result that cannot match the doc is a real bug — call it out in the PR body.
 
-- [ ] **T02 — Test the tax, FX, and ETF X-Ray engines.**
+- [x] **T02 — Test the tax, FX, and ETF X-Ray engines.** (PR #20)
   (Vitest is added by T01; if it is not present on your branch base, add it as
   part of this PR.) Write unit tests for: the tax engine (`calcTaxSummary`,
   `calcACBByTicker` — ACB, superficial-loss detection, 50% inclusion rate); FX
