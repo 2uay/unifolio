@@ -60,8 +60,7 @@ async function handleStripe(req, res, { userId, userEmail }) {
   const validation = validateBillingRequest(req.body || {});
   if (!validation.ok) return res.status(400).json({ error: validation.error });
 
-  const { tier, currency, billing, extraAccounts, isOneTime } = validation;
-  const planId = req.body.planId;
+  const { planId, tier, currency, billing, extraAccounts, isOneTime } = validation;
   const origin = (req.headers.origin || `https://${req.headers.host || 'unifolio.ca'}`).replace(/\/$/, '');
 
   const lineItems = buildStripeLineItems({ planId, tier, currency, billing, extraAccounts, isOneTime });
@@ -77,7 +76,10 @@ async function handleStripe(req, res, { userId, userEmail }) {
     allow_promotion_codes: true,
   };
   if (!isOneTime) {
+    // 7-day free trial — matches the "Start 7-Day Free Trial" CTA on the
+    // pricing page. Stripe collects the card now but charges on day 8.
     sessionPayload.subscription_data = {
+      trial_period_days: 7,
       metadata: { user_id: userId, plan_id: planId, billing, extra_accounts: String(extraAccounts) },
     };
   }
