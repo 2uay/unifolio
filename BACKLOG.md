@@ -177,7 +177,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   `supabase.auth.mfa.getAuthenticatorAssuranceLevel`). Non-MFA users unaffected.
   Security fix — be precise and conservative.
 
-- [ ] **D4 — Plaid initial sync misses transactions (BUG-AUDIT B6).**
+- [x] **D4 — Plaid initial sync misses transactions (BUG-AUDIT B6).** (PR #29)
   `api/plaid/exchange.js` initial sync uses an inline `syncItem` that skips
   `investmentsTransactionsGet`, so no transactions import on first Plaid
   connect. Make the initial sync use the same transactions-importing path as
