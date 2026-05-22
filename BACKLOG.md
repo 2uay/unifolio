@@ -183,7 +183,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   connect. Make the initial sync use the same transactions-importing path as
   the regular sync.
 
-- [ ] **D5 — Portfolio load failures fail silently (BUG-AUDIT B4).**
+- [x] **D5 — Portfolio load failures fail silently (BUG-AUDIT B4).**
   A transient Supabase error makes portfolio data fall back to an empty bundle,
   so the app renders "you have no portfolio" with no retry. Distinguish "empty"
   from "failed to load"; show an error state with a retry action.
@@ -212,7 +212,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   Run `npm run lint`. Fix only mechanical issues (unused imports/vars, etc.).
   Zero behavior change.
 
-- [ ] **T07 — Console-noise cleanup.**
+- [x] **T07 — Console-noise cleanup.**
   Remove stray debug `console.log` calls in `src/`. Keep intentional
   `console.warn` / `console.error`.
 
