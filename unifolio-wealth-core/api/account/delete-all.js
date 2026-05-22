@@ -13,12 +13,11 @@
 // Service-role credentials are loaded from Vercel environment variables and
 // never reach the browser.
 
-import { makePlaidClient, makeServiceSupabase, getAuthUser, cors } from '../plaid/_client.js';
+import { makePlaidClient, makeServiceSupabase, getAuthUser, cors, rejectBadMethod, safeLog, redactSecrets } from '../plaid/_client.js';
 
 export default async function handler(req, res) {
   cors(res);
-  if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'DELETE') return res.status(405).json({ error: 'Method not allowed' });
+  if (rejectBadMethod(req, res, ['DELETE', 'OPTIONS'])) return;
 
   const user = await getAuthUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
@@ -42,7 +41,7 @@ export default async function handler(req, res) {
     if (error) throw error;
     items = Array.isArray(data) ? data : [];
   } catch (err) {
-    console.error('[delete-all] plaid_items lookup failed:', err?.message || err);
+    safeLog('[delete-all] plaid_items lookup failed:', err);
     // Continue — auth.users delete is still worth attempting.
   }
 
@@ -60,10 +59,12 @@ export default async function handler(req, res) {
       }).then(() => {}).catch(() => {});
     } catch (err) {
       // Plaid may return ITEM_NOT_FOUND if the item was already removed; treat
-      // as a soft failure — we'll still delete the local row.
-      const msg = err?.response?.data?.error_message || err?.message || String(err);
-      result.plaidErrors.push({ item_id: item.item_id, error: msg });
-      console.warn('[delete-all] item/remove failed for', item.item_id, '—', msg);
+      // as a soft failure — we'll still delete the local row. Surface only the
+      // Plaid error_code to the client (a stable, non-sensitive identifier);
+      // free-form messages and exception details stay server-side.
+      const errorCode = err?.response?.data?.error_code || 'ITEM_REMOVE_FAILED';
+      result.plaidErrors.push({ item_id: item.item_id, error: errorCode });
+      safeLog(`[delete-all] item/remove failed for ${item.item_id}:`, err);
     }
   }
 
@@ -74,7 +75,7 @@ export default async function handler(req, res) {
       .delete()
       .eq('user_id', user.id);
     if (delErr) {
-      console.error('[delete-all] plaid_items delete failed:', delErr?.message || delErr);
+      safeLog('[delete-all] plaid_items delete failed:', delErr);
     } else {
       result.plaidItemsDeleted = items.length;
     }
@@ -86,13 +87,13 @@ export default async function handler(req, res) {
     if (authErr) throw authErr;
     result.authUserDeleted = true;
   } catch (err) {
-    console.error('[delete-all] auth.admin.deleteUser failed:', err?.message || err);
+    safeLog('[delete-all] auth.admin.deleteUser failed:', err);
     return res.status(207).json({
-      ...result,
+      ...redactSecrets(result),
       partial: true,
       error: 'Auth user deletion failed; please contact support@unifolio.ca for manual cleanup.',
     });
   }
 
-  res.status(200).json(result);
+  res.status(200).json(redactSecrets(result));
 }

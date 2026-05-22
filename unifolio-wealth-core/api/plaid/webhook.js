@@ -23,7 +23,7 @@
 
 import { createHash, createPublicKey } from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import { makePlaidClient, makeServiceSupabase } from './_client.js';
+import { makePlaidClient, makeServiceSupabase, safeLog } from './_client.js';
 import { syncItem, markItemError } from './_sync-core.js';
 
 // Vercel auto-parses JSON for POST by default; we need the raw body for hash
@@ -112,8 +112,17 @@ export default async function handler(req, res) {
   }
 
   let body = {};
-  try { body = JSON.parse(rawBody); } catch { /* will fall through */ }
+  try {
+    const parsed = JSON.parse(rawBody);
+    // A verified webhook body is always a JSON object; reject anything else.
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed;
+  } catch { /* malformed JSON — body stays {} and the request is ignored below */ }
   const { webhook_type, webhook_code, item_id, error } = body;
+
+  if (typeof item_id !== 'string' || !item_id) {
+    console.warn('[Plaid webhook] missing item_id in verified body');
+    return res.status(200).json({ ignored: true, reason: 'No item_id' });
+  }
 
   // Look up the item to get user_id + access_token.
   const { data: item } = await supabase
@@ -171,7 +180,7 @@ export default async function handler(req, res) {
         });
       }
     } catch (err) {
-      console.error('[Plaid webhook] async handler error:', err?.message || err);
+      safeLog('[Plaid webhook] async handler error:', err);
     }
   })();
 }
