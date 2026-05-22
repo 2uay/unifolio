@@ -97,6 +97,18 @@ export default function ThemeSelector() {
          <p className="text-[11px] text-muted-foreground">Choose a theme for the entire app including charts and interface</p>
        </div>
 
+      {!isPro && (
+        <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-lg bg-primary/8 border border-primary/20">
+          <Crown className="w-3.5 h-3.5 text-primary flex-shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-foreground">Themes are a Pro feature</p>
+            <p className="text-[10px] text-muted-foreground leading-relaxed">
+              Liquid Glass is the Unifolio default. Upgrade to Pro to unlock the full theme library.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div ref={ref} className="relative w-full max-w-sm">
         {/* Trigger */}
         <button
@@ -148,20 +160,27 @@ export default function ThemeSelector() {
               {/* Custom Monochrome Button — hide when searching */}
               {!searchQuery && (
                 <button
-                  onClick={() => { setShowMonochrome(true); setOpen(false); }}
+                  onClick={() => { if (isPro) { setShowMonochrome(true); setOpen(false); } }}
+                  disabled={!isPro}
                   className={cn(
                     'w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors duration-100 border-b border-border/50',
-                    selectedTheme === 'custom-monochrome'
-                      ? 'bg-primary/10 text-foreground'
-                      : 'hover:bg-secondary/60 text-foreground'
+                    !isPro
+                      ? 'cursor-not-allowed opacity-70 text-foreground'
+                      : selectedTheme === 'custom-monochrome'
+                        ? 'bg-primary/10 text-foreground'
+                        : 'hover:bg-secondary/60 text-foreground'
                   )}
                 >
                   <Sparkles className="w-4 h-4 text-primary flex-shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium truncate">Create Custom Monochrome</p>
-                    <p className="text-[10px] text-muted-foreground truncate">Design from a single color</p>
+                    <p className="text-[10px] text-muted-foreground truncate">
+                      {isPro ? 'Design from a single color' : 'Upgrade to Pro to unlock'}
+                    </p>
                   </div>
-                  {selectedTheme === 'custom-monochrome' && <Check className="w-3.5 h-3.5 text-primary flex-shrink-0" />}
+                  {!isPro
+                    ? <Lock className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
+                    : selectedTheme === 'custom-monochrome' && <Check className="w-3.5 h-3.5 text-primary flex-shrink-0" />}
                 </button>
               )}
 
@@ -185,7 +204,9 @@ export default function ThemeSelector() {
               {filteredThemes.map((theme) => {
                 const isSelected = selectedTheme === theme.id;
                 const isProTheme = !!theme.pro;
-                const locked = isProTheme && !isPro;
+                // Themes are a Pro feature: for non-Pro users every theme is
+                // locked except the Liquid Glass default.
+                const locked = !isPro && theme.id !== DEFAULT_THEME;
                 if (isProTheme) {
                   return (
                     <button
@@ -253,12 +274,15 @@ export default function ThemeSelector() {
                 return (
                   <button
                     key={theme.id}
-                    onMouseEnter={() => previewTheme(theme.id)}
-                    onFocus={() => previewTheme(theme.id)}
-                    onClick={() => { changeTheme(theme.id); setOpen(false); }}
+                    onMouseEnter={() => !locked && previewTheme(theme.id)}
+                    onFocus={() => !locked && previewTheme(theme.id)}
+                    onClick={() => { if (!locked) { changeTheme(theme.id); setOpen(false); } }}
+                    disabled={locked}
                     className={cn(
                       'w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors duration-100',
-                      isSelected ? 'bg-primary/10 text-foreground' : 'hover:bg-secondary/60 text-foreground'
+                      locked
+                        ? 'cursor-not-allowed opacity-70 text-foreground'
+                        : isSelected ? 'bg-primary/10 text-foreground' : 'hover:bg-secondary/60 text-foreground'
                     )}
                   >
                     <div className="flex gap-1 flex-shrink-0">
@@ -268,8 +292,10 @@ export default function ThemeSelector() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-medium truncate">{theme.name}</p>
-                      <p className="text-[10px] text-muted-foreground truncate">{theme.description}</p>
-                      {theme.tags?.length > 0 && (
+                      <p className="text-[10px] text-muted-foreground truncate">
+                        {locked ? 'Upgrade to Pro to unlock' : theme.description}
+                      </p>
+                      {!locked && theme.tags?.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-0.5">
                           {theme.tags.slice(0, 4).map(tag => (
                             <span key={tag} className="text-[9px] px-1 py-0.5 rounded bg-secondary text-muted-foreground/70">{tag}</span>
@@ -277,7 +303,9 @@ export default function ThemeSelector() {
                         </div>
                       )}
                     </div>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-primary flex-shrink-0" />}
+                    {locked
+                      ? <Lock className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
+                      : isSelected && <Check className="w-3.5 h-3.5 text-primary flex-shrink-0" />}
                   </button>
                 );
               })}
@@ -286,7 +314,8 @@ export default function ThemeSelector() {
           )}
           </div>
 
-          {/* Default theme controls */}
+          {/* Default theme controls — Pro only (non-Pro users have one theme) */}
+          {isPro && (
           <div className="space-y-2 pt-3 border-t border-border">
           <p className="text-xs font-semibold text-foreground">Default Theme</p>
           <p className="text-[11px] text-muted-foreground">Set the default theme that appears when you first open the app</p>
@@ -313,6 +342,7 @@ export default function ThemeSelector() {
            <RotateCcw className="w-3 h-3" /> Reset to Default Theme
           </Button>
           </div>
+          )}
           </div>
           );
           }

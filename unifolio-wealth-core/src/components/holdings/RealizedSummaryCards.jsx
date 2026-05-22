@@ -6,12 +6,12 @@ import { safeNumber } from '@/lib/safeNum';
 
 function SummaryCard({ label, value, sub, icon: IconComp, positive }) {
   return (
-    <div className="bg-card border border-border rounded-xl p-3 md:p-4 flex items-start gap-3">
+    <div className="glass-panel stat-card-hover rounded-xl p-3 md:p-4 flex items-start gap-3">
       <div className={cn('p-1.5 rounded-lg flex-shrink-0', positive === true ? 'bg-emerald-500/10' : positive === false ? 'bg-red-500/10' : 'bg-primary/10')}>
         <IconComp className={cn('w-3.5 h-3.5', positive === true ? 'text-emerald-400' : positive === false ? 'text-red-400' : 'text-primary')} />
       </div>
       <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">{label}</p>
+        <p className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold">{label}</p>
         <p className={cn('text-sm font-bold font-mono mt-0.5 tabular-nums', positive === true ? 'text-emerald-400' : positive === false ? 'text-red-400' : 'text-foreground')}>{value}</p>
         {sub && <p className="text-[10px] text-muted-foreground mt-0.5 truncate">{sub}</p>}
       </div>

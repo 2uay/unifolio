@@ -49,21 +49,21 @@ export default function NetValueSummary({ investmentTotal, customAssetsGross, cu
   ];
 
   return (
-    <div className="bg-card/60 rounded-2xl border border-primary/20 p-4 md:p-5 space-y-3">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Net Value Overview</h2>
+    <div className="glass-panel rounded-2xl p-4 md:p-5 space-y-3.5">
+      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">Net Value Overview</h2>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {cards.map((c, i) => (
           <div key={i} className={cn(
-            'rounded-xl border p-3 md:p-4',
+            'rounded-xl border p-3.5 md:p-4',
             c.highlight
-              ? 'bg-primary/5 border-primary/30 col-span-2 sm:col-span-1'
-              : 'bg-card border-border'
+              ? 'bg-primary/8 border-primary/30 col-span-2 sm:col-span-1'
+              : 'bg-secondary/30 hairline-border'
           )}>
-            <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">{c.label}</p>
+            <p className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">{c.label}</p>
             {c.isCurrency === false ? (
-              <p className="text-xl font-bold font-mono mt-1">{c.value}</p>
+              <p className="text-xl font-semibold font-mono tabular-nums mt-1">{c.value}</p>
             ) : (
-              <p className={cn('text-xl font-bold font-mono mt-1 tabular-nums', c.color)}>
+              <p className={cn('text-xl font-semibold font-mono mt-1 tabular-nums', c.color)}>
                 {privacyMode ? PM : (
                   c.prefix
                     ? `${c.prefix}${formatCurrency(c.rawValue)}`
@@ -71,7 +71,7 @@ export default function NetValueSummary({ investmentTotal, customAssetsGross, cu
                 )}
               </p>
             )}
-            <p className="text-[10px] text-muted-foreground mt-0.5">{c.sub}</p>
+            <p className="text-[10px] text-muted-foreground/60 mt-1">{c.sub}</p>
           </div>
         ))}
       </div>

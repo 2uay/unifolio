@@ -31,9 +31,9 @@ export default function AppLayout() {
             <Outlet />
           </div>
         ) : (
-          <div className="relative z-10 pt-14 lg:pt-14 w-full">
-            <div className="sm:p-4 md:p-6 w-full bg-transparent pt-4 pr-3 pl-3 pb-3">
-              <div className="w-full">
+          <div className="relative z-10 pt-14 w-full">
+            <div className="w-full bg-transparent p-4 sm:p-6 lg:p-8">
+              <div className="mx-auto w-full max-w-[1600px]">
                 <Outlet />
               </div>
             </div>

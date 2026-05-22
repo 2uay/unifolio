@@ -70,14 +70,14 @@ function AllocationChart({ data, title, colors, privacyMode }) {
   const total = data.reduce((s, d) => s + d.value, 0);
   if (total === 0) {
     return (
-      <div className="bg-card rounded-xl border border-border p-4 flex items-center justify-center h-44">
-        <p className="text-xs text-muted-foreground">No data for selected accounts</p>
+      <div className="glass-panel rounded-2xl p-4 flex items-center justify-center h-44">
+        <p className="text-xs text-muted-foreground/60">No data for selected accounts</p>
       </div>
     );
   }
   return (
-    <div className="bg-card rounded-xl border border-border p-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">{title}</h3>
+    <div className="glass-panel rounded-2xl p-4">
+      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80 mb-3">{title}</h3>
       <div className="flex items-center gap-4">
         <div className="w-32 h-32 flex-shrink-0">
           <ResponsiveContainer width="100%" height="100%">
@@ -416,15 +416,15 @@ export default function PortfolioBreakdown() {
       />
 
       {hasNoAccounts && (
-        <div className="bg-card rounded-xl border border-border p-10 text-center">
-          <p className="text-sm text-muted-foreground">No accounts selected.</p>
-          <p className="text-xs text-muted-foreground/60 mt-1">Use the Accounts dropdown to select accounts to include.</p>
+        <div className="glass-panel rounded-2xl p-10 text-center">
+          <p className="text-sm font-medium text-foreground">No accounts selected.</p>
+          <p className="text-xs text-muted-foreground/60 mt-1.5">Use the Accounts dropdown to select accounts to include.</p>
         </div>
       )}
 
       {hasNoHoldings && (
-        <div className="bg-card rounded-xl border border-border p-10 text-center">
-          <p className="text-sm text-muted-foreground">No holdings available for this selection.</p>
+        <div className="glass-panel rounded-2xl p-10 text-center">
+          <p className="text-sm font-medium text-foreground">No holdings available for this selection.</p>
         </div>
       )}
 

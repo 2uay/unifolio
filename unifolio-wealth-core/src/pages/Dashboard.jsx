@@ -193,12 +193,17 @@ export default function Dashboard() {
       {/* Portfolio Chart */}
       <DashboardPortfolioChart />
 
-      <div className="grid lg:grid-cols-2 gap-2 sm:gap-4">
+      <div className="grid lg:grid-cols-2 gap-3 sm:gap-4">
         {/* Account Allocation */}
-        <div className="bg-card rounded-lg border border-border/30 p-3 sm:p-4 md:p-5">
-          <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-4">Account Allocation</h2>
-          <div className="flex items-center gap-6">
-            <div className="w-40 h-40 flex-shrink-0">
+        <div className="glass-panel rounded-2xl p-4 sm:p-5">
+          <h2 className="text-[11px] font-semibold text-muted-foreground/80 uppercase tracking-wider mb-4">Account Allocation</h2>
+          {accountAllocData.length === 0 ? (
+            <div className="flex h-40 items-center justify-center text-center">
+              <p className="text-xs text-muted-foreground/60">No allocation data yet.</p>
+            </div>
+          ) : (
+          <div className="flex items-center gap-5 sm:gap-6">
+            <div className="w-36 h-36 sm:w-40 sm:h-40 flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={accountAllocData} cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={2} dataKey="value">
@@ -212,23 +217,29 @@ export default function Dashboard() {
             </div>
             <div className="space-y-2 flex-1 min-w-0">
               {accountAllocData.map((item, i) =>
-              <div key={item.name} className="flex items-center justify-between text-sm">
+              <div key={item.name} className="flex items-center justify-between gap-3 text-sm">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: chartColors[i % chartColors.length] }} />
                     <span className="truncate text-muted-foreground">{item.name}</span>
-                    </div>
-                    <span className="font-mono text-xs tabular-nums">{privacyMode ? PM : formatCurrency(item.value, true)}</span>
-                    </div>
+                  </div>
+                  <span className="font-mono text-xs tabular-nums text-foreground/90">{privacyMode ? PM : formatCurrency(item.value, true)}</span>
+                </div>
               )}
-                    </div>
-                    </div>
-                    </div>
+            </div>
+          </div>
+          )}
+        </div>
 
-                    {/* Sector Allocation */}
-        <div className="bg-card rounded-lg border border-border/30 p-3 sm:p-4 md:p-5">
-          <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-4">Sector Allocation</h2>
-          <div className="flex items-center gap-6">
-            <div className="w-40 h-40 flex-shrink-0">
+        {/* Sector Allocation */}
+        <div className="glass-panel rounded-2xl p-4 sm:p-5">
+          <h2 className="text-[11px] font-semibold text-muted-foreground/80 uppercase tracking-wider mb-4">Sector Allocation</h2>
+          {sectorAllocData.length === 0 ? (
+            <div className="flex h-40 items-center justify-center text-center">
+              <p className="text-xs text-muted-foreground/60">No sector data yet.</p>
+            </div>
+          ) : (
+          <div className="flex items-center gap-5 sm:gap-6">
+            <div className="w-36 h-36 sm:w-40 sm:h-40 flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={sectorAllocData} cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={2} dataKey="value">
@@ -242,30 +253,36 @@ export default function Dashboard() {
             </div>
             <div className="space-y-2 flex-1 min-w-0">
               {sectorAllocData.map((item, i) =>
-              <div key={item.name} className="flex items-center justify-between text-sm">
+              <div key={item.name} className="flex items-center justify-between gap-3 text-sm">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: chartColors[i % chartColors.length] }} />
                     <span className="truncate text-muted-foreground">{item.name}</span>
                   </div>
-                  <span className="font-mono text-xs tabular-nums">{privacyMode ? PM : formatCurrency(item.value, true)}</span>
-                  </div>
+                  <span className="font-mono text-xs tabular-nums text-foreground/90">{privacyMode ? PM : formatCurrency(item.value, true)}</span>
+                </div>
               )}
-                  </div>
-                  </div>
-                  </div>
-                  </div>
+            </div>
+          </div>
+          )}
+        </div>
+      </div>
 
       {/* Top Movers */}
-      <div className="bg-card rounded-lg border border-border/30 p-3 sm:p-4 md:p-5">
-        <h2 className="text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider mb-2 sm:mb-4">Top Movers Today</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
+      <div className="glass-panel rounded-2xl p-4 sm:p-5">
+        <h2 className="text-[11px] font-semibold text-muted-foreground/80 uppercase tracking-wider mb-3 sm:mb-4">Top Movers Today</h2>
+        {topMovers.length === 0 ? (
+          <div className="py-8 text-center">
+            <p className="text-xs text-muted-foreground/60">No daily movement to show yet.</p>
+          </div>
+        ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
           {topMovers.map((h) => {
             const inst = getInstitutionForAccount(h.account_id ?? h.accountId);
             const acc = getAccount(h.account_id ?? h.accountId);
             const changePct = h.dailyPct ?? 0;
             const convertedDailyPnl = convert(safeNumber(h.daily_pnl_amount ?? h.dailyPnl), h.currency || 'USD');
             return (
-              <div key={h.id} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors">
+              <div key={h.id} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-secondary/40 hairline-border border card-hover">
                 <div className="flex items-center gap-3 min-w-0">
                   <MiniSparkline data={h.sparkline} width={48} height={20} />
                   <div className="min-w-0">
@@ -284,6 +301,7 @@ export default function Dashboard() {
 
           })}
         </div>
+        )}
       </div>
       </div>
     </>);

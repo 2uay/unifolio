@@ -354,7 +354,7 @@ export default function PortfolioChart() {
   const xInterval = Math.floor(displayData.length / 6);
 
   return (
-    <div className="bg-card rounded-xl border border-border p-4 md:p-6 space-y-4">
+    <div className="glass-panel rounded-2xl p-4 md:p-6 space-y-4">
       {/* Row 1: Title + view/period controls */}
       <div className="flex flex-wrap items-center gap-2 justify-between">
         <div className="flex items-center gap-2">
