@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   LineChart, Line, XAxis, YAxis, Tooltip,
   ResponsiveContainer, CartesianGrid
@@ -6,16 +6,13 @@ import {
 import { safeNumber, safeArray, safeDivide } from '@/lib/safeNum';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { cn } from '@/lib/utils';
-import { AlertTriangle, Calendar } from 'lucide-react';
+import { Check, ChevronDown, AlertTriangle, Calendar } from 'lucide-react';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useTheme } from '@/lib/ThemeContext';
 import { CustomLineTooltip } from '@/lib/chartTooltip';
+import { BENCHMARKS, fetchBenchmarkSeries, alignBenchmarkSeriesToDates } from '@/lib/benchmarks';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
-
-// The Dashboard chart shows the user's own portfolio only — benchmark
-// comparison lives exclusively on the Performance page (shown there as
-// % return, never raw $).
 
 const PERIODS = ['1W', '1M', '3M', '6M', 'YTD', '1Y', 'ALL', 'Custom'];
 
@@ -35,6 +32,83 @@ function filterSnapshots(allSnaps, period, customFrom, customTo) {
   }
   const days = { '1W': 7, '1M': 30, '3M': 90, '6M': 180, '1Y': 365 }[period] || 365;
   return allSnaps.slice(-days);
+}
+
+function useOutsideClick(ref, handler) {
+  useEffect(() => {
+    const listener = (e) => { if (ref.current && !ref.current.contains(e.target)) handler(); };
+    document.addEventListener('mousedown', listener);
+    return () => document.removeEventListener('mousedown', listener);
+  }, [ref, handler]);
+}
+
+function BenchmarksDropdown({ activeBenchmarks, onToggle, benchmarkColors }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useOutsideClick(ref, () => setOpen(false));
+
+  const label = activeBenchmarks.length === 0
+    ? 'None'
+    : activeBenchmarks.length === 1
+    ? BENCHMARKS.find(b => b.id === activeBenchmarks[0])?.label || '1 selected'
+    : `${activeBenchmarks.length} selected`;
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen(o => !o)}
+        className={cn(
+          'flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-colors',
+          open || activeBenchmarks.length > 0
+            ? 'border-amber-500/50 bg-amber-500/10 text-amber-400'
+            : 'border-border bg-secondary text-muted-foreground hover:text-foreground hover:border-border/80'
+        )}
+      >
+        <span className="font-medium">Benchmarks</span>
+        <span className="text-[10px] opacity-70">· {label}</span>
+        <ChevronDown className={cn('w-3 h-3 transition-transform', open && 'rotate-180')} />
+      </button>
+
+      {open && (
+        <div className="absolute top-full right-0 mt-1.5 z-50 w-56 bg-card border border-border rounded-xl shadow-2xl overflow-hidden">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-border/50">
+            <button
+              onClick={() => BENCHMARKS.forEach(b => { if (!activeBenchmarks.includes(b.id)) onToggle(b.id); })}
+              className="text-[10px] text-primary hover:underline"
+            >Select All</button>
+            <button
+              onClick={() => activeBenchmarks.forEach(id => onToggle(id))}
+              className="text-[10px] text-muted-foreground hover:text-foreground"
+            >Clear</button>
+          </div>
+          <div className="py-1">
+            {BENCHMARKS.map(b => (
+              <button
+                key={b.id}
+                onClick={() => onToggle(b.id)}
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs hover:bg-secondary transition-colors text-left"
+              >
+                <span className="w-3.5 h-3.5 rounded border flex items-center justify-center flex-shrink-0"
+                  style={activeBenchmarks.includes(b.id)
+                    ? { backgroundColor: benchmarkColors[b.id], borderColor: benchmarkColors[b.id] }
+                    : { borderColor: 'hsl(var(--border))' }
+                  }
+                >
+                  {activeBenchmarks.includes(b.id) && <Check className="w-2.5 h-2.5 text-white" />}
+                </span>
+                <span
+                  style={{ color: activeBenchmarks.includes(b.id) ? benchmarkColors[b.id] : undefined }}
+                  className={activeBenchmarks.includes(b.id) ? '' : 'text-muted-foreground'}
+                >
+                  {b.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 // Minimal styled date input for dark theme
@@ -61,6 +135,10 @@ export default function DashboardPortfolioChart() {
   const { portfolioSnapshots } = usePortfolioData();
   const [period, setPeriod] = useState('1Y');
   const [viewMode, setViewMode] = useState('dollar');
+  const [activeBenchmarks, setActiveBenchmarks] = useState(['sp500', 'nasdaq', 'dow', 'btc', 'dxy']);
+  const [benchmarkSeries, setBenchmarkSeries] = useState({});
+  const [benchmarkStatus, setBenchmarkStatus] = useState({});
+  const [benchmarksLoading, setBenchmarksLoading] = useState(false);
 
   const allSnapshots = useMemo(() => safeArray(portfolioSnapshots), [portfolioSnapshots]);
   const dataMin = allSnapshots[0]?.date || '';
@@ -79,32 +157,80 @@ export default function DashboardPortfolioChart() {
     [allSnapshots, period, customFrom, customTo]
   );
 
-  const chartData = useMemo(() => (
-    baseSnapshots.map(snap => ({
-      date: snap.date,
-      portfolio: viewMode === 'dollar' ? convert(snap.value, 'CAD') : snap.value,
-    }))
-  ), [baseSnapshots, convert, displayCurrency, viewMode]);
+  // Benchmarks only make sense against a rebased % return — a raw-$ index
+  // line vs the portfolio is unreadable (different scales). Only fetch +
+  // draw them in % mode.
+  useEffect(() => {
+    if (viewMode !== 'pct' || activeBenchmarks.length === 0 || baseSnapshots.length === 0) {
+      setBenchmarkStatus({});
+      return;
+    }
 
-  // % mode: rebase every point to the first point's value.
+    let cancelled = false;
+    setBenchmarksLoading(true);
+    fetchBenchmarkSeries(activeBenchmarks, Math.max(baseSnapshots.length, 30))
+      .then(({ series, status }) => {
+        if (cancelled) return;
+        setBenchmarkSeries(prev => ({ ...prev, ...series }));
+        setBenchmarkStatus(status);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBenchmarkStatus(Object.fromEntries(activeBenchmarks.map(id => [id, 'fallback'])));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setBenchmarksLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [activeBenchmarks, baseSnapshots.length, viewMode]);
+
+  const chartData = useMemo(() => {
+    const dates = baseSnapshots.map(snap => snap.date);
+    const alignedBenchmarks = {};
+    BENCHMARKS.forEach(b => {
+      if (!activeBenchmarks.includes(b.id)) return;
+      alignedBenchmarks[b.id] = alignBenchmarkSeriesToDates(benchmarkSeries[b.id], dates, b).map(point => point.close);
+    });
+
+    return baseSnapshots.map((snap, i) => {
+      const portfolioVal = viewMode === 'dollar' ? convert(snap.value, 'CAD') : snap.value;
+      const row = { date: snap.date, portfolio: portfolioVal };
+      Object.entries(alignedBenchmarks).forEach(([id, arr]) => { row[id] = arr[i]; });
+      return row;
+    });
+  }, [baseSnapshots, activeBenchmarks, benchmarkSeries, convert, displayCurrency, viewMode]);
+
   const displayData = useMemo(() => {
     if (viewMode === 'dollar') return chartData;
-    const base = safeNumber(chartData[0]?.portfolio, 1) || 1;
-    return chartData.map(row => ({
-      date: row.date,
-      portfolio: parseFloat((safeDivide(safeNumber(row.portfolio) - base, base) * 100).toFixed(3)),
-    }));
+    const startRow = chartData[0] || {};
+    return chartData.map(row => {
+      const out = { date: row.date };
+      Object.keys(row).forEach(k => {
+        if (k === 'date') return;
+        const base = safeNumber(startRow[k], 1) || 1;
+        out[k] = parseFloat((safeDivide(safeNumber(row[k]) - base, base) * 100).toFixed(3));
+      });
+      return out;
+    });
   }, [chartData, viewMode]);
 
-  const tickFormatter = privacyMode
-    ? () => '••••'
-    : (viewMode === 'pct' ? v => v.toFixed(1) + '%' : v => '$' + (v / 1000).toFixed(0) + 'K');
-  const tooltipFormatter = (val) => {
-    if (privacyMode) return ['••••••', 'Portfolio'];
-    return viewMode === 'pct' ? [val.toFixed(2) + '%', 'Portfolio'] : [formatCurrency(val), 'Portfolio'];
+  const toggleBenchmark = (id) => {
+    setActiveBenchmarks(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   };
 
+  const tickFormatter = privacyMode ? () => '••••' : (viewMode === 'pct' ? v => v.toFixed(1) + '%' : v => '$' + (v / 1000).toFixed(0) + 'K');
+  const tooltipFormatter = (val, name) => {
+    const label = name === 'portfolio' ? 'Portfolio' : (BENCHMARKS.find(b => b.id === name)?.label || name);
+    if (privacyMode) return ['••••••', label];
+    return viewMode === 'pct' ? [val.toFixed(2) + '%', label] : [formatCurrency(val), label];
+  };
+
+  const lineKeys = ['portfolio', ...(viewMode === 'pct' ? activeBenchmarks : [])];
   const portfolioColor = chartColors[0] || '#3b82f6';
+  const benchmarkColors = Object.fromEntries(BENCHMARKS.map((b, i) => [b.id, chartColors[(i + 1) % chartColors.length] || b.color]));
+  const lineColors = { portfolio: portfolioColor, ...benchmarkColors };
   const xInterval = Math.max(0, Math.floor(displayData.length / 6));
 
   return (
@@ -120,9 +246,20 @@ export default function DashboardPortfolioChart() {
               <span className="hidden sm:inline">Sample FX rate</span>
             </span>
           )}
+          {viewMode === 'pct' && activeBenchmarks.length > 0 && (
+            <span className={cn(
+              'flex items-center gap-1 text-[10px]',
+              Object.values(benchmarkStatus).includes('fallback') ? 'text-amber-400/80' : 'text-emerald-400/80'
+            )}>
+              <span className={cn('h-1.5 w-1.5 rounded-full', benchmarksLoading ? 'bg-amber-400 animate-pulse' : Object.values(benchmarkStatus).includes('fallback') ? 'bg-amber-400' : 'bg-emerald-400')} />
+              <span className="hidden sm:inline">
+                {benchmarksLoading ? 'Loading benchmarks' : Object.values(benchmarkStatus).includes('fallback') ? 'Benchmark fallback' : 'Live benchmark data'}
+              </span>
+            </span>
+          )}
         </div>
 
-        {/* View mode toggle */}
+        {/* View mode + benchmarks */}
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex rounded-lg border border-border overflow-hidden text-xs">
             <button
@@ -134,6 +271,9 @@ export default function DashboardPortfolioChart() {
               className={cn('px-3 py-1.5 transition-colors', viewMode === 'pct' ? 'bg-primary text-white' : 'bg-secondary text-muted-foreground hover:text-foreground')}
             >% Return</button>
           </div>
+          {viewMode === 'pct' && (
+            <BenchmarksDropdown activeBenchmarks={activeBenchmarks} onToggle={toggleBenchmark} benchmarkColors={benchmarkColors} />
+          )}
         </div>
       </div>
 
@@ -146,6 +286,7 @@ export default function DashboardPortfolioChart() {
               key={p}
               onClick={() => {
                 setPeriod(p);
+                // When switching to Custom, seed with current visible range
                 if (p === 'Custom' && baseSnapshots.length) {
                   setCustomFrom(baseSnapshots[0].date);
                   setCustomTo(baseSnapshots[baseSnapshots.length - 1].date);
@@ -182,6 +323,7 @@ export default function DashboardPortfolioChart() {
               max={dataMax}
               onChange={setCustomTo}
             />
+            {/* Range summary */}
             {baseSnapshots.length > 0 && (
               <span className="text-[10px] text-muted-foreground/60">
                 {baseSnapshots.length} day{baseSnapshots.length !== 1 ? 's' : ''}
@@ -214,13 +356,17 @@ export default function DashboardPortfolioChart() {
             <Tooltip
               content={<CustomLineTooltip privacyMode={privacyMode} formatter={tooltipFormatter} />}
             />
-            <Line
-              type="monotone"
-              dataKey="portfolio"
-              stroke={portfolioColor}
-              strokeWidth={2}
-              dot={false}
-            />
+            {lineKeys.map(key => (
+              <Line
+                key={key}
+                type="monotone"
+                dataKey={key}
+                stroke={lineColors[key] || 'hsl(var(--muted-foreground))'}
+                strokeWidth={key === 'portfolio' ? 2 : 1.5}
+                dot={false}
+                strokeDasharray={key === 'portfolio' ? undefined : '4 2'}
+              />
+            ))}
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -231,6 +377,15 @@ export default function DashboardPortfolioChart() {
           <div className="w-4 h-0.5 rounded" style={{ backgroundColor: portfolioColor }} />
           <span className="text-muted-foreground">Portfolio</span>
         </div>
+        {viewMode === 'pct' && activeBenchmarks.map(id => {
+          const b = BENCHMARKS.find(x => x.id === id);
+          return b ? (
+            <div key={id} className="flex items-center gap-1.5">
+              <div className="w-4 h-0.5 rounded" style={{ backgroundColor: benchmarkColors[id] }} />
+              <span className="text-muted-foreground">{b.label}</span>
+            </div>
+          ) : null;
+        })}
       </div>
     </div>
   );

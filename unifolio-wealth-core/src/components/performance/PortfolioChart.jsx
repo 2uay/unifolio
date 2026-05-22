@@ -259,10 +259,11 @@ export default function PortfolioChart() {
     setActiveBenchmarks(prev => prev.filter(id => validBenchmarkIds.has(id)));
   }, [validBenchmarkIds]);
 
-  // Fetch real candle data when benchmarks are enabled
+  // Fetch real candle data when benchmarks are enabled — only in % mode,
+  // where a rebased comparison against the portfolio is meaningful.
   useEffect(() => {
     const enabledBenchmarks = activeBenchmarks.filter(id => validBenchmarkIds.has(id));
-    if (enabledBenchmarks.length === 0 || !hasChartData) {
+    if (viewMode !== 'pct' || enabledBenchmarks.length === 0 || !hasChartData) {
       setBenchmarkStatus({});
       return;
     }
@@ -285,7 +286,7 @@ export default function PortfolioChart() {
       });
 
     return () => { cancelled = true; };
-  }, [activeBenchmarks, days, hasChartData, validBenchmarkIds]);
+  }, [activeBenchmarks, days, hasChartData, validBenchmarkIds, viewMode]);
 
   const chartData = useMemo(() => {
     const dates = baseSnapshots.map(snap => snap.date);
@@ -309,14 +310,11 @@ export default function PortfolioChart() {
     });
   }, [baseSnapshots, activeBenchmarks, activeAccountIds, selectedAccounts, accountSnapshotMap, realBenchmarkSeries]);
 
-  // Benchmarks are only meaningful as a % comparison — plotting a raw-$ index
-  // line against the portfolio is nonsense (different scales). Force % mode
-  // whenever any benchmark is active; $ value stays available portfolio-only.
-  const benchmarksActive = activeBenchmarks.length > 0;
-  const effectiveViewMode = benchmarksActive ? 'pct' : viewMode;
-
+  // Benchmarks are only meaningful as a % comparison — a raw-$ index line vs
+  // the portfolio is unreadable (different scales). The Benchmarks dropdown +
+  // lines are shown only in % mode.
   const displayData = useMemo(() => {
-    if (effectiveViewMode === 'dollar') return chartData;
+    if (viewMode === 'dollar') return chartData;
     const startRow = chartData[0] || {};
     return chartData.map(row => {
       const out = { date: row.date };
@@ -327,7 +325,7 @@ export default function PortfolioChart() {
       });
       return out;
     });
-  }, [chartData, effectiveViewMode]);
+  }, [chartData, viewMode]);
 
   const toggleBenchmark = (id) => {
     if (!validBenchmarkIds.has(id)) return;
@@ -347,14 +345,14 @@ export default function PortfolioChart() {
     });
   };
 
-  const tickFormatter = privacyMode ? () => '••••' : (effectiveViewMode === 'pct' ? v => v.toFixed(1) + '%' : v => '$' + (v / 1000).toFixed(0) + 'K');
+  const tickFormatter = privacyMode ? () => '••••' : (viewMode === 'pct' ? v => v.toFixed(1) + '%' : v => '$' + (v / 1000).toFixed(0) + 'K');
   const tooltipFormatter = (val, name) => {
     const label = name === 'portfolio' ? 'Portfolio' : (BENCHMARKS.find(b => b.id === name)?.label || name);
     if (privacyMode) return ['••••••', label];
-    return effectiveViewMode === 'pct' ? [val.toFixed(2) + '%', label] : [formatCurrency(val), label];
+    return viewMode === 'pct' ? [val.toFixed(2) + '%', label] : [formatCurrency(val), label];
   };
 
-  const lineKeys = ['portfolio', ...activeBenchmarks.filter(id => validBenchmarkIds.has(id))];
+  const lineKeys = ['portfolio', ...(viewMode === 'pct' ? activeBenchmarks.filter(id => validBenchmarkIds.has(id)) : [])];
   const benchmarkColors = Object.fromEntries(BENCHMARKS.map((b, i) => [b.id, chartColors[(i + 1) % chartColors.length] || b.color]));
   const lineColors = { portfolio: chartColors[0] || 'hsl(var(--primary))', ...benchmarkColors };
   const xInterval = Math.floor(displayData.length / 6);
@@ -366,13 +364,13 @@ export default function PortfolioChart() {
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Portfolio Value</h2>
           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">{displayCurrency}</span>
-          {effectiveViewMode === 'dollar' && isSample && (
+          {viewMode === 'dollar' && isSample && (
             <span className="flex items-center gap-1 text-[10px] text-amber-400/70">
               <AlertTriangle className="w-2.5 h-2.5" />
               <span className="hidden sm:inline">Uses latest available FX rate</span>
             </span>
           )}
-          {activeBenchmarks.length > 0 && (
+          {viewMode === 'pct' && activeBenchmarks.length > 0 && (
             <span className={cn(
               'flex items-center gap-1 text-[10px]',
               Object.values(benchmarkStatus).includes('fallback') ? 'text-amber-400/80' : 'text-emerald-400/80'
@@ -388,15 +386,11 @@ export default function PortfolioChart() {
           <div className="flex rounded-lg border border-border overflow-hidden text-xs">
             <button
               onClick={() => setViewMode('dollar')}
-              disabled={benchmarksActive}
-              title={benchmarksActive ? 'Benchmarks compare as % return — clear benchmarks to view $ value' : undefined}
-              className={cn('px-3 py-1.5 transition-colors',
-                effectiveViewMode === 'dollar' ? 'bg-primary text-white' : 'bg-secondary text-muted-foreground hover:text-foreground',
-                benchmarksActive && 'opacity-40 cursor-not-allowed')}
+              className={cn('px-3 py-1.5 transition-colors', viewMode === 'dollar' ? 'bg-primary text-white' : 'bg-secondary text-muted-foreground hover:text-foreground')}
             >$ Value</button>
             <button
               onClick={() => setViewMode('pct')}
-              className={cn('px-3 py-1.5 transition-colors', effectiveViewMode === 'pct' ? 'bg-primary text-white' : 'bg-secondary text-muted-foreground hover:text-foreground')}
+              className={cn('px-3 py-1.5 transition-colors', viewMode === 'pct' ? 'bg-primary text-white' : 'bg-secondary text-muted-foreground hover:text-foreground')}
             >% Return</button>
           </div>
           <Tabs value={period} onValueChange={setPeriod}>
@@ -417,7 +411,9 @@ export default function PortfolioChart() {
           accounts={safeAccounts}
           institutions={safeInstitutions}
         />
-        <BenchmarksDropdown activeBenchmarks={activeBenchmarks} onToggle={toggleBenchmark} benchmarkColors={benchmarkColors} />
+        {viewMode === 'pct' && (
+          <BenchmarksDropdown activeBenchmarks={activeBenchmarks} onToggle={toggleBenchmark} benchmarkColors={benchmarkColors} />
+        )}
       </div>
 
       {/* Chart */}
@@ -450,7 +446,7 @@ export default function PortfolioChart() {
           <div className="w-4 h-0.5 rounded bg-primary" />
           <span className="text-muted-foreground">Portfolio</span>
         </div>
-        {activeBenchmarks.map(id => {
+        {viewMode === 'pct' && activeBenchmarks.map(id => {
           const b = BENCHMARKS.find(x => x.id === id);
           return b ? (
             <div key={id} className="flex items-center gap-1.5">
