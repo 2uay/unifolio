@@ -21,6 +21,7 @@ import { PortfolioDataProvider } from '@/lib/PortfolioDataContext';
 import AppLayout from '@/components/layout/AppLayout';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import CustomCursor from '@/components/shared/CustomCursor';
+import MfaGate from '@/components/auth/MfaGate';
 
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const Holdings = lazy(() => import('@/pages/Holdings'));
@@ -52,7 +53,7 @@ const PageSpinner = () => (
 );
 
 const AuthenticatedApp = () => {
-  const { isLoadingAuth, isAuthenticated, isDemoMode } = useAuth();
+  const { isLoadingAuth, isAuthenticated, isDemoMode, mfaRequired, mfaChecked } = useAuth();
   const location = useLocation();
 
   // unifolio.pro shows the Plans/pricing page (or the Checkout flow when
@@ -85,6 +86,26 @@ const AuthenticatedApp = () => {
         <Welcome />
       </Suspense>
     );
+  }
+
+  // AAL2 gate. A signed-in user with a verified TOTP factor whose session is
+  // still at aal1 must complete the MFA challenge before the protected app
+  // renders. Demo mode is never gated (no real session). Until the AAL probe
+  // for the current session resolves, hold a loading state instead of
+  // flashing the protected app — this is the fix for the MFA bypass where
+  // `isAuthenticated` flipping true rendered the app before the second factor
+  // could be enforced.
+  if (isAuthenticated && !isDemoMode) {
+    if (!mfaChecked) {
+      return (
+        <div className="fixed inset-0 flex items-center justify-center bg-background">
+          <div className="w-8 h-8 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
+        </div>
+      );
+    }
+    if (mfaRequired) {
+      return <MfaGate />;
+    }
   }
 
   return (

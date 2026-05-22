@@ -97,11 +97,78 @@ export const AuthProvider = ({ children }) => {
   const [authNotice, setAuthNotice] = useState(null);
   const [plan, setPlan] = useState('free');
   const [isPlanLoaded, setIsPlanLoaded] = useState(false);
+  // AAL2 / MFA gate. `mfaRequired` is true when the user is signed in, has a
+  // verified TOTP factor, and the session is still at aal1 — the protected app
+  // must NOT render until the TOTP challenge upgrades the session to aal2.
+  // `mfaChecked` is false until the AAL probe for the current session resolves,
+  // so the app shell can hold a loading state instead of flashing the app.
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaChecked, setMfaChecked] = useState(false);
 
   useEffect(() => {
     const callbackParams = getAuthCallbackParams();
     let processingCallback = Boolean(callbackParams && callbackParams.kind !== 'confirmed_notice');
     let mounted = true;
+
+    // Probe the session's assurance level. The protected app stays gated until
+    // this resolves. A signed-in user with a verified TOTP factor whose session
+    // is still aal1 (nextLevel === 'aal2') must complete the MFA challenge.
+    //
+    // If the AAL probe itself fails (network), we fall back to listing factors:
+    // if a verified TOTP factor exists we fail CLOSED (gate on) so an MFA user
+    // is never let through unverified; if no factor exists (or that check also
+    // fails) we fail open so a non-MFA user is never locked out.
+    const probeAal = async () => {
+      try {
+        // Defensive: the no-op stub client (missing Supabase env vars) has no
+        // `mfa` namespace. No real session exists there, so there is nothing
+        // to gate — treat it as "no MFA required".
+        if (typeof supabase.auth?.mfa?.getAuthenticatorAssuranceLevel !== 'function') {
+          if (mounted) setMfaRequired(false);
+          return;
+        }
+        const { data, error } = await withTimeout(
+          supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+          5000,
+          'MFA assurance check',
+        );
+        if (!mounted) return;
+        if (!error) {
+          setMfaRequired(data?.currentLevel === 'aal1' && data?.nextLevel === 'aal2');
+          return;
+        }
+        // AAL probe failed — fall back to a factor-existence check.
+        const hasVerifiedFactor = await probeHasVerifiedFactor();
+        if (mounted) setMfaRequired(hasVerifiedFactor);
+      } catch {
+        // The probe threw before completing — same fallback as an error result.
+        try {
+          const hasVerifiedFactor = await probeHasVerifiedFactor();
+          if (mounted) setMfaRequired(hasVerifiedFactor);
+        } catch {
+          if (mounted) setMfaRequired(false);
+        }
+      } finally {
+        if (mounted) setMfaChecked(true);
+      }
+    };
+
+    // Best-effort: does the user have at least one verified TOTP factor?
+    // Returns false on any failure so a transient error never locks out a
+    // user who has no MFA at all.
+    const probeHasVerifiedFactor = async () => {
+      try {
+        const { data, error } = await withTimeout(
+          supabase.auth.mfa.listFactors(),
+          5000,
+          'MFA factor check',
+        );
+        if (error) return false;
+        return (data?.totp || []).some(f => f.status === 'verified');
+      } catch {
+        return false;
+      }
+    };
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (processingCallback) return;
@@ -110,6 +177,10 @@ export const AuthProvider = ({ children }) => {
         setUser(session.user);
         setIsAuthenticated(true);
         setIsDemoMode(false);
+        // Re-probe AAL on every session change (sign-in, token refresh, MFA
+        // verify). The gate holds until this resolves.
+        setMfaChecked(false);
+        probeAal();
         // app_metadata.plan is authoritative (set by server, not editable by user)
         const metaPlan = session.user.app_metadata?.plan;
         if (metaPlan) {
@@ -127,6 +198,9 @@ export const AuthProvider = ({ children }) => {
         setIsAuthenticated(false);
         setPlan('free');
         setIsPlanLoaded(true);
+        // No session → no MFA gate, and the probe is trivially "done".
+        setMfaRequired(false);
+        setMfaChecked(true);
       }
       if (event === 'INITIAL_SESSION') {
         setIsLoadingAuth(false);
@@ -308,6 +382,8 @@ export const AuthProvider = ({ children }) => {
       setIsLoadingAuth(false);
       setPlan('free');
       setIsPlanLoaded(false);
+      setMfaRequired(false);
+      setMfaChecked(true);
     }
   };
 
@@ -396,6 +472,11 @@ export const AuthProvider = ({ children }) => {
       throw error;
     }
     writeAudit('mfa_challenge_succeeded', { factor_id: factorId });
+    // A successful verify upgrades the session to aal2. Clear the gate
+    // immediately so the protected app renders without waiting for a
+    // token-refresh event to round-trip through onAuthStateChange.
+    setMfaRequired(false);
+    setMfaChecked(true);
     return data;
   };
 
@@ -420,6 +501,8 @@ export const AuthProvider = ({ children }) => {
       plan,
       isPro,
       isPlanLoaded,
+      mfaRequired,
+      mfaChecked,
       signUp,
       signIn,
       logout,
