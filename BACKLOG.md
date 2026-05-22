@@ -56,7 +56,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   borders. Everything must use theme CSS variables (no hard-coded colors). No
   loud colors except intentional semantic financial states. Preserve behavior.
 
-- [ ] **V3 — Hyperclean UI polish: data surfaces.**
+- [x] **V3 — Hyperclean UI polish: data surfaces.**
   Apply the new visual system to Dashboard, Holdings, Accounts, Performance,
   Transactions, Insights: refined cards, clean readable tables, clear layout
   hierarchy, polished empty and loading states, better responsive behavior.
