@@ -174,9 +174,12 @@ export function autoMapColumns(headers, broker) {
       // Wealthsimple holdings exports both an "account currency" (always CAD
       // for a TFSA) and a "Market Price Currency" / "Market Value Currency"
       // (the security's native trading currency, e.g. USD for VOO held in a
-      // CAD TFSA via WS's FX conversion). The latter is the source of truth
-      // for security identity; the former is just the account's home cash.
-      currency: find('market price currency', 'market value currency', 'currency', 'account currency'),
+      // CAD TFSA via WS's FX conversion). Only the per-security currency
+      // columns are a valid source for security identity; the account
+      // currency is the account's home cash and must never seed a security's
+      // currency. With no resolvable per-security column we leave currency
+      // empty so downstream listing/exchange resolution decides.
+      currency: find('market price currency', 'market value currency', 'currency'),
       // Real exchange + MIC are present in WS holdings exports — capture them
       // so we don't have to guess from the name field.
       exchange: find('exchange', 'listing exchange', 'mic'),
