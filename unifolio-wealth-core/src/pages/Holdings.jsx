@@ -55,6 +55,7 @@ import TickerWithStar from '@/components/shared/TickerWithStar';
 import { cn } from '@/lib/utils';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import DraggableTableHeader from '@/components/shared/DraggableTableHeader';
 
 // Filter current holdings based on a date snapshot.
@@ -224,6 +225,8 @@ export default function Holdings() {
     accountTypes,
     realizedPositions,
     isEmptyPortfolio,
+    loadError,
+    refreshPortfolioData,
     getAccount,
     getInstitutionForAccount,
     calcPortfolioTotals,
@@ -960,6 +963,15 @@ export default function Holdings() {
     });
     return Math.max(max, 5); // Minimum 5% for scaling
   }, [displayHoldings, convertedPortfolioTotal, convert]);
+
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Holdings" description="All positions across accounts and institutions" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
 
   if (isEmptyPortfolio) {
     return (

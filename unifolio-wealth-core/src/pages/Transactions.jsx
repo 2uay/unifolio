@@ -10,6 +10,7 @@ import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
 import SecurityHistoryPanel from '@/components/transactions/SecurityHistoryPanel';
 import TransactionAIAssistant from '@/components/transactions/TransactionAIAssistant';
@@ -76,7 +77,7 @@ export default function Transactions() {
   const [filterValue, setFilterValue] = useState('all');
   const { privacyMode } = usePrivacy();
   const { convert } = useCurrency();
-  const { transactions, accounts, realizedPositions, getAccount, getInstitutionForAccount, isEmptyPortfolio, updateTransferTransaction } = usePortfolioData();
+  const { transactions, accounts, realizedPositions, getAccount, getInstitutionForAccount, isEmptyPortfolio, loadError, refreshPortfolioData, updateTransferTransaction } = usePortfolioData();
   const [visibleColumns, setVisibleColumns] = usePersistentTableColumns(TABLE_ID, DEFAULT_COLUMNS);
   const PM = '••••••';
 
@@ -245,6 +246,15 @@ export default function Transactions() {
         return <span>—</span>;
     }
   };
+
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Transactions" description="All activity across your accounts" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
 
   if (isEmptyPortfolio) {
     return (

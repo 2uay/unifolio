@@ -10,6 +10,7 @@ import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import { Input } from '@/components/ui/input';
 
 const PM = '••••';
@@ -148,7 +149,7 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
 export default function Insights() {
   const { privacyMode } = usePrivacy();
   const { convert, displayCurrency } = useCurrency();
-  const { accounts, holdings, portfolioSnapshots, isEmptyPortfolio } = usePortfolioData();
+  const { accounts, holdings, portfolioSnapshots, isEmptyPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
   const [search, setSearch] = useState('');
   const [selectedEtf, setSelectedEtf] = useState(null);
 
@@ -228,6 +229,15 @@ export default function Insights() {
     }
     return rows;
   }, [fullExposure, selectedEtf, search]);
+
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Insights" description="ETF X-Ray: see what you really own" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
 
   if (isEmptyPortfolio) {
     return (

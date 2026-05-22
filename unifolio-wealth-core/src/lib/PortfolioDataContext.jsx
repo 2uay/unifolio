@@ -658,6 +658,7 @@ function sampleBundle() {
     isImported: false,
     hasImportedPortfolio: false,
     isEmptyPortfolio: false,
+    loadError: false,
     accounts: sampleAccounts,
     holdings: sampleHoldings,
     institutions: sampleInstitutions,
@@ -675,6 +676,7 @@ function emptyBundle() {
     isImported: false,
     hasImportedPortfolio: false,
     isEmptyPortfolio: true,
+    loadError: false,
     accounts: [],
     holdings: [],
     institutions: [],
@@ -682,6 +684,20 @@ function emptyBundle() {
     realizedPositions: [],
     portfolioSnapshots: [],
     accountTypes: [],
+  };
+}
+
+// Bundle returned when the portfolio data load *failed* (timeout, network,
+// RLS, 404) and there is no local-import fallback to fall back on. It is NOT
+// flagged as an empty portfolio — pages must show a retry affordance, never
+// the "you have no portfolio" empty state, so a transient failure is never
+// mistaken for genuine data loss.
+function loadErrorBundle() {
+  return {
+    ...emptyBundle(),
+    source: 'load-error',
+    isEmptyPortfolio: false,
+    loadError: true,
   };
 }
 
@@ -710,6 +726,7 @@ function loadLocalImportedBundle() {
       isImported: true,
       hasImportedPortfolio: true,
       isEmptyPortfolio: false,
+      loadError: false,
       accounts,
       holdings,
       institutions: Array.isArray(stored.institutions) ? stored.institutions : [],
@@ -847,6 +864,7 @@ export function PortfolioDataProvider({ children }) {
         isImported: true,
         hasImportedPortfolio: true,
         isEmptyPortfolio: false,
+        loadError: false,
         accounts,
         holdings,
         institutions: filteredInstitutions,
@@ -857,7 +875,10 @@ export function PortfolioDataProvider({ children }) {
       });
     } catch (error) {
       console.warn('[PortfolioData] Falling back after data load issue:', error?.message || error);
-      setBundle(localImportedBundle ? await enrichImportedBundle(localImportedBundle) : emptyBundle());
+      // A failed load is NOT an empty portfolio. When there is a local-import
+      // bundle we can still show real data; otherwise surface a retryable
+      // error state instead of the misleading "you have no portfolio" UI.
+      setBundle(localImportedBundle ? await enrichImportedBundle(localImportedBundle) : loadErrorBundle());
     } finally {
       setIsLoadingPortfolio(false);
     }

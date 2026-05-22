@@ -13,13 +13,14 @@ import { useCurrency } from '@/lib/CurrencyContext';
 import { useLiveData } from '@/lib/LiveDataContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 
 export default function Dashboard() {
   const { privacyMode } = usePrivacy();
   const { chartColors } = useTheme();
   const { convert, displayCurrency } = useCurrency();
   const { registerTicker, liveHoldings } = useLiveData();
-  const { holdings, accounts, getAccount, getInstitutionForAccount, isEmptyPortfolio, isSample, calcContributionTotals } = usePortfolioData();
+  const { holdings, accounts, getAccount, getInstitutionForAccount, isEmptyPortfolio, loadError, refreshPortfolioData, isSample, calcContributionTotals } = usePortfolioData();
   const PM = '••••••';
 
   const allAccountIds = useMemo(() => accounts.filter((a) => a.included_in_portfolio !== false && !a.excluded).map((a) => a.id), [accounts]);
@@ -126,6 +127,15 @@ export default function Dashboard() {
     });
     return Object.entries(map).map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 })).sort((a, b) => b.value - a.value);
   }, [activeHoldings, convert, displayCurrency]);
+
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Dashboard" description="Portfolio overview and key metrics" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
 
   if (isEmptyPortfolio) {
     return (

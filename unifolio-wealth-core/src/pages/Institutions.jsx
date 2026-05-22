@@ -6,6 +6,7 @@ import PageHeader from '@/components/shared/PageHeader';
 import { cn } from '@/lib/utils';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
 import { supabase } from '@/lib/supabaseClient';
 import { IMPORT_PORTFOLIO_KEY } from '@/lib/importPersistence';
@@ -23,7 +24,7 @@ const statusConfig = {
 };
 
 export default function Institutions() {
-  const { institutions, accounts, holdings, calcAccountValue, isEmptyPortfolio, refreshPortfolioData } = usePortfolioData();
+  const { institutions, accounts, holdings, calcAccountValue, isEmptyPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
   const { user } = useAuth();
   const [pendingDelete, setPendingDelete] = useState(null); // inst object
   const [deleting, setDeleting] = useState(false);
@@ -129,6 +130,15 @@ export default function Institutions() {
       setPendingDelete(null);
     }
   };
+
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Connected Institutions" description="Manage your brokerage and bank connections" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
 
   if (isEmptyPortfolio) {
     return (

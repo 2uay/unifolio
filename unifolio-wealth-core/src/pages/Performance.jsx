@@ -10,11 +10,12 @@ import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import { Skeleton } from '@/components/ui/skeleton';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 
 export default function Performance() {
   const { convert, displayCurrency } = useCurrency();
   const { privacyMode } = usePrivacy();
-  const { holdings, accounts, portfolioSnapshots, getInstitutionForAccount, isEmptyPortfolio, isLoadingPortfolio } = usePortfolioData();
+  const { holdings, accounts, portfolioSnapshots, getInstitutionForAccount, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
   const PM = '••••••';
 
   const snapshots = safeArray(portfolioSnapshots);
@@ -67,6 +68,15 @@ export default function Performance() {
           <Skeleton className="h-48 w-full rounded-xl" />
           <Skeleton className="h-48 w-full rounded-xl" />
         </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Performance" description="Track your portfolio returns over time" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
       </div>
     );
   }

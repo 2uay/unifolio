@@ -13,6 +13,7 @@ import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -247,7 +248,7 @@ function ACBTable({ privacyMode, holdings, transactions }) {
 export default function TaxReport() {
   const { privacyMode } = usePrivacy();
   const { convert, displayCurrency } = useCurrency();
-  const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio } = usePortfolioData();
+  const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
   const PM = '••••••';
 
   // Tax totals must be summed in a single currency. `convert` translates each
@@ -266,6 +267,18 @@ export default function TaxReport() {
   const totalDivs = taxSummary.reduce((s, d) => s + d.dividendIncome, 0);
   const totalSheltered = taxSummary.reduce((s, d) => s + d.shelteredAmount, 0);
   const allWarnings = taxSummary.flatMap(d => d.superficialWarnings);
+
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title="Tax Report"
+          description="Capital gains, dividend income, ACB tracking, and superficial loss detection."
+        />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
 
   if (isEmptyPortfolio) {
     return (
