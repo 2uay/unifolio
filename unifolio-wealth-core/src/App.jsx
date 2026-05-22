@@ -53,12 +53,20 @@ const AuthenticatedApp = () => {
   // unifolio.pro shows the Plans/pricing page (or the Checkout flow when
   // the CTA was clicked) regardless of auth state.
   if (isProDomain) {
-    return location.pathname === '/checkout' ? <Checkout /> : <Plans />;
+    return (
+      <ErrorBoundary key={location.pathname}>
+        {location.pathname === '/checkout' ? <Checkout /> : <Plans />}
+      </ErrorBoundary>
+    );
   }
 
   // Password reset link — must be reachable without auth
   if (location.pathname === '/reset-password') {
-    return <ResetPassword />;
+    return (
+      <ErrorBoundary>
+        <ResetPassword />
+      </ErrorBoundary>
+    );
   }
 
   if (isLoadingAuth) {
@@ -71,7 +79,11 @@ const AuthenticatedApp = () => {
 
   // Not authenticated and not in demo mode → show Welcome page
   if (!isAuthenticated && !isDemoMode) {
-    return <Welcome />;
+    return (
+      <ErrorBoundary>
+        <Welcome />
+      </ErrorBoundary>
+    );
   }
 
   return (
@@ -96,7 +108,7 @@ const AuthenticatedApp = () => {
         <Route path="/settings" element={<Settings />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
-      <Route path="*" element={<PageNotFound />} />
+      <Route path="*" element={<ErrorBoundary><PageNotFound /></ErrorBoundary>} />
     </Routes>
   );
 };
