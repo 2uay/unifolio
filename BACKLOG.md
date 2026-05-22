@@ -143,7 +143,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   (`.TO`/`.NE`/`.V`) and US dual-class tickers (`BRK.B`) from realized-P/L FIFO.
   Remove/repair that filter so dotted tickers are included.
 
-- [ ] **C3 — Work through the remaining CALC-AUDIT findings.**
+- [x] **C3 — Work through the remaining CALC-AUDIT findings.**
   Address the remaining items in `docs/CALC-AUDIT.md` (R1, R2, R5, R6, R8-R13):
   daily-P/L % denominator, total-return fees term, T5008 CSV escaping, stacking
   cross-currency key, and the lower-severity items. Fix what is safe and clear;
