@@ -60,18 +60,22 @@ const AuthenticatedApp = () => {
   // the CTA was clicked) regardless of auth state.
   if (isProDomain) {
     return (
-      <Suspense fallback={<PageSpinner />}>
-        {location.pathname === '/checkout' ? <Checkout /> : <Plans />}
-      </Suspense>
+      <ErrorBoundary key={location.pathname}>
+        <Suspense fallback={<PageSpinner />}>
+          {location.pathname === '/checkout' ? <Checkout /> : <Plans />}
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
   // Password reset link — must be reachable without auth
   if (location.pathname === '/reset-password') {
     return (
-      <Suspense fallback={<PageSpinner />}>
-        <ResetPassword />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={<PageSpinner />}>
+          <ResetPassword />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -82,9 +86,11 @@ const AuthenticatedApp = () => {
   // Not authenticated and not in demo mode → show Welcome page
   if (!isAuthenticated && !isDemoMode) {
     return (
-      <Suspense fallback={<PageSpinner />}>
-        <Welcome />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={<PageSpinner />}>
+          <Welcome />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -131,7 +137,7 @@ const AuthenticatedApp = () => {
           <Route path="/settings" element={<Settings />} />
           <Route path="/profile" element={<Profile />} />
         </Route>
-        <Route path="*" element={<PageNotFound />} />
+        <Route path="*" element={<ErrorBoundary><PageNotFound /></ErrorBoundary>} />
       </Routes>
     </Suspense>
   );
