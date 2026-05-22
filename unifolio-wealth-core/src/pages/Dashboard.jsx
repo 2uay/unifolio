@@ -212,7 +212,7 @@ export default function Dashboard() {
             </div>
             <div className="space-y-2 flex-1 min-w-0">
               {accountAllocData.map((item, i) =>
-              <div key={item.name} className="flex items-center justify-between text-sm">
+              <div key={`${item.name}-${i}`} className="flex items-center justify-between text-sm">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: chartColors[i % chartColors.length] }} />
                     <span className="truncate text-muted-foreground">{item.name}</span>
@@ -242,7 +242,7 @@ export default function Dashboard() {
             </div>
             <div className="space-y-2 flex-1 min-w-0">
               {sectorAllocData.map((item, i) =>
-              <div key={item.name} className="flex items-center justify-between text-sm">
+              <div key={`${item.name}-${i}`} className="flex items-center justify-between text-sm">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: chartColors[i % chartColors.length] }} />
                     <span className="truncate text-muted-foreground">{item.name}</span>

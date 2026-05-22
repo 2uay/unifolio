@@ -257,8 +257,8 @@ function ACBTable({ privacyMode, holdings, transactions }) {
                 </tr>
               </thead>
               <tbody>
-                {acbData.map(entry => (
-                  <tr key={entry.ticker} className="border-b border-border/10 hover:bg-secondary/10">
+                {acbData.map((entry, i) => (
+                  <tr key={`${entry.ticker}-${i}`} className="border-b border-border/10 hover:bg-secondary/10">
                     <td className="px-4 py-2 font-mono font-semibold">{entry.ticker}</td>
                     <td className="px-4 py-2 font-mono">{entry.totalShares.toFixed(4)}</td>
                     <td className="px-4 py-2 font-mono">{privacyMode ? PM : formatCurrency(entry.totalCost)}</td>

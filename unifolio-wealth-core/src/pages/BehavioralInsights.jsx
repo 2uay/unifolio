@@ -240,8 +240,8 @@ function ConcentrationCard({ items, privacyMode }) {
         You've added to {items.length} oversized position{items.length === 1 ? '' : 's'} repeatedly. Each one is &gt;15% of your current portfolio.
       </p>
       <ul className="space-y-1.5">
-        {items.map(it => (
-          <li key={it.ticker} className="flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg bg-secondary/30 border border-border/30">
+        {items.map((it, i) => (
+          <li key={`${it.ticker}-${i}`} className="flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg bg-secondary/30 border border-border/30">
             <div className="flex items-center gap-2">
               <span className="font-mono font-semibold text-sm text-foreground">{it.ticker}</span>
               <span className={cn(

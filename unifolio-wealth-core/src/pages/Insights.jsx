@@ -316,9 +316,9 @@ export default function Insights() {
                   <p className="text-xs text-muted-foreground">No ETFs match "{search}".</p>
                 </div>
               )}
-              {filteredXray.map(etf => (
+              {filteredXray.map((etf, i) => (
                 <EtfXRayCard
-                  key={etf.ticker}
+                  key={`${etf.ticker}-${i}`}
                   etf={etf}
                   privacyMode={privacyMode}
                   isSelected={selectedEtf === etf.ticker}

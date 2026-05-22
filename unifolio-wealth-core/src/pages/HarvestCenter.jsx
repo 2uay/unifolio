@@ -240,8 +240,8 @@ function OpportunityCard({ opp, privacyMode }) {
                   </p>
                 ) : (
                   <div className="space-y-1.5">
-                    {opp.replacements.map(r => (
-                      <div key={r.ticker} className={cn(
+                    {opp.replacements.map((r, i) => (
+                      <div key={`${r.ticker}-${i}`} className={cn(
                         'flex items-start gap-2 rounded-lg border px-3 py-2',
                         r.safetyRating === 'safe' ? 'border-emerald-500/30 bg-emerald-500/5' :
                           r.safetyRating === 'caution' ? 'border-amber-500/30 bg-amber-500/5' :
