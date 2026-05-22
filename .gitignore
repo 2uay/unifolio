@@ -8,3 +8,6 @@ unifolio-wealth-core/UNIFOLIO_STRATEGIC_MASTER_DOCUMENT*
 
 # Agent worktrees (created by background task isolation)
 .claude/worktrees/
+
+# Generated proposal PDF preview — the HTML in proposal/ is the source of truth
+proposal/*.pdf

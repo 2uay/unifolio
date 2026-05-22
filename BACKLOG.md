@@ -219,13 +219,13 @@ This is the queue the `/next-task` command works through. Run it on a loop
 - [x] **T08 — Loading & empty states for `src/pages/Performance.jsx`.**
   Ensure a proper loading state and a graceful empty state (no blank flash).
 
-- [ ] **T09 — Error boundary coverage.**
+- [x] **T09 — Error boundary coverage.**
   Confirm `ErrorBoundary` wraps route content so one page crash can't
   white-screen the app. Add coverage if missing.
 
 ## Tier 2 — Known-issue hardening (medium risk, review carefully)
 
-- [ ] **T10 — Entity-read guards.**
+- [x] **T10 — Entity-read guards.**
   Audit Supabase/entity reads in `src/lib/*Context.jsx` and pages for access
   that can throw on a null/404 response. Apply a consistent try/catch →
   safe-default pattern.
@@ -242,7 +242,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   Investigate the stale-refresh issue. If the fix is clear and contained, make
   it. If not, write findings in the PR body and mark this `[~]`.
 
-- [ ] **T14 — Harden the `api/` serverless functions.**
+- [x] **T14 — Harden the `api/` serverless functions.**
   For `api/yquote.js`, `api/chart.js`, `api/audit/write.js`,
   `api/account/delete-all.js`, and `api/plaid/*`: add input validation,
   consistent error responses, and ensure no secret values are logged or

@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<!--
+  Unifolio — Investor Proposal
+  To export a PDF: open this file in Chrome → Print → Destination "Save as PDF"
+  → Margins "Default" → enable "Background graphics".
+
+  PLACEHOLDERS to fill before sending (search for the [ ] brackets):
+  founder name · round size · instrument/valuation · use-of-funds figures ·
+  traction metrics (users, revenue, growth) · market TAM/SAM figures · team.
+  Nothing in this document invents financials or traction — those are blanks
+  for you to fill with real numbers.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Unifolio — Investor Proposal</title>
+<style>
+  :root{
+    --red:#8c1d2c;           /* deep crimson — headings, table headers */
+    --red-bright:#b5293c;    /* accent red — rules, subtitles */
+    --red-tint:#faf1f2;      /* zebra / panel tint */
+    --ink:#1c1c1e;           /* body text */
+    --gray:#6b6b70;          /* muted text, header/footer */
+    --rule:#dcdce0;          /* hairline rules */
+    --paper:#ffffff;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:'Inter','Helvetica Neue',Arial,sans-serif;
+    color:var(--ink);
+    background:#9a9a9e;
+    font-size:10.6pt;
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* ----- page model ----- */
+  .page{
+    background:var(--paper);
+    width:8.5in;
+    min-height:11in;
+    margin:24px auto;
+    padding:0.9in 0.95in 1in;
+    position:relative;
+    box-shadow:0 4px 24px rgba(0,0,0,.28);
+  }
+  .running-header{
+    position:absolute;top:0.46in;left:0.95in;right:0.95in;
+    font-size:7.6pt;color:var(--gray);letter-spacing:.02em;
+    border-bottom:1px solid var(--rule);padding-bottom:5px;
+    display:flex;justify-content:space-between;
+  }
+  .running-footer{
+    position:absolute;bottom:0.5in;left:0.95in;right:0.95in;
+    font-size:7.6pt;color:var(--gray);
+    border-top:1px solid var(--rule);padding-top:5px;
+    display:flex;justify-content:space-between;
+  }
+  .running-footer .conf{color:var(--red-bright);font-weight:600;letter-spacing:.06em;}
+  /* ----- type ----- */
+  h1,h2,h3{color:var(--red);margin:0 0 .35em;line-height:1.25;}
+  h2.section{
+    font-size:15pt;letter-spacing:-.01em;
+    border-bottom:2.5px solid var(--red-bright);
+    padding-bottom:6px;margin:0 0 16px;
+  }
+  h2.section .num{color:var(--red-bright);}
+  h3{font-size:11.2pt;margin-top:18px;color:var(--red);}
+  p{margin:0 0 10px;}
+  strong{color:var(--ink);}
+  .lead{font-size:11pt;color:#3a3a3e;}
+  ul{margin:0 0 12px;padding-left:18px;}
+  li{margin-bottom:5px;}
+  li::marker{color:var(--red-bright);}
+  a{color:var(--red);text-decoration:none;}
+  .muted{color:var(--gray);}
+  .fill{background:#fdeecf;border-bottom:1px dotted #b8932f;padding:0 3px;
+        font-style:italic;color:#7a5b12;}
+  /* ----- tables ----- */
+  table{width:100%;border-collapse:collapse;margin:6px 0 16px;font-size:9.6pt;}
+  th{background:var(--red);color:#fff;text-align:left;padding:7px 10px;
+     font-weight:600;letter-spacing:.01em;}
+  td{padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top;}
+  tr:nth-child(even) td{background:var(--red-tint);}
+  table.kv td:first-child{font-weight:600;color:var(--ink);width:34%;}
+  /* ----- callout ----- */
+  .callout{
+    background:var(--red-tint);border-left:3px solid var(--red);
+    padding:12px 16px;margin:14px 0;
+  }
+  .callout .big{font-size:13pt;color:var(--red);font-weight:700;}
+  /* ----- cover ----- */
+  .cover{text-align:center;padding-top:0.7in;}
+  .cover .logo{margin:0 auto 10px;}
+  .cover .brand{font-size:30pt;font-weight:800;color:var(--ink);
+    letter-spacing:-.02em;margin:6px 0 2px;}
+  .cover .tag{font-size:12pt;color:var(--red-bright);font-style:italic;margin-bottom:34px;}
+  .cover hr{border:none;border-top:1px solid var(--rule);margin:26px 18%;}
+  .cover .doctype{font-size:17pt;font-weight:800;color:var(--red);
+    letter-spacing:.04em;margin:6px 0 4px;}
+  .cover .docsub{font-size:11pt;color:#3a3a3e;font-style:italic;margin-bottom:8px;}
+  .cover .accent{border:none;border-top:3px solid var(--red-bright);margin:22px 30%;}
+  .cover .block{margin-top:30px;font-size:10pt;}
+  .cover .block .label{color:var(--gray);}
+  .cover .block .name{color:var(--red);font-weight:700;font-size:11.5pt;}
+  .cover .meta{margin-top:40px;font-size:9.5pt;color:var(--gray);}
+  .cover .conf{color:var(--red-bright);font-weight:700;letter-spacing:.1em;margin-top:4px;}
+  /* ----- letterhead ----- */
+  .letterhead{border-bottom:1.5px solid var(--rule);padding-bottom:10px;margin-bottom:24px;}
+  .letterhead .co{color:var(--red);font-weight:700;font-size:12pt;}
+  .letterhead .contact{color:var(--gray);font-size:8.6pt;margin-top:2px;}
+  .sign{margin-top:18px;}
+  .sign .nm{color:var(--red);font-weight:700;}
+  /* ----- toc ----- */
+  .toc-row{display:flex;align-items:baseline;margin-bottom:7px;font-size:10pt;}
+  .toc-row .t{white-space:nowrap;}
+  .toc-row .d{flex:1;border-bottom:1px dotted var(--rule);margin:0 6px;position:relative;top:-3px;}
+  .toc-row .p{color:var(--gray);}
+  .toc-row.sub{margin-left:20px;font-size:9.4pt;color:#444;}
+  @media print{
+    body{background:#fff;}
+    .page{margin:0;box-shadow:none;width:auto;min-height:auto;
+      padding:0.95in 0.95in 1in;}
+    .page + .page{page-break-before:always;}
+    @page{size:letter;margin:0;}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ helpers ============ -->
+<!-- logo mark: portfolio-allocation donut -->
+<!-- reused inline below via <svg> copies -->
+
+<!-- ==================== COVER ==================== -->
+<section class="page cover">
+  <svg class="logo" width="96" height="96" viewBox="0 0 120 120" aria-label="Unifolio">
+    <circle cx="60" cy="60" r="44" fill="none" stroke="#8c1d2c" stroke-width="17"/>
+    <circle cx="60" cy="60" r="44" fill="none" stroke="#b5293c" stroke-width="17"
+      stroke-dasharray="78 198" stroke-dashoffset="0" transform="rotate(-90 60 60)"/>
+    <circle cx="60" cy="60" r="44" fill="none" stroke="#d98a92" stroke-width="17"
+      stroke-dasharray="34 242" transform="rotate(50 60 60)"/>
+    <circle cx="60" cy="60" r="15" fill="#8c1d2c"/>
+  </svg>
+  <div class="brand">Unifolio</div>
+  <div class="tag">Cross-border wealth, unified.</div>
+  <hr/>
+  <div class="doctype">INVESTOR PROPOSAL</div>
+  <div class="docsub">Seed Round &mdash; <span class="fill">[round size, e.g. CAD $750K]</span></div>
+  <hr class="accent"/>
+  <div class="block">
+    <div class="label">Prepared for</div>
+    <div class="name">Prospective Investors</div>
+    <div class="label" style="margin-top:14px;">Prepared by</div>
+    <div><span class="fill">[Founder name]</span>, Founder &amp; CEO &mdash; Unifolio</div>
+  </div>
+  <div class="meta">
+    May 2026<br/>
+    unifolio.ca &nbsp;&middot;&nbsp; unifolio.pro
+    <div class="conf">CONFIDENTIAL</div>
+  </div>
+</section>
+
+<!-- ==================== COVER LETTER ==================== -->
+<section class="page">
+  <div class="letterhead">
+    <svg width="30" height="30" viewBox="0 0 120 120" style="vertical-align:middle;margin-right:8px;">
+      <circle cx="60" cy="60" r="44" fill="none" stroke="#8c1d2c" stroke-width="17"/>
+      <circle cx="60" cy="60" r="44" fill="none" stroke="#b5293c" stroke-width="17"
+        stroke-dasharray="78 198" transform="rotate(-90 60 60)"/>
+      <circle cx="60" cy="60" r="15" fill="#8c1d2c"/>
+    </svg>
+    <span class="co">Unifolio</span>
+    <div class="contact">
+      <span class="fill">[founder@unifolio.ca]</span> &nbsp;|&nbsp;
+      <span class="fill">[phone]</span> &nbsp;|&nbsp; unifolio.ca &nbsp;|&nbsp; Canada
+    </div>
+  </div>
+
+  <p class="muted">May 2026</p>
+  <p><strong>Prospective Investors</strong></p>
+  <p>Dear Investor,</p>
+  <p>Thank you for taking the time to consider Unifolio.</p>
+  <p>Serious investors today hold their money in pieces &mdash; spread across four,
+  five, six brokerages, several registered account types, and two currencies.
+  No tool gives them one accurate, tax-aware picture of what they actually own.
+  We built Unifolio to be that picture.</p>
+  <p>Enclosed is our proposal for Unifolio's seed round. It covers the
+  opportunity, the product we have already built, our market and business
+  model, the roadmap this round funds, and the terms of the raise. The product
+  is real and live today; this round is about turning a working platform into
+  a category-defining one.</p>
+  <p>What excites me most is not any single feature &mdash; it is that the
+  cross-border, multi-account investor has been ignored by every incumbent, and
+  Unifolio is built specifically, and credibly, for them.</p>
+  <p>I would welcome the chance to walk you through the live product and answer
+  any question this document raises.</p>
+  <p>Warm regards,</p>
+  <div class="sign">
+    <div class="nm"><span class="fill">[Founder name]</span></div>
+    <div>Founder &amp; CEO, Unifolio</div>
+    <div class="muted"><span class="fill">[founder@unifolio.ca]</span></div>
+  </div>
+</section>
+
+<!-- ==================== TABLE OF CONTENTS ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section">Table of Contents</h2>
+  <div class="toc-row"><span class="t">1.&nbsp; Executive Summary</span><span class="d"></span><span class="p">3</span></div>
+  <div class="toc-row"><span class="t">2.&nbsp; The Opportunity</span><span class="d"></span><span class="p">4</span></div>
+  <div class="toc-row"><span class="t">3.&nbsp; About Unifolio</span><span class="d"></span><span class="p">5</span></div>
+  <div class="toc-row"><span class="t">4.&nbsp; The Product</span><span class="d"></span><span class="p">6</span></div>
+  <div class="toc-row"><span class="t">5.&nbsp; Market</span><span class="d"></span><span class="p">8</span></div>
+  <div class="toc-row"><span class="t">6.&nbsp; Traction &amp; Current State</span><span class="d"></span><span class="p">9</span></div>
+  <div class="toc-row"><span class="t">7.&nbsp; Business Model</span><span class="d"></span><span class="p">10</span></div>
+  <div class="toc-row"><span class="t">8.&nbsp; Roadmap &amp; Milestones</span><span class="d"></span><span class="p">11</span></div>
+  <div class="toc-row"><span class="t">9.&nbsp; The Investment Ask</span><span class="d"></span><span class="p">12</span></div>
+  <div class="toc-row"><span class="t">10. Team</span><span class="d"></span><span class="p">13</span></div>
+  <div class="toc-row"><span class="t">11. Risk &amp; Mitigation</span><span class="d"></span><span class="p">14</span></div>
+  <div class="toc-row"><span class="t">12. Acceptance &amp; Next Steps</span><span class="d"></span><span class="p">15</span></div>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span class="conf">CONFIDENTIAL</span></div>
+</section>
+
+<!-- ==================== 1. EXECUTIVE SUMMARY ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">1.</span>&nbsp; Executive Summary</h2>
+  <p class="lead">Unifolio is a premium cross-border wealth platform that gives
+  Canadian and dual-currency investors one accurate, tax-aware view of every
+  account they hold &mdash; and the insight to act on it.</p>
+  <p>The self-directed investor's money is fragmented by design: assets sit
+  across multiple brokerages, across registered accounts (TFSA, RRSP, FHSA,
+  RESP, LIRA and more), and across CAD and USD. Every existing tool is either a
+  US-centric aggregator that ignores Canadian tax structure, or a single
+  broker's dashboard that cannot see the rest. Unifolio unifies all of it
+  &mdash; and goes further, with analysis incumbents do not offer: look-through
+  ETF exposure, CDR-aware holdings, and a genuine Canadian tax engine.</p>
+  <p>The product is <strong>built and live today</strong>. This round funds the
+  push from a working platform to a category leader: production brokerage
+  connectivity, growth, and the team to scale it.</p>
+  <table class="kv">
+    <tr><th colspan="2">The Ask at a Glance</th></tr>
+    <tr><td>Stage</td><td><span class="fill">[Seed]</span></td></tr>
+    <tr><td>Raising</td><td><span class="fill">[round size]</span></td></tr>
+    <tr><td>Instrument</td><td><span class="fill">[SAFE / priced equity — terms]</span></td></tr>
+    <tr><td>Use of funds</td><td>Production launch &amp; brokerage connectivity, growth, key hires</td></tr>
+    <tr><td>Status</td><td>Product live; Plaid brokerage integration in progress</td></tr>
+  </table>
+  <div class="callout">
+    <div class="big">Not a mere aggregator.</div>
+    Aggregation is table stakes. Unifolio's moat is the analysis layer on top
+    &mdash; true exposure, CDR intelligence, and Canadian tax math &mdash; built
+    for an investor every incumbent overlooks.
+  </div>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 3</span></div>
+</section>
+
+<!-- ==================== 2. THE OPPORTUNITY ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">2.</span>&nbsp; The Opportunity</h2>
+  <h3>The problem</h3>
+  <p>A serious investor in Canada routinely holds positions across several
+  brokerages and a stack of account types, often in both currencies. To answer
+  a basic question &mdash; <em>"what is my real asset allocation?"</em> or
+  <em>"how much USD exposure do I actually carry?"</em> &mdash; they must log
+  into 4&ndash;6 portals and still cannot get an answer, because the answer
+  lives <em>across</em> all of them.</p>
+  <p>Existing tools fail this investor specifically:</p>
+  <ul>
+    <li><strong>US-built aggregators</strong> ignore Canadian registered
+      accounts, the ACB tax regime, superficial-loss rules, and CDRs.</li>
+    <li><strong>Single-broker dashboards</strong> only ever see their own slice.</li>
+    <li><strong>Spreadsheets</strong> are manual, error-prone, and never current.</li>
+  </ul>
+  <h3>Why now</h3>
+  <ul>
+    <li><strong>Cross-border investing is mainstream.</strong> Canadians hold
+      more US-listed equity than ever, and Canadian Depositary Receipts (CDRs)
+      have moved from niche to common &mdash; and they break every aggregator
+      that is not built for them.</li>
+    <li><strong>Open banking and brokerage data have matured</strong> &mdash;
+      programmatic, read-only account connectivity is now viable in Canada.</li>
+    <li><strong>The registered-account landscape keeps expanding</strong>
+      (FHSA being the newest), increasing the very fragmentation Unifolio
+      resolves.</li>
+  </ul>
+  <div class="callout">
+    The cross-border, multi-account investor is a large, sophisticated, and
+    <strong>completely underserved</strong> segment. Unifolio is built for
+    exactly them.
+  </div>
+  <p class="muted" style="font-size:9pt;">Market sizing detail &mdash; see Section 5.
+  TAM / SAM figures: <span class="fill">[insert researched figures + source]</span>.</p>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 4</span></div>
+</section>
+
+<!-- ==================== 3. ABOUT UNIFOLIO ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">3.</span>&nbsp; About Unifolio</h2>
+  <p>Unifolio is a wealth-technology company building the operating system for
+  the cross-border investor's portfolio. The product is a modern web platform
+  &mdash; live at <strong>unifolio.ca</strong> &mdash; that connects a user's
+  brokerages and accounts into one continuously updated, tax-aware view, and
+  layers on analysis no consumer tool in the market provides.</p>
+  <table class="kv">
+    <tr><th colspan="2">Company Snapshot</th></tr>
+    <tr><td>Company</td><td>Unifolio</td></tr>
+    <tr><td>Category</td><td>Consumer fintech &mdash; wealth aggregation &amp; analytics</td></tr>
+    <tr><td>Product</td><td>Live web application (unifolio.ca); Pro tier at unifolio.pro</td></tr>
+    <tr><td>Headquarters</td><td><span class="fill">[city, Canada]</span></td></tr>
+    <tr><td>Founded</td><td><span class="fill">[year]</span></td></tr>
+    <tr><td>Founder</td><td><span class="fill">[Founder name]</span>, Founder &amp; CEO</td></tr>
+    <tr><td>Stage</td><td>Product live; raising <span class="fill">[seed]</span></td></tr>
+  </table>
+  <h3>What we believe</h3>
+  <p>Most fintech treats the investor as a beginner to be gamified. Unifolio
+  treats them as a serious operator who deserves an institution-grade tool
+  &mdash; clear, accurate, trustworthy, and built around the realities of how
+  Canadians actually invest. We are not a trading app and not a budgeting app.
+  We are the single source of truth for a portfolio.</p>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 5</span></div>
+</section>
+
+<!-- ==================== 4. THE PRODUCT ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">4.</span>&nbsp; The Product</h2>
+  <p>Unifolio unifies every account into one live view &mdash; holdings,
+  allocation, performance, transactions, net worth. That is the foundation.
+  The <strong>differentiation</strong> is the analysis layer on top:</p>
+  <table>
+    <tr><th>Capability</th><th>What it does &mdash; and why it matters</th></tr>
+    <tr><td><strong>CDR-aware holdings</strong></td>
+      <td>Recognizes when a US company is held as a Canadian Depositary Receipt
+      and rolls it up to the true underlying exposure. Aggregators that miss
+      this misstate the portfolio.</td></tr>
+    <tr><td><strong>ETF X-Ray</strong></td>
+      <td>Looks <em>through</em> every ETF to its underlying constituents and
+      merges that with directly-held stocks &mdash; revealing the investor's
+      real concentration and overlap, not the surface picture.</td></tr>
+    <tr><td><strong>Canadian tax engine</strong></td>
+      <td>Adjusted cost base, superficial-loss detection, capital-gains
+      treatment, and tax-slip-ready export &mdash; the Canada-specific math no
+      US-built tool performs.</td></tr>
+    <tr><td><strong>Multi-currency correctness</strong></td>
+      <td>Every figure is tracked in both native and base currency; values are
+      never summed across currencies without conversion.</td></tr>
+    <tr><td><strong>Full registered-account coverage</strong></td>
+      <td>TFSA, RRSP, RESP, RDSP, FHSA, LIRA, margin and cash &mdash; each
+      treated correctly, including contribution and tax context.</td></tr>
+    <tr><td><strong>True net worth</strong></td>
+      <td>Brokerage assets plus custom and illiquid holdings (real estate,
+      metals) and liabilities &mdash; a complete balance sheet, not just a
+      stock list.</td></tr>
+  </table>
+  <h3>The connectivity layer</h3>
+  <p>Unifolio brings data in two ways: a robust import path (broker CSV / IBKR
+  Flex, with security resolution) available today, and live brokerage
+  connectivity via <strong>Plaid</strong>, currently being moved from
+  integration into production. Read-only by design.</p>
+  <div class="callout">
+    The aggregation gets a user in the door. The insight layer &mdash; CDR,
+    X-Ray, tax &mdash; is why they stay, and why they pay.
+  </div>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 6</span></div>
+</section>
+
+<!-- ==================== 4 (cont) ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h3>Built and shipping</h3>
+  <p>Unifolio is not a concept. The platform is a complete, modern web
+  application with dashboard, holdings, accounts, performance, transactions,
+  insights, tax reporting, import tooling, and a polished multi-theme interface.
+  Engineering velocity is high and the architecture is built to scale.</p>
+  <table>
+    <tr><th>Area</th><th>Status</th></tr>
+    <tr><td>Core platform (dashboard, holdings, performance, transactions)</td><td>Live</td></tr>
+    <tr><td>Insights &mdash; ETF X-Ray &amp; portfolio health</td><td>Live</td></tr>
+    <tr><td>Canadian tax reporting &amp; export</td><td>Live</td></tr>
+    <tr><td>CSV / IBKR-Flex import &amp; security resolution</td><td>Live</td></tr>
+    <tr><td>Live brokerage connectivity (Plaid)</td><td>In progress &mdash; moving to production</td></tr>
+    <tr><td>Pro tier &amp; billing</td><td>Live</td></tr>
+  </table>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 7</span></div>
+</section>
+
+<!-- ==================== 5. MARKET ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">5.</span>&nbsp; Market</h2>
+  <p>Unifolio's market is the self-directed investor who has outgrown a single
+  account &mdash; the person with multiple brokerages, multiple registered
+  accounts, and cross-border exposure. This is a large and growing segment, and
+  it skews exactly the way a subscription business wants: financially engaged,
+  higher-asset, and retention-prone.</p>
+  <table>
+    <tr><th>Layer</th><th>Definition</th><th>Size</th></tr>
+    <tr><td>TAM</td><td>Self-directed investors in Canada</td><td><span class="fill">[insert]</span></td></tr>
+    <tr><td>SAM</td><td>Multi-account / cross-border self-directed investors</td><td><span class="fill">[insert]</span></td></tr>
+    <tr><td>SOM (near-term)</td><td>Reachable, Pro-converting users in the funded period</td><td><span class="fill">[insert]</span></td></tr>
+  </table>
+  <p class="muted" style="font-size:9pt;">Replace the bracketed figures with
+  researched, sourced numbers before sending &mdash; investors will check them.</p>
+  <h3>Why this segment is attractive</h3>
+  <ul>
+    <li><strong>Underserved on purpose.</strong> Incumbents optimize for the
+      single-account US beginner; the multi-account Canadian is left out.</li>
+    <li><strong>Expanding, not static.</strong> New account types and rising
+      cross-border investing deepen the fragmentation Unifolio solves.</li>
+    <li><strong>Willing to pay.</strong> This user already pays for data,
+      research, and tools &mdash; clarity on their own money is an easy yes.</li>
+  </ul>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 8</span></div>
+</section>
+
+<!-- ==================== 6. TRACTION ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">6.</span>&nbsp; Traction &amp; Current State</h2>
+  <p>Unifolio's strongest proof point is that the hard part is done: a
+  complete, differentiated product exists and runs today. The round is not to
+  discover whether the product can be built &mdash; it is to scale a product
+  that already works.</p>
+  <table class="kv">
+    <tr><th colspan="2">Where we are</th></tr>
+    <tr><td>Product</td><td>Live at unifolio.ca &mdash; full feature set in production</td></tr>
+    <tr><td>Brokerage connectivity</td><td>Plaid integration in progress; production access in motion</td></tr>
+    <tr><td>Users</td><td><span class="fill">[active users / signups]</span></td></tr>
+    <tr><td>Waitlist / beta</td><td><span class="fill">[figure, if any]</span></td></tr>
+    <tr><td>Revenue (Pro)</td><td><span class="fill">[MRR / paying users, if any]</span></td></tr>
+    <tr><td>Engagement</td><td><span class="fill">[a retention or usage metric]</span></td></tr>
+  </table>
+  <p class="muted" style="font-size:9pt;">Every bracket above is a real number
+  to fill in. Do not send the document with placeholders showing &mdash; and do
+  not overstate. Honest, modest traction beats inflated numbers an investor can
+  see through.</p>
+  <h3>What the round de-risks</h3>
+  <p>Because the product is built, the capital goes to the two things that
+  actually convert a working platform into a business: <strong>live
+  connectivity at scale</strong> and <strong>distribution</strong>.</p>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 9</span></div>
+</section>
+
+<!-- ==================== 7. BUSINESS MODEL ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">7.</span>&nbsp; Business Model</h2>
+  <p>Unifolio is a subscription product. A capable free tier drives adoption;
+  the analysis layer that defines the product &mdash; deeper insight, the full
+  theme system, and premium capabilities &mdash; sits behind Pro.</p>
+  <table>
+    <tr><th>Plan</th><th>Price</th><th>Position</th></tr>
+    <tr><td><strong>Starter</strong></td><td>Free</td>
+      <td>Core aggregation and tracking &mdash; the adoption engine.</td></tr>
+    <tr><td><strong>Pro</strong></td><td>CAD $18 / month (billed annually)</td>
+      <td>The full insight layer and premium experience &mdash; the revenue engine.</td></tr>
+    <tr><td><strong>Lifetime</strong></td><td>US $346 / CAD $480 one-time</td>
+      <td>Upfront cash and committed power users.</td></tr>
+  </table>
+  <h3>Why the model works</h3>
+  <ul>
+    <li><strong>Free tier with a real ceiling.</strong> Genuinely useful, but
+      the insight that creates the "I can't go back" moment is Pro.</li>
+    <li><strong>High-intent audience.</strong> A user connecting every account
+      has already self-selected as serious &mdash; the most convertible user
+      there is.</li>
+    <li><strong>Sticky by nature.</strong> A unified financial picture, with
+      history and tax records, is something users build into &mdash; not
+      something they casually churn out of.</li>
+  </ul>
+  <p class="muted" style="font-size:9pt;">Unit economics &mdash; CAC, conversion
+  rate, LTV: <span class="fill">[insert your figures / assumptions]</span>.</p>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 10</span></div>
+</section>
+
+<!-- ==================== 8. ROADMAP ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">8.</span>&nbsp; Roadmap &amp; Milestones</h2>
+  <p>The capital in this round funds a clear, staged path. Each phase has a
+  concrete objective and a measurable outcome.</p>
+  <table>
+    <tr><th>Phase</th><th>Focus</th><th>Outcome</th></tr>
+    <tr><td><strong>Phase 0 &mdash; Launch</strong><br/><span class="muted">now &ndash; <span class="fill">[mo.]</span></span></td>
+      <td>Plaid production connectivity, reliability hardening, public launch.</td>
+      <td>Frictionless live account connection; production-ready platform.</td></tr>
+    <tr><td><strong>Phase 1 &mdash; Growth</strong><br/><span class="muted"><span class="fill">[mo. range]</span></span></td>
+      <td>Distribution, content, and conversion; Pro funnel optimization.</td>
+      <td><span class="fill">[user / revenue milestone]</span>.</td></tr>
+    <tr><td><strong>Phase 2 &mdash; Expansion</strong><br/><span class="muted">future</span></td>
+      <td>Broader integrations, deeper analytics, and B2B / white-label for
+      advisors and institutions.</td>
+      <td>A second revenue line and a defensible data moat.</td></tr>
+  </table>
+  <h3>The near-term priority</h3>
+  <p>Phase 0 is the unlock. Today's import path proves the product; live
+  one-click brokerage connectivity at scale is what makes Unifolio effortless
+  for a mainstream user &mdash; and it is the immediate use of this round.</p>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 11</span></div>
+</section>
+
+<!-- ==================== 9. THE ASK ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">9.</span>&nbsp; The Investment Ask</h2>
+  <p>Unifolio is raising a <span class="fill">[seed]</span> round of
+  <span class="fill">[round size]</span> on <span class="fill">[instrument /
+  valuation / terms]</span>.</p>
+  <table>
+    <tr><th>Use of Funds</th><th>Allocation</th><th>What it buys</th></tr>
+    <tr><td>Product &amp; engineering</td><td><span class="fill">[%]</span></td>
+      <td>Plaid production connectivity, scale, reliability.</td></tr>
+    <tr><td>Growth &amp; distribution</td><td><span class="fill">[%]</span></td>
+      <td>Acquisition, content, partnerships, conversion.</td></tr>
+    <tr><td>Team</td><td><span class="fill">[%]</span></td>
+      <td>Key early hires &mdash; <span class="fill">[roles]</span>.</td></tr>
+    <tr><td>Operations &amp; runway</td><td><span class="fill">[%]</span></td>
+      <td>Infrastructure, compliance, <span class="fill">[N]</span> months runway.</td></tr>
+  </table>
+  <div class="callout">
+    <div class="big"><span class="fill">[round size]</span> &rarr; <span class="fill">[N]</span> months of runway</div>
+    Funding the path to <span class="fill">[the milestone that sets up the next
+    round, e.g. "$X MRR" or "Y connected users"]</span>.
+  </div>
+  <p class="muted" style="font-size:9pt;">Fill every bracket with real figures.
+  Investors will expect the use-of-funds split, runway, and the milestone this
+  round delivers to be specific and defensible.</p>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 12</span></div>
+</section>
+
+<!-- ==================== 10. TEAM ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">10.</span>&nbsp; Team</h2>
+  <p>Investors back people. Use this section to make the case that this team is
+  the one to build Unifolio &mdash; relevant background, domain insight, and the
+  fact that the product already exists is itself evidence of execution.</p>
+  <table>
+    <tr><th>Name &amp; Role</th><th>Background</th></tr>
+    <tr><td><strong><span class="fill">[Founder name]</span></strong><br/>Founder &amp; CEO</td>
+      <td><span class="fill">[background — why you, why this, why now; relevant
+      experience and the insight behind Unifolio]</span></td></tr>
+    <tr><td><span class="fill">[Name / role, or "Hiring with this round"]</span></td>
+      <td><span class="fill">[background or the gap this round fills]</span></td></tr>
+  </table>
+  <h3>Advisors</h3>
+  <p><span class="fill">[List advisors and what they bring &mdash; or remove
+  this sub-section if not applicable.]</span></p>
+  <p>The clearest signal of execution is already on the table: a complete,
+  differentiated product, live, built for a market incumbents ignore.</p>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 13</span></div>
+</section>
+
+<!-- ==================== 11. RISK ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">11.</span>&nbsp; Risk &amp; Mitigation</h2>
+  <p>We address the real risks directly &mdash; investors trust a team that
+  names them.</p>
+  <table>
+    <tr><th>Risk</th><th>Mitigation</th></tr>
+    <tr><td>Dependence on a brokerage-data provider for live connectivity.</td>
+      <td>A fully-working import path already provides value without it; the
+      data layer is abstracted so providers can be added or swapped.</td></tr>
+    <tr><td>An incumbent adds Canadian / cross-border features.</td>
+      <td>The moat is depth and focus &mdash; CDR, X-Ray, and tax built for one
+      underserved user. Incumbents optimizing for the mass US market are
+      structurally unlikely to follow.</td></tr>
+    <tr><td>Adoption / conversion slower than planned.</td>
+      <td>Low-cost free tier, an inherently high-intent audience, and a sticky
+      product; the round is sized with realistic conversion assumptions.</td></tr>
+    <tr><td>Handling sensitive financial data.</td>
+      <td>Read-only connections, a documented security and data-retention
+      posture, and user-controlled export and deletion.</td></tr>
+    <tr><td>Regulatory / compliance change.</td>
+      <td>Unifolio is informational &mdash; not a broker, custodian, or
+      advisor &mdash; which keeps the regulatory surface contained.</td></tr>
+  </table>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span>Page 14</span></div>
+</section>
+
+<!-- ==================== 12. CLOSING ==================== -->
+<section class="page">
+  <div class="running-header"><span>Unifolio &nbsp;|&nbsp; Investor Proposal</span><span>CONFIDENTIAL</span></div>
+  <h2 class="section"><span class="num">12.</span>&nbsp; Acceptance &amp; Next Steps</h2>
+  <p>Unifolio has done the hard part &mdash; a real, differentiated product,
+  live, for a market the industry has ignored. This round turns that into a
+  category leader.</p>
+  <p>We would welcome the opportunity to:</p>
+  <ul>
+    <li>Walk you through the live product, end to end.</li>
+    <li>Share detailed metrics, model assumptions, and the data room.</li>
+    <li>Discuss terms and answer anything in this proposal.</li>
+  </ul>
+  <table class="kv">
+    <tr><th colspan="2">Contact</th></tr>
+    <tr><td>Founder &amp; CEO</td><td><span class="fill">[Founder name]</span></td></tr>
+    <tr><td>Email</td><td><span class="fill">[founder@unifolio.ca]</span></td></tr>
+    <tr><td>Phone</td><td><span class="fill">[phone]</span></td></tr>
+    <tr><td>Product</td><td>unifolio.ca</td></tr>
+  </table>
+  <div class="callout">
+    <div class="big">Cross-border wealth, unified.</div>
+    Thank you for considering Unifolio. We look forward to building this with you.
+  </div>
+  <p class="muted" style="font-size:8.6pt;margin-top:26px;">This document is
+  confidential and provided solely for the evaluation of a potential investment
+  in Unifolio. It is not an offer to sell securities. Figures marked as
+  placeholders are to be completed by the company and verified independently.</p>
+  <div class="running-footer"><span>Unifolio &nbsp;|&nbsp; unifolio.ca</span><span class="conf">CONFIDENTIAL</span></div>
+</section>
+
+</body>
+</html>
