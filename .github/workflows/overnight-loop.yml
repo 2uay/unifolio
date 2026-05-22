@@ -1,23 +1,23 @@
-# Overnight task loop — runs ONE BACKLOG.md task per tick as a draft PR.
-# See BACKLOG.md and .claude/commands/next-task.md.
+# Overnight task loop — runs ONE BACKLOG.md task per scheduled tick as a draft
+# PR. See BACKLOG.md and .claude/commands/next-task.md.
 #
-# SETUP (one-time):
-#   1. Create an Anthropic API key at https://platform.claude.com
-#   2. Repo → Settings → Secrets and variables → Actions → New repository
-#      secret, named exactly: ANTHROPIC_API_KEY
-#   3. Uncomment the `schedule:` block below and push, to enable hourly runs.
+# The hourly schedule is ENABLED. The only remaining setup step:
+#   Add a repository secret named exactly  ANTHROPIC_API_KEY
+#   (Repo -> Settings -> Secrets and variables -> Actions -> New repository
+#   secret). Create the key at https://platform.claude.com — this billing is
+#   separate from your Claude subscription, so the loop runs continuously
+#   regardless of subscription usage limits.
 #
-# Until the schedule is enabled, run it on demand from the Actions tab
-# ("Run workflow"). NOTE: the native Claude Code "Routines" scheduler is the
-# recommended path — it uses your Claude subscription instead of a separate
-# API key. See https://code.claude.com/docs/en/routines.md
+# Until the secret is added, scheduled runs fail harmlessly at the Claude step.
+# Once added, the loop runs hourly with no further action. You can also trigger
+# a run manually from the Actions tab ("Run workflow").
 
 name: Overnight task loop
 
 on:
   workflow_dispatch:
-  # schedule:
-  #   - cron: "0 * * * *"   # every hour, on the hour (UTC)
+  schedule:
+    - cron: "0 * * * *"   # every hour, on the hour (UTC)
 
 permissions:
   contents: write
