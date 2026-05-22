@@ -88,7 +88,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
     uses the security's own currency, never the account's.
   This is money-correctness — get it exactly right.
 
-- [ ] **T00b — Fix duplicate `currency` object key in `PortfolioDataContext.jsx`.**
+- [x] **T00b — Fix duplicate `currency` object key in `PortfolioDataContext.jsx`.** (PR #21)
   `src/lib/PortfolioDataContext.jsx` around line 251 has a duplicate `currency`
   key in an object literal — JavaScript silently keeps only the last one, which
   can mislabel a holding's currency. Determine which value is correct (the
