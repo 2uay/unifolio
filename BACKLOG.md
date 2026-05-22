@@ -345,7 +345,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   newline, numeric, null/undefined.
   **Files:** `src/lib/taxEngine.js`, `src/lib/exportEngine.js`
 
-- [ ] **I13 — Replace swallowed `.catch(() => {})` blocks with structured error reporting (IMPROVEMENTS I13, reliability).**
+- [x] **I13 — Replace swallowed `.catch(() => {})` blocks with structured error reporting (IMPROVEMENTS I13, reliability).**
   At least 6 promise chains in `src/lib/` and components end in empty catch blocks
   or bare `console.warn`, hiding runtime failures in production. Fix: create a
   `src/lib/reportError.js` utility — `reportError(context, err)` — that in dev

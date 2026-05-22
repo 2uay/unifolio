@@ -354,3 +354,30 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 **Decisions for future runs:**
 - Tests stub `global.Blob`, `global.URL`, and `global.document` only for the integration tests so `exportT5008CSV` can run in the Node/Vitest environment without a real browser DOM.
 - Build passes, 0 lint errors, 139/139 tests passing.
+
+---
+
+### 2026-05-22 — I13: Replace swallowed catch blocks with structured error reporting
+
+**Task:** I13 — Replace swallowed `.catch(() => {})` blocks with structured error reporting (IMPROVEMENTS I13, reliability)
+
+**Changes:**
+- `src/lib/reportError.js` (new): `reportError(context, err)` utility — in DEV logs to `console.error`; in prod fire-and-forgets to `writeAudit('runtime_error', { context, message })` via the existing `auditLog.js` endpoint. Never throws.
+- `src/lib/LiveDataContext.jsx`:
+  - Added imports for `reportError` and standalone `toast`.
+  - Line 151 (`/* stay enabled */`): replaced with `reportError('LiveDataContext.loadProfile', err)`.
+  - Line 209-211 (bare `console.warn`): replaced with `reportError('LiveDataContext.stockApiFetch', err)`.
+  - Line 222 (`/* silent */`): replaced with `reportError('LiveDataContext.profileSync', err)` + destructive toast ("Live data preference not saved") — this failure is user-visible (toggled setting didn't persist).
+- `src/lib/importPersistence.js`:
+  - Added `reportError` import.
+  - Line 196 (`console.warn` for local save failure): replaced with `reportError('importPersistence.saveLocalPortfolio', error)`.
+  - Line 535 (dedup query, empty catch): replaced with `reportError('importPersistence.dedupQuery', err)`.
+  - Line 553 (profile marker, empty catch): replaced with `reportError('importPersistence.profileMarker', err)`.
+  - Line 557-560 (`console.warn` for Supabase sync): replaced with `reportError('importPersistence.supabaseSync', error)`.
+- `src/components/accounts/CustomAssetModal.jsx`: No catch blocks exist in current code — skipped.
+- `src/lib/importPersistence.js` line 160 (`saveLocalHistory`): intentionally silent with explanatory comment — left unchanged.
+
+**Decisions for future runs:**
+- `reportError` is intentionally thin — it delegates prod logging to the existing `/api/audit/write` endpoint rather than hitting Supabase directly, keeping it consistent with the rest of the audit infrastructure.
+- Toast was only added for the `LiveDataContext.profileSync` failure because it's the only site where the user actively initiated an action (toggling live data) and needs to know it didn't persist. Import failures in `importPersistence.js` already propagate errors upward to callers that handle visibility.
+- Build passes, 0 lint errors, 139/139 tests passing.

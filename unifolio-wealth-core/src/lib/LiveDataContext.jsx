@@ -6,6 +6,8 @@ import { fetchValidatedPrices, getCacheAge } from '@/lib/stockApi';
 import { rawHoldings, watchlist, assets } from '@/lib/sampleData';
 import { useAuth } from '@/lib/AuthContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
+import { reportError } from '@/lib/reportError';
+import { toast } from '@/components/ui/use-toast';
 
 const LiveDataContext = createContext(null);
 
@@ -148,7 +150,7 @@ export function LiveDataProvider({ children }) {
           const { data } = await supabase.from('user_profiles').select('simulated_live_data_enabled').eq('user_id', user.id).single();
           setLiveDataEnabled(data?.simulated_live_data_enabled !== false);
         }
-      } catch { /* stay enabled */ }
+      } catch (err) { reportError('LiveDataContext.loadProfile', err); }
       setIsLoading(false);
     };
     loadLiveDataFromProfile();
@@ -207,7 +209,7 @@ export function LiveDataProvider({ children }) {
       setApiPricesLoaded(Object.values(prices).some(data => ['yahoo', 'finnhub'].includes(data.price_source)));
       setApiLastFetched(Date.now());
     }).catch(err => {
-      console.warn('[LiveDataContext] Stock API fetch failed:', err.message);
+      reportError('LiveDataContext.stockApiFetch', err);
     });
   }, [portfolioHoldings, isDemoMode, isSample, source]);
 
@@ -219,7 +221,10 @@ export function LiveDataProvider({ children }) {
       if (user) {
         await supabase.from('user_profiles').upsert({ user_id: user.id, simulated_live_data_enabled: enabled, updated_at: new Date().toISOString() });
       }
-    } catch { /* silent */ }
+    } catch (err) {
+      reportError('LiveDataContext.profileSync', err);
+      toast({ title: 'Live data preference not saved', description: 'Your setting was applied locally but could not be persisted.', variant: 'destructive' });
+    }
   }, []);
 
    // Main update loop
