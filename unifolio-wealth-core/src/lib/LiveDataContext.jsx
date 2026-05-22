@@ -232,14 +232,7 @@ export function LiveDataProvider({ children }) {
       return;
     }
 
-    // Only run if we have tickers or markets registered
-    const hasAssets = tickersRef.current.size > 0 || marketsRef.current.size > 0;
-    if (!hasAssets) {
-      return;
-    }
-
     const scheduleNextUpdate = () => {
-      // Only update if assets are still registered
       if (tickersRef.current.size > 0 || marketsRef.current.size > 0) {
         updateAllLiveData();
       }

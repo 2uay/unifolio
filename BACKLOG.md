@@ -238,7 +238,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   Find places rendering money without the shared `formatCurrency` helper
   (`src/components/shared/ValueDisplay`). Route them through it.
 
-- [ ] **T13 — Stale realtime refresh — investigate `LiveDataContext`.**
+- [x] **T13 — Stale realtime refresh — investigate `LiveDataContext`.**
   Investigate the stale-refresh issue. If the fix is clear and contained, make
   it. If not, write findings in the PR body and mark this `[~]`.
 

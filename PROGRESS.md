@@ -95,3 +95,24 @@ _Each `/next-task` run appends its entry below, newest last._
 - CustomAssetModal and CustomAssetCard were intentionally left unchanged — they use `toLocaleString` with no decimals for large values and include a currency code suffix, which `formatCurrency` cannot replicate without breaking their UI.
 - The two pre-existing `formatCurrency` unused-import lint errors (DisconnectedAccountCard, Watchlist.jsx) were already there before this run and were not introduced here.
 - Build passes, no new lint errors.
+
+---
+
+### 2026-05-22 — T13: Stale realtime refresh — investigate LiveDataContext
+
+**Task:** T13 — Stale realtime refresh — investigate `LiveDataContext`
+
+**Root cause found and fixed:**
+The main update loop effect at line 226 in `LiveDataContext.jsx` had an early-return guard that fired at mount time (before tickers load):
+```js
+const hasAssets = tickersRef.current.size > 0 || marketsRef.current.size > 0;
+if (!hasAssets) return;
+```
+At component mount, `tickersRef.current` is empty — tickers are loaded asynchronously by the `portfolioHoldings` effect. The guard causes the loop to return without setting up any timer. Neither `liveDataEnabled` nor `updateAllLiveData` changes after tickers load (unless `isDemoMode`/`isSample`/`source` changes), so the effect never re-runs and the loop never starts — all realtime price updates are silently dropped.
+
+**Fix:**
+- `unifolio-wealth-core/src/lib/LiveDataContext.jsx`: removed the 4-line `hasAssets` early-return block. The loop now always starts when `liveDataEnabled` is true; the inner `scheduleNextUpdate` already guards against calling `updateAllLiveData` when no tickers/markets are registered, so there is no wasted state-update overhead.
+
+**Decisions for future runs:**
+- A secondary issue (race condition: if `portfolioHoldings` changes while a price fetch is in flight, the old promise can overwrite `realPricesRef.current`) is low-severity and not the stale-refresh described in CLAUDE.md — left as-is.
+- Build passes, no new lint errors.
