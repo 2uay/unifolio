@@ -335,6 +335,78 @@ a:hover:not([class*="btn"]):not([class*="button"]) {
   /* Minimal glow for terminal feel */
 }
 
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+/* LIQUID GLASS — depth, elevation & frosted surfaces            */
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+@layer base {
+  :root {
+    /* Layered elevation — soft, diffuse, theme-aware shadows.
+       Hairline top highlight + ambient + contact shadow. */
+    --elevation-1:
+      0 1px 0 0 hsl(var(--foreground) / 0.04) inset,
+      0 1px 2px -1px hsl(0 0% 0% / 0.4),
+      0 2px 6px -2px hsl(0 0% 0% / 0.3);
+    --elevation-2:
+      0 1px 0 0 hsl(var(--foreground) / 0.05) inset,
+      0 2px 4px -2px hsl(0 0% 0% / 0.45),
+      0 8px 20px -8px hsl(0 0% 0% / 0.4);
+    --elevation-3:
+      0 1px 0 0 hsl(var(--foreground) / 0.06) inset,
+      0 4px 8px -4px hsl(0 0% 0% / 0.5),
+      0 16px 40px -12px hsl(0 0% 0% / 0.55);
+    /* Soft hairline border — replaces hard 1px outlines */
+    --hairline: hsl(var(--border) / 0.6);
+    --hairline-strong: hsl(var(--border) / 0.9);
+  }
+}
+
+@layer components {
+  /* Frosted translucent surface — the core Liquid Glass panel. */
+  .glass-panel {
+    background-color: hsl(var(--card) / 0.72);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid var(--hairline);
+    box-shadow: var(--elevation-2);
+  }
+
+  /* Lighter frosted bar — for top bar / sidebar chrome. */
+  .glass-chrome {
+    background-color: hsl(var(--card) / 0.6);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+  }
+
+  /* Floating overlay surface — popovers, menus, dialogs. */
+  .glass-overlay {
+    background-color: hsl(var(--popover) / 0.88);
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid var(--hairline);
+    box-shadow: var(--elevation-3);
+  }
+
+  /* Soft hairline divider utilities. */
+  .hairline-border { border-color: var(--hairline) !important; }
+  .hairline-t { border-top: 1px solid var(--hairline); }
+  .hairline-b { border-bottom: 1px solid var(--hairline); }
+  .hairline-r { border-right: 1px solid var(--hairline); }
+  .hairline-l { border-left: 1px solid var(--hairline); }
+
+  /* Elevation utilities. */
+  .elevation-1 { box-shadow: var(--elevation-1); }
+  .elevation-2 { box-shadow: var(--elevation-2); }
+  .elevation-3 { box-shadow: var(--elevation-3); }
+}
+
+/* Graceful fallback where backdrop-filter is unsupported. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-panel { background-color: hsl(var(--card)); }
+  .glass-chrome { background-color: hsl(var(--card)); }
+  .glass-overlay { background-color: hsl(var(--popover)); }
+}
+
 /* ─── Reduce Motion Respects ─── */
 @media (prefers-reduced-motion: reduce) {
   * {

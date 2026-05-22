@@ -46,7 +46,7 @@ export default function CurrencySelector({ collapsed = false, openUpward = false
         onClick={() => setOpen(o => !o)}
         title={collapsed ? `Currency: ${displayCurrency}` : undefined}
         className={cn(
-          'flex items-center gap-1 rounded-lg border border-border bg-secondary text-xs font-mono font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-secondary/80',
+          'flex items-center gap-1 rounded-lg border border-border/60 bg-secondary/60 text-xs font-mono font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-secondary',
           collapsed ? 'p-2 justify-center w-full' : 'px-2.5 py-1.5'
         )}
       >
@@ -56,13 +56,13 @@ export default function CurrencySelector({ collapsed = false, openUpward = false
 
       {open && (
         <div className={cn(
-          'absolute z-[9999] bg-card border border-border rounded-xl shadow-2xl overflow-hidden w-52',
+          'absolute z-[9999] glass-overlay rounded-xl overflow-hidden w-52',
           collapsed ? 'left-full ml-2 bottom-0' : openUpward ? 'bottom-full mb-2 left-0' : 'top-full mt-2 right-0'
         )}>
-          <div className="px-3 py-2 border-b border-border/50">
+          <div className="px-3 py-2 hairline-b">
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-medium">Display Currency</p>
           </div>
-          <div className="px-3 py-2 border-b border-border/50">
+          <div className="px-3 py-2 hairline-b">
             <button
               onClick={() => !isNativeMode && setBothMode(b => !b)}
               disabled={isNativeMode}
@@ -70,13 +70,13 @@ export default function CurrencySelector({ collapsed = false, openUpward = false
               className={cn(
                 'w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs transition-colors',
                 isNativeMode ? 'opacity-40 cursor-not-allowed text-muted-foreground' :
-                bothMode ? 'bg-primary/15 text-primary font-semibold' : 'text-muted-foreground hover:bg-secondary'
+                bothMode ? 'bg-primary/15 text-primary font-semibold' : 'text-muted-foreground hover:bg-accent/50'
               )}
             >
               <span>Show Both Currencies</span>
               <span className={cn(
-                'text-[10px] font-mono px-1.5 py-0.5 rounded',
-                bothMode && !isNativeMode ? 'bg-primary text-white' : 'bg-secondary text-muted-foreground'
+                'text-[10px] font-mono px-1.5 py-0.5 rounded-md',
+                bothMode && !isNativeMode ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground'
               )}>
                 {bothMode && !isNativeMode ? 'ON' : 'OFF'}
               </span>
@@ -94,13 +94,13 @@ export default function CurrencySelector({ collapsed = false, openUpward = false
                   disabled={!available}
                   className={cn(
                     'w-full flex items-center gap-3 px-3 py-2 text-left transition-colors',
-                    available ? 'hover:bg-secondary cursor-pointer' : 'opacity-40 cursor-not-allowed',
+                    available ? 'hover:bg-accent/50 cursor-pointer' : 'opacity-40 cursor-not-allowed',
                     isActive && 'bg-primary/10'
                   )}
                 >
                   <div className={cn(
-                    'w-7 h-7 rounded-md flex items-center justify-center text-[11px] font-mono font-bold flex-shrink-0',
-                    isActive ? 'bg-primary text-white' : 'bg-secondary text-foreground'
+                    'w-7 h-7 rounded-lg flex items-center justify-center text-[11px] font-mono font-bold flex-shrink-0',
+                    isActive ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground'
                   )}>
                     {isNativeOption ? <Globe className="w-3.5 h-3.5" /> : c.code.slice(0, 2)}
                   </div>
@@ -121,24 +121,24 @@ export default function CurrencySelector({ collapsed = false, openUpward = false
             })}
           </div>
           {!isNativeMode && !hasRate(displayCurrency) && (
-            <div className="px-3 py-2 border-t border-border/50 flex items-center gap-1.5 bg-amber-500/5">
-              <AlertTriangle className="w-3 h-3 text-amber-400 flex-shrink-0" />
-              <p className="text-[10px] text-amber-400">No rate available for {displayCurrency}</p>
+            <div className="px-3 py-2 hairline-t flex items-center gap-1.5 bg-[hsl(var(--semantic-warning)/0.06)]">
+              <AlertTriangle className="w-3 h-3 text-[hsl(var(--semantic-warning))] flex-shrink-0" />
+              <p className="text-[10px] text-[hsl(var(--semantic-warning))]">No rate available for {displayCurrency}</p>
             </div>
           )}
           {isNativeMode && (
-            <div className="px-3 py-2 border-t border-border/50 flex items-center gap-1.5 bg-primary/5">
+            <div className="px-3 py-2 hairline-t flex items-center gap-1.5 bg-primary/5">
               <Globe className="w-3 h-3 text-primary flex-shrink-0" />
               <p className="text-[10px] text-muted-foreground leading-snug">Each position renders in its own native currency. Cross-currency totals are not converted.</p>
             </div>
           )}
 
           {/* FX rates footer */}
-          <div className="px-3 py-2.5 border-t border-border/50 bg-secondary/20 space-y-1">
+          <div className="px-3 py-2.5 hairline-t bg-secondary/20 space-y-1">
             <div className="flex items-center gap-1.5 mb-1">
               <span className={cn(
                 'w-1.5 h-1.5 rounded-full flex-shrink-0',
-                fxRates?.isLive ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+                fxRates?.isLive ? 'bg-[hsl(var(--semantic-success))]' : 'bg-[hsl(var(--semantic-warning))] animate-pulse'
               )} />
               <p className="text-[9px] uppercase tracking-widest text-muted-foreground font-medium">
                 {fxRates?.isLive ? 'Live FX' : 'Sample Rate'}
