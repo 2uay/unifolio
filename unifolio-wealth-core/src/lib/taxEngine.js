@@ -228,6 +228,18 @@ export function calcTaxSummary(realizedPositions, transactions, accounts) {
 
 // ─── CSV EXPORT ───────────────────────────────────────────────
 
+// Quote a CSV cell when it contains a comma, double-quote, or newline (incl. a
+// bare carriage return) so a security name or note can never shift columns in
+// the T5008 file a user hands to their accountant. Exported for unit testing.
+export function csvField(v) {
+  if (v == null) return '';
+  const s = String(v);
+  if (/[",\n\r]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
 export function exportT5008CSV(realizedPositions, accounts) {
   const accountMap = {};
   (accounts || []).forEach(a => { accountMap[a.id] = a; });
@@ -246,7 +258,7 @@ export function exportT5008CSV(realizedPositions, accounts) {
         pos.currency ?? '',
         accountType,
         pos.close_date ?? '',
-      ].join(',');
+      ].map(csvField).join(',');
     }),
   ];
 
