@@ -48,7 +48,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
     meta tags in `index.html` / `public/`).
   Preserve all existing themes and the themes feature; preserve functionality.
 
-- [ ] **V2 — Hyperclean UI polish: app shell & primitives.**
+- [x] **V2 — Hyperclean UI polish: app shell & primitives.** (PR #27)
   Apply the new visual system to `src/components/layout/` (Sidebar, Topbar,
   AppLayout) and `src/components/ui/` (cards, buttons, inputs, tabs, dialogs):
   translucent glass panels, soft hairline borders, generous consistent spacing,
@@ -128,12 +128,28 @@ This is the queue the `/next-task` command works through. Run it on a loop
   across currencies without conversion, per `HOLDINGS_MATH.md` §13); and the
   ETF X-Ray engine (`buildEtfXRay`, `calcTrueExposure`, `calcHealthScore`).
 
-- [ ] **T03 — Correctness audit of every calculation engine.**
-  Use the `qa` sub-agent to audit `transactionEngine.js`, `stackingEngine.js`,
-  `etfEquivalenceMap.js`, the holdings-enrichment path, and the tax + ETF X-Ray
-  engines against `docs/HOLDINGS_MATH.md` and the code itself. Fix clear,
-  unambiguous bugs. For anything ambiguous or risky, write findings in the PR
-  body and mark this task `[~]`. Never change a calculation you are unsure of.
+- [x] **T03 — Correctness audit of every calculation engine.** (PR #28 — 2 fixed, 13 in `docs/CALC-AUDIT.md`)
+
+- [ ] **C1 — Fix tax-engine cross-currency summing (CALC-AUDIT R3/R4, HIGH).**
+  `src/lib/taxEngine.js` — `calcCapitalGainsByYear` and `calcDividendsByYear`
+  sum USD and CAD amounts with no FX conversion, so annual capital-gains,
+  taxable-inclusion, and dividend-income totals are a meaningless currency mix.
+  Convert every amount to the user's base currency before summing. Money math —
+  get it exactly right.
+
+- [ ] **C2 — Fix realized P/L excluding Canadian/dotted tickers (CALC-AUDIT R7, HIGH).**
+  `src/lib/csvParser.js` — `buildRealizedPositionsFromTrades` filters out every
+  ticker containing a `.`, silently excluding all Canadian-listed securities
+  (`.TO`/`.NE`/`.V`) and US dual-class tickers (`BRK.B`) from realized-P/L FIFO.
+  Remove/repair that filter so dotted tickers are included.
+
+- [ ] **C3 — Work through the remaining CALC-AUDIT findings.**
+  Address the remaining items in `docs/CALC-AUDIT.md` (R1, R2, R5, R6, R8-R13):
+  daily-P/L % denominator, total-return fees term, T5008 CSV escaping, stacking
+  cross-currency key, and the lower-severity items. Fix what is safe and clear;
+  for R1 (sell-commission double-count — incompatible fee conventions needing
+  dual-source fixtures) only fix if it can be done safely and verifiably,
+  otherwise leave a precise note.
 
 ## Tier D — Functional QA & debugging
 
