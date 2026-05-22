@@ -615,11 +615,7 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
   const isRainbow = selectedTheme === 'rainbow';
   const strong = intensity === 'strong';
 
-  if (variant === 'ribbon') {
-    return <RibbonBackground className={className} />;
-  }
-
-  // ── Wave / dot-ring mode ────────────────────────────────────────────────
+  // ── Wave / dot-ring mode hooks (must be before early return) ─────────────
   const ref = useRef(null);
   const [dims, setDims] = useState({
     w: typeof window !== 'undefined' ? window.innerWidth  : 1440,
@@ -721,6 +717,10 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
       ro.disconnect();
     };
   }, []);
+
+  if (variant === 'ribbon') {
+    return <RibbonBackground className={className} />;
+  }
 
   const { w, h } = dims;
   const s = animState.current;
