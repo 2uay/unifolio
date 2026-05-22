@@ -4,7 +4,57 @@
 // auto-maps columns, validates rows, and returns normalized data.
 // ============================================================
 
-import { buildSecurityAmbiguities, resolveSecurityIdentity, securityKey, verifyIdentities } from '@/lib/securityIdentity';
+import { buildSecurityAmbiguities, currencyForListing, resolveSecurityIdentity, securityKey, verifyIdentities } from '@/lib/securityIdentity';
+
+// ─── SECURITY CURRENCY DERIVATION ─────────────────────────────
+//
+// A security's NATIVE currency must come from the broker's per-security
+// currency field — NEVER from the account's denomination. A USD-listed stock
+// (e.g. TTWO) held in a CAD-base account is still a USD security. The account
+// currency only describes the account entity / its cash balance.
+//
+// Resolution order:
+//   1. The broker's per-security currency field (IBKR `CurrencyPrimary`,
+//      Wealthsimple "market price/value currency").
+//   2. The security's listing exchange (NASDAQ/NYSE → USD, TSX/NEO → CAD)
+//      via `currencyForListing`.
+//   3. A neutral default ('USD') only when the currency is genuinely
+//      undeterminable. The account currency is never consulted.
+/**
+ * @param {{ securityCurrency?: any, exchange?: any, fallback?: string }} [opts]
+ * @returns {string}
+ */
+function deriveSecurityCurrency(opts = {}) {
+  const { securityCurrency, exchange, fallback = 'USD' } = opts;
+  const explicit = String(securityCurrency || '').trim().toUpperCase();
+  if (explicit) return explicit;
+  const fromExchange = currencyForListing(exchange);
+  if (fromExchange) return fromExchange;
+  return fallback;
+}
+
+// Currency for a transaction row. When the row is tied to a security (has a
+// ticker/symbol) the currency is the SECURITY's native currency and must be
+// derived from the broker's per-security currency field or the listing
+// exchange — never the account currency. When the row is a pure cash movement
+// (deposit / withdrawal / interest / fee with no security), its currency
+// legitimately IS the account's cash-balance currency, so the account currency
+// remains a valid fallback there.
+/**
+ * @param {{ symbol?: any, securityCurrency?: any, exchange?: any, accountCurrency?: any }} [opts]
+ * @returns {string}
+ */
+function deriveTransactionCurrency(opts = {}) {
+  const { symbol, securityCurrency, exchange, accountCurrency } = opts;
+  const explicit = String(securityCurrency || '').trim().toUpperCase();
+  if (explicit) return explicit;
+  const hasSecurity = Boolean(String(symbol || '').trim());
+  if (hasSecurity) {
+    return deriveSecurityCurrency({ exchange });
+  }
+  // Pure cash row — the account's cash currency is the correct fallback.
+  return String(accountCurrency || '').trim().toUpperCase() || 'USD';
+}
 
 // ─── RAW CSV PARSING ──────────────────────────────────────────
 
@@ -371,6 +421,17 @@ export function parseHoldingsRows(rows, headers, columnMap) {
       continue;
     }
 
+    // A holding's currency is the security's native currency: take the broker's
+    // per-security currency column, else derive it from the listing exchange.
+    // The account currency is never consulted here.
+    const exchange = getCell(row, columnMap, 'exchange')
+      || getCell(row, columnMap, 'listingExchange')
+      || getCell(row, columnMap, 'mic');
+    const currency = deriveSecurityCurrency({
+      securityCurrency: getCell(row, columnMap, 'currency'),
+      exchange,
+    });
+
     valid.push(resolveSecurityIdentity({
       ticker,
       name: getCell(row, columnMap, 'name') || ticker,
@@ -380,7 +441,9 @@ export function parseHoldingsRows(rows, headers, columnMap) {
       avgPrice,
       marketValue,
       costBasis,
-      currency: (getCell(row, columnMap, 'currency') || 'USD').toUpperCase(),
+      currency,
+      exchange,
+      listingExchange: exchange,
       account: getCell(row, columnMap, 'account') || '',
       accountType: getCell(row, columnMap, 'accountType') || '',
       institution: getCell(row, columnMap, 'institution') || '',
@@ -501,6 +564,12 @@ function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}
     const realizedGL = trade.realizedGL || (totalSaleValue - totalCostBasis);
     const openDate = matchedLots[0]?.openDate || trade.date;
     const sec = securityBySymbol[ticker] || {};
+    // Security currency comes from the trade's resolved currency (CurrencyPrimary
+    // upstream) or the security's listing exchange — never the account currency.
+    const securityCurrency = deriveSecurityCurrency({
+      securityCurrency: trade.listing_currency || trade.currency || sec.CurrencyPrimary,
+      exchange: trade.listing_exchange || sec.ListingExchange,
+    });
 
     realized.push({
       id: `realized-${ticker}-${trade.tradeId || trade.id || trade.date}-${realized.length}`,
@@ -514,7 +583,7 @@ function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}
       display_ticker: trade.display_ticker || ticker,
       quote_symbol: trade.quote_symbol || ticker,
       listing_exchange: trade.listing_exchange || sec.ListingExchange || '',
-      listing_currency: trade.listing_currency || trade.currency || account.currency || 'USD',
+      listing_currency: securityCurrency,
       security_identity: trade.security_identity || '',
       identity_confidence: trade.identity_confidence || '',
       underlying_ticker: trade.underlying_ticker || ticker,
@@ -524,7 +593,7 @@ function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}
       sector: 'Unknown',
       country: sec.IssuerCountryCode || '',
       exchange: sec.ListingExchange || '',
-      currency: trade.currency || account.currency || 'USD',
+      currency: securityCurrency,
       quantity: quantityClosed,
       // avg_buy_price and avg_sell_price both use actualSellQty as the
       // denominator so the displayed per-share prices match what the user
@@ -633,6 +702,18 @@ function buildWealthsimpleTransaction(row, index) {
     ? 0
     : Math.abs(quantityRaw);
   const date = parseWealthsimpleDate(row.transaction_date);
+  // Wealthsimple's activity-export `currency` column is the ACCOUNT currency
+  // (CAD for everything bought from a CAD account), NOT the security's native
+  // currency. `resolveSecurityIdentity` (below) re-derives a security row's
+  // native currency from its name/identity and overwrites this field, so for a
+  // security row we must never hard-default to the account's 'CAD' — pass the
+  // raw value (may be empty) and let the resolver decide. Cash rows have no
+  // security, so their currency legitimately IS the account currency (WS
+  // retail accounts default to CAD).
+  const rowCurrency = String(cleanWsValue(row.currency) || '').toUpperCase();
+  const currency = isSecurityRow
+    ? rowCurrency
+    : (rowCurrency || 'CAD');
 
   return resolveSecurityIdentity({
     id: `wealthsimple-${cleanWsValue(row.account_id) || 'account'}-${date || 'date'}-${index}`,
@@ -648,7 +729,7 @@ function buildWealthsimpleTransaction(row, index) {
     grossAmount: netAmount,
     fees: commission,
     netAmount,
-    currency: String(cleanWsValue(row.currency) || 'CAD').toUpperCase(),
+    currency,
     account: cleanWsValue(row.account_id) || 'wealthsimple-account',
     account_id: cleanWsValue(row.account_id) || 'wealthsimple-account',
     accountType: cleanWsValue(row.account_type) || 'Brokerage',
@@ -821,6 +902,16 @@ function parseWealthsimpleActivityReport(dataRows, headers, filename) {
       const costBasis = lots.reduce((sum, lot) => sum + Math.max(lot.cost || lot.quantity * lot.price, 0), 0);
       const avgPrice = quantity ? costBasis / quantity : 0;
       const source = transactions.find(row => row.account === accountId && securityKey(row) === securityKeyValue) || {};
+      // The security currency comes from the resolved source transaction (its
+      // identity-derived currency) or the listing exchange — never the account.
+      // The security_key encodes `underlying@exchange:currency`; use its
+      // currency component as a last resort before a neutral default.
+      const keyCurrency = String(securityKeyValue || '').split(':').pop();
+      const securityCurrency = deriveSecurityCurrency({
+        securityCurrency: source.listing_currency || source.currency
+          || (/^(USD|CAD)$/i.test(keyCurrency) ? keyCurrency : ''),
+        exchange: source.listing_exchange,
+      });
       return {
         id: `holding-${accountId}-${securityKeyValue}`,
         ticker: source.display_ticker || source.ticker || securityKeyValue,
@@ -829,7 +920,7 @@ function parseWealthsimpleActivityReport(dataRows, headers, filename) {
         display_ticker: source.display_ticker || source.ticker || securityKeyValue,
         quote_symbol: source.quote_symbol || source.ticker || securityKeyValue,
         listing_exchange: source.listing_exchange || '',
-        listing_currency: source.listing_currency || source.currency || 'CAD',
+        listing_currency: securityCurrency,
         security_identity: source.security_identity || '',
         identity_confidence: source.identity_confidence || '',
         underlying_ticker: source.underlying_ticker || source.ticker || '',
@@ -860,7 +951,7 @@ function parseWealthsimpleActivityReport(dataRows, headers, filename) {
         dailyPnl: 0,
         daily_pnl_percent: 0,
         dailyPct: 0,
-        currency: source.currency || 'CAD',
+        currency: securityCurrency,
         account: accountId,
         account_id: accountId,
         accountId: accountId,
@@ -1120,6 +1211,13 @@ function parseIBKRSectionedReport(allRows, filename) {
       const marketValue = parseNum(row.PositionValue || row.PositionValueInBase) || quantity * price;
       const costBasis = parseNum(row.CostBasisMoney) || quantity * avgPrice;
       const realizedGL = parseNum(fifo.TotalRealizedPnl);
+      // Security currency from IBKR CurrencyPrimary, else the listing exchange.
+      // Never the account's base currency — a USD stock in a CAD account is USD.
+      const listingExchange = row.ListingExchange || security.ListingExchange || '';
+      const securityCurrency = deriveSecurityCurrency({
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: listingExchange,
+      });
       return resolveSecurityIdentity({
         id: `holding-${row.ClientAccountID || account.clientAccountId}-${ticker}`,
         ticker,
@@ -1150,15 +1248,15 @@ function parseIBKRSectionedReport(allRows, filename) {
         dailyPnl: 0,
         daily_pnl_percent: 0,
         dailyPct: 0,
-        currency: row.CurrencyPrimary || security.CurrencyPrimary || account.currency || 'USD',
+        currency: securityCurrency,
         account: row.ClientAccountID || account.clientAccountId,
         account_id: row.ClientAccountID || account.clientAccountId,
         accountId: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
         conid: row.Conid || security.Conid || '',
-        listingExchange: row.ListingExchange || security.ListingExchange || '',
-        exchange: row.ListingExchange || security.ListingExchange || '',
+        listingExchange: listingExchange,
+        exchange: listingExchange,
         country: row.IssuerCountryCode || security.IssuerCountryCode || '',
         sector: 'Unknown',
         reportDate: compactDate(row.ReportDate),
@@ -1180,6 +1278,15 @@ function parseIBKRSectionedReport(allRows, filename) {
     const type = inferredType === 'Position Transfer'
       ? 'Position Transfer'
       : isFx ? 'Currency Conversion' : side === 'SELL' || qty < 0 ? 'Sell' : side === 'BUY' ? 'Buy' : inferredType;
+    const securityFromSecu = securityBySymbol[ticker] || {};
+    const tradeListingExchange = row.ListingExchange || securityFromSecu.ListingExchange || '';
+    // The traded security's native currency is IBKR `CurrencyPrimary`, else the
+    // listing exchange. `IBCommissionCurrency` is the commission's currency and
+    // the account's base currency are both irrelevant to security identity.
+    const securityCurrency = deriveSecurityCurrency({
+      securityCurrency: row.CurrencyPrimary || securityFromSecu.CurrencyPrimary,
+      exchange: tradeListingExchange,
+    });
     return resolveSecurityIdentity({
       id: row.TransactionID || row.TradeID || row.IBExecID || '',
       date: compactDate(row.TradeDate || row.DateTime || row.ReportDate),
@@ -1193,7 +1300,9 @@ function parseIBKRSectionedReport(allRows, filename) {
       grossAmount: parseNum(row.TradeMoney || row.Proceeds),
       fees: Math.abs(parseNum(row.IBCommission || row.Taxes)),
       netAmount: parseNum(row.NetCash || row.NetCashInBase),
-      currency: (row.IBCommissionCurrency || row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+      currency: securityCurrency,
+      listingExchange: tradeListingExchange,
+      exchange: tradeListingExchange,
       account: row.ClientAccountID || account.clientAccountId,
       accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
       institution: 'Interactive Brokers',
@@ -1221,12 +1330,22 @@ function parseIBKRSectionedReport(allRows, filename) {
       else if (/transfer/i.test(rawType) && amount < 0) type = 'Transfer Out';
       else if (/deposit/i.test(rawType) && amount >= 0) type = 'Deposit';
       else if (/withdraw/i.test(rawType) && amount < 0) type = 'Withdrawal';
+      const symbol = (row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || {};
+      // Dividend / withholding rows tied to a security carry that SECURITY's
+      // currency; pure cash rows (deposits, fees) carry the account's currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || row.TradeID || '',
         date: compactDate(row['Date/Time'] || row.ReportDate),
         settlementDate: compactDate(row.SettleDate),
         type,
-        ticker: (row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.Description || rawType,
         assetClass: normalizedAssetClass(row.AssetClass),
         quantity: 0,
@@ -1234,7 +1353,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: amount,
         fees: type === 'Fee' ? Math.abs(amount) : 0,
         netAmount: amount,
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1259,11 +1378,21 @@ function parseIBKRSectionedReport(allRows, filename) {
       const qty = parseNum(row.Quantity || row.PositionAmount);
       const direction = qty >= 0 ? 'Transfer In' : 'Transfer Out';
       const value = Math.abs(parseNum(row.PositionValue || row.CashValue || row.Value || (qty * parseNum(row.TransferPrice || row.Price))));
+      const symbol = (row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || {};
+      // A security transfer carries the transferred SECURITY's native currency;
+      // a cash transfer carries the account's cash currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || row.TransferID || '',
         date: compactDate(row.Date || row['Date/Time'] || row.SettleDate || row.ReportDate),
         type: direction,
-        ticker: (row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.Description || row.Symbol || direction,
         assetClass: normalizedAssetClass(row.AssetClass),
         quantity: qty,
@@ -1271,7 +1400,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: value,
         fees: 0,
         netAmount: value,
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1294,11 +1423,21 @@ function parseIBKRSectionedReport(allRows, filename) {
       const actionType = (row.Type || row.ActionDescription || '').toUpperCase();
       const isSplit = /SPLIT|FORWARD\s*SPLIT|REVERSE\s*SPLIT/.test(actionType);
       const ratio = parseNum(row.Quantity || row.Ratio || row.SplitRatio) || 1;
+      const symbol = (row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || {};
+      // A corporate action belongs to a security — currency follows the
+      // security's listing, never the account's base currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || row.ActionID || '',
         date: compactDate(row.Date || row.ReportDate || row['Date/Time']),
         type: isSplit ? 'Split' : 'Corporate Action',
-        ticker: (row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.Description || row.ActionDescription || actionType,
         assetClass: normalizedAssetClass(row.AssetClass),
         quantity: isSplit ? ratio : parseNum(row.Quantity),
@@ -1306,7 +1445,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: 0,
         fees: 0,
         netAmount: parseNum(row.Proceeds || row.Value),
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1326,11 +1465,21 @@ function parseIBKRSectionedReport(allRows, filename) {
       const qty = parseNum(row.Quantity);
       const isAssign = /ASSIGN/i.test(row.TransactionType || row.Description || '');
       const isExercise = /EXERCISE/i.test(row.TransactionType || row.Description || '');
+      const symbol = (row.UnderlyingSymbol || row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || securityBySymbol[(row.Symbol || '').toUpperCase()] || {};
+      // An option event belongs to its underlying security — currency follows
+      // that security's listing, never the account's base currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || '',
         date: compactDate(row.Date || row['Date/Time'] || row.ReportDate),
         type: isAssign ? 'Option Assignment' : isExercise ? 'Option Exercise' : 'Option',
-        ticker: (row.UnderlyingSymbol || row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.Description || row.Symbol,
         assetClass: 'Option',
         quantity: qty,
@@ -1338,7 +1487,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: parseNum(row.Proceeds),
         fees: Math.abs(parseNum(row.IBCommission || row.Commission)),
         netAmount: parseNum(row.NetCash || row.Proceeds),
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1356,11 +1505,21 @@ function parseIBKRSectionedReport(allRows, filename) {
     .filter(row => row.ClientAccountID && row.ClientAccountID !== '-')
     .map(row => {
       const amount = Math.abs(parseNum(row.TaxAmount || row.Amount));
+      const symbol = (row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || {};
+      // Withholding tax tied to a security inherits that security's currency;
+      // an account-level tax row inherits the account's cash currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || '',
         date: compactDate(row.Date || row['Date/Time'] || row.ReportDate),
         type: 'Withholding Tax',
-        ticker: (row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.Description || 'Withholding tax',
         assetClass: normalizedAssetClass(row.AssetClass),
         quantity: 0,
@@ -1368,7 +1527,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: -amount,
         fees: amount,
         netAmount: -amount,
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1385,6 +1544,13 @@ function parseIBKRSectionedReport(allRows, filename) {
     .filter(row => row.ClientAccountID && row.ClientAccountID !== '-')
     .map(row => {
       const amount = parseNum(row.InterestAmount || row.Amount);
+      // Interest is a pure cash movement (no security) — its currency is the
+      // account's cash-balance currency, which is a legitimate fallback here.
+      const currency = deriveTransactionCurrency({
+        symbol: null,
+        securityCurrency: row.CurrencyPrimary,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || '',
         date: compactDate(row.Date || row['Date/Time'] || row.ReportDate),
@@ -1397,7 +1563,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: amount,
         fees: amount < 0 ? Math.abs(amount) : 0,
         netAmount: amount,
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1426,11 +1592,21 @@ function parseIBKRSectionedReport(allRows, filename) {
       else if (/transfer/i.test(rawType)) type = amount >= 0 ? 'Transfer In' : 'Transfer Out';
       else if (/deposit/i.test(rawType)) type = 'Deposit';
       else if (/withdraw/i.test(rawType)) type = 'Withdrawal';
+      const symbol = (row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || {};
+      // Security-linked funds rows (e.g. dividends) carry the security's
+      // currency; pure cash flows carry the account's cash currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.ActivityID || '',
         date: compactDate(row.Date || row.ReportDate),
         type,
-        ticker: (row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.ActivityDescription || rawType,
         assetClass: normalizedAssetClass(row.AssetClass),
         quantity: 0,
@@ -1438,7 +1614,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: amount,
         fees: 0,
         netAmount: amount,
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',

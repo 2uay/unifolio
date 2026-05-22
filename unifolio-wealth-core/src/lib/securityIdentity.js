@@ -50,7 +50,7 @@ function hasCdrText(row = {}) {
   return /\bCDR\b|CANADIAN DEPOSITARY RECEIPT|CIBC\s+(CANADIAN\s+)?DEPOSITARY|\(CAD\s*HEDGED\)|HEDGED\s*CDR/i.test(text);
 }
 
-function normalizeExchange(value) {
+export function normalizeExchange(value) {
   const exch = upper(value);
   if (!exch) return '';
   if (/NEO|CBOE\s*CANADA/.test(exch)) return 'NEO';
@@ -71,11 +71,19 @@ function normalizeExchange(value) {
 // account inherits the account's base currency on its row.
 const US_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'NYSEARCA', 'ARCA', 'BATS', 'IEX', 'AMEX']);
 const CA_EXCHANGES = new Set(['TSX', 'NEO', 'TSXV', 'CSE']);
-function currencyForExchange(exchange) {
+export function currencyForExchange(exchange) {
   const exch = upper(exchange);
   if (US_EXCHANGES.has(exch)) return 'USD';
   if (CA_EXCHANGES.has(exch)) return 'CAD';
   return null;
+}
+
+// Resolve a security's native currency from any raw listing-exchange string
+// (e.g. 'NASDAQ', 'XTSE', 'Cboe Canada'). Normalizes first, then maps to the
+// exchange's canonical trading currency. Returns null when the exchange is
+// unknown or absent — callers must NOT substitute the account currency.
+export function currencyForListing(exchange) {
+  return currencyForExchange(normalizeExchange(exchange));
 }
 
 function hasFullBrokerIdentity(row = {}) {
