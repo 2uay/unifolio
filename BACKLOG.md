@@ -62,7 +62,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   hierarchy, polished empty and loading states, better responsive behavior.
   Use theme variables only. Preserve all functionality and existing flows.
 
-- [ ] **V4 — UI review & polish pass.**
+- [x] **V4 — UI review & polish pass.**
   After V1-V3, audit the new UI against the hyperclean "Liquid Glass" direction
   (see `.claude/agents/ui-reviewer.md`): visual hierarchy, consistency, spacing,
   typography, responsive behavior, empty/loading states. Fix remaining polish
