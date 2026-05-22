@@ -1,12 +1,11 @@
 /**
  * Unified Asset Engine
- * 
- * Combines brokerage holdings, prediction market positions, custom assets,
- * payment balances, loans, and credit cards into one cohesive portfolio system.
- * 
+ *
+ * Combines brokerage holdings, custom assets, payment balances, loans, and
+ * credit cards into one cohesive portfolio system.
+ *
  * Treats all asset types uniformly for calculations, while respecting their
- * unique properties (e.g., prediction markets have probabilities, custom assets
- * have appraisal methods, etc.).
+ * unique properties (e.g., custom assets have appraisal methods, etc.).
  */
 
 import { safeNumber, safeDivide } from '@/lib/safeNum';
@@ -23,7 +22,6 @@ export const ASSET_TYPES = {
   COMMODITY: 'commodity',
   
   // Alternative Assets
-  PREDICTION_MARKET: 'prediction_market',
   PRECIOUS_METAL: 'precious_metal',
   CUSTOM_ASSET: 'custom_asset',
   REAL_ESTATE: 'real_estate',
@@ -42,8 +40,8 @@ export const ASSET_TYPES = {
 };
 
 /**
- * Normalize any asset (holding, prediction market position, custom asset) into
- * a unified format for portfolio calculations.
+ * Normalize any asset (holding, custom asset) into a unified format for
+ * portfolio calculations.
  */
 export function normalizeAsset(asset, assetType, accountInfo = {}) {
   if (!asset) return null;
@@ -83,43 +81,6 @@ export function normalizeAsset(asset, assetType, accountInfo = {}) {
     
     // Original object for fallback
     _original: asset,
-  };
-}
-
-/**
- * Aggregate prediction market positions into a virtual "account" entry
- * for portfolio calculations.
- */
-export function aggregatePredictionMarketAccount(pmAccount, positions = [], convertFn = v => v) {
-  const openPositions = positions.filter(p => p.status === 'Open' || !p.status);
-  
-  const openValue = openPositions.reduce((sum, p) => {
-    const value = safeNumber(p.current_market_value ?? p.marketValue ?? 0);
-    return sum + convertFn(value, p.currency || 'USD');
-  }, 0);
-  
-  const unrealizedGainLoss = openPositions.reduce((sum, p) => {
-    const ugl = safeNumber(p.unrealized_gain_loss ?? 0);
-    return sum + convertFn(ugl, p.currency || 'USD');
-  }, 0);
-  
-  const cashBalance = convertFn(safeNumber(pmAccount.cash_balance ?? pmAccount.cashBalance ?? 0), pmAccount.currency || 'USD');
-  const totalValue = cashBalance + openValue;
-  
-  return {
-    id: pmAccount.id,
-    accountType: 'Prediction Market',
-    accountName: pmAccount.account_name || pmAccount.platform || 'Prediction Market Account',
-    platform: pmAccount.platform,
-    cashBalance,
-    openPositionValue: openValue,
-    totalValue,
-    unrealizedGainLoss,
-    currency: pmAccount.currency || 'USD',
-    status: pmAccount.connection_status || 'Not connected',
-    lastSynced: pmAccount.last_synced,
-    includeInNetValue: pmAccount.included_in_net_value !== false,
-    includeInPortfolio: pmAccount.included_in_net_value !== false,
   };
 }
 
@@ -193,84 +154,50 @@ export function aggregateDebts(loans = [], creditCards = [], convertFn = v => v)
  */
 export function calculateUnifiedPortfolioMetrics(
   holdings = [],
-  pmAccounts = [],
-  pmPositions = [],
   customAssets = [],
   paymentBalances = [],
   loans = [],
   creditCards = [],
   convertFn = v => v,
-  options = {}
 ) {
-  const opts = { includeRealized: false, includePredictionMarkets: true, ...options };
-  
   // Filter active holdings
-  const activeHoldings = holdings.filter(h => 
-    (h.quantity ?? h.position ?? 0) > 0 && 
+  const activeHoldings = holdings.filter(h =>
+    (h.quantity ?? h.position ?? 0) > 0 &&
     (!h.status || h.status === 'Open')
   );
-  
-  // Filter active PM positions
-  const activePMPositions = pmPositions.filter(p => 
-    p.status === 'Open' || !p.status
-  );
-  
+
   // Aggregate investment account holdings
   let investmentHoldings = activeHoldings.reduce((sum, h) => {
     return sum + convertFn(safeNumber(h.market_value ?? h.marketValue ?? 0), h.currency || 'USD');
   }, 0);
-  
-  // Aggregate investment account cash
-  let cashInAccounts = 0;
-  // This would come from account data—for now, we can extract from accounts array if needed
-  
-  // Aggregate prediction market values
-  let pmTotalValue = 0;
-  if (opts.includePredictionMarkets) {
-    pmAccounts.forEach(pma => {
-      const agg = aggregatePredictionMarketAccount(pma, activePMPositions, convertFn);
-      pmTotalValue += agg.totalValue;
-    });
-  }
-  
+
   // Aggregate custom assets
   const customAssetAgg = aggregateCustomAssets(customAssets, convertFn);
-  
+
   // Aggregate payment balances
   const paymentAgg = aggregatePaymentBalances(paymentBalances, convertFn);
-  
+
   // Aggregate debts
   const debtAgg = aggregateDebts(loans, creditCards, convertFn);
-  
+
   // Calculate totals
-  const portfolioValue = investmentHoldings + pmTotalValue;
+  const portfolioValue = investmentHoldings;
   const totalAssets = portfolioValue + customAssetAgg.totalAssets + paymentAgg.totalAssets;
   const totalLiabilities = customAssetAgg.totalLiabilities + debtAgg.totalDebts + paymentAgg.totalLiabilities;
   const netValue = totalAssets - totalLiabilities;
-  
+
   // Aggregate P&L
   const totalUnrealizedGainLoss = activeHoldings.reduce((sum, h) => {
     return sum + convertFn(safeNumber(h.unrealized_gain_loss_amount ?? h.unrealizedAmt ?? 0), h.currency || 'USD');
-  }, 0) + pmPositions.reduce((sum, p) => {
-    if (p.status === 'Open') {
-      return sum + convertFn(safeNumber(p.unrealized_gain_loss ?? 0), p.currency || 'USD');
-    }
-    return sum;
   }, 0);
-  
+
   const totalDailyPnl = activeHoldings.reduce((sum, h) => {
     return sum + convertFn(safeNumber(h.daily_pnl_amount ?? h.dailyPnl ?? 0), h.currency || 'USD');
-  }, 0) + (opts.includePredictionMarkets ? pmPositions.reduce((sum, p) => {
-    if (p.status === 'Open') {
-      return sum + convertFn(safeNumber(p.daily_pnl_change ?? 0), p.currency || 'USD');
-    }
-    return sum;
-  }, 0) : 0);
-  
+  }, 0);
+
   return {
     portfolioValue,
     investmentHoldings,
-    pmAccountValue: pmTotalValue,
     customAssetValue: customAssetAgg.netValue,
     paymentBalanceValue: paymentAgg.totalAssets,
     
@@ -294,13 +221,6 @@ export function calculateUnifiedPortfolioMetrics(
  */
 export function calculateAllocationPercent(assetValue, portfolioTotal) {
   return portfolioTotal > 0 ? (assetValue / portfolioTotal) * 100 : 0;
-}
-
-/**
- * Check if a prediction market position should be treated as "realized" (closed/settled)
- */
-export function isPredictionMarketRealized(position) {
-  return position.status === 'Closed' || position.status === 'Settled' || position.status === 'Expired';
 }
 
 /**

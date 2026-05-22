@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
-import { simulatePriceMovement, simulateProbabilityMovement, isMarketOpen } from '@/lib/globalSimulationEngine';
+import { simulatePriceMovement, isMarketOpen } from '@/lib/globalSimulationEngine';
 import { safeNumber } from '@/lib/safeNum';
 import { supabase } from '@/lib/supabaseClient';
 import { fetchValidatedPrices, getCacheAge } from '@/lib/stockApi';
@@ -15,12 +15,10 @@ export function LiveDataProvider({ children }) {
   const [liveDataEnabled, setLiveDataEnabled] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [liveHoldings, setLiveHoldings] = useState({}); // ticker -> { price, sparkline, lastUpdate }
-  const [livePredictionMarkets, setLivePredictionMarkets] = useState({}); // market_id -> { probability, price }
   const [lastUpdateTime, setLastUpdateTime] = useState(Date.now());
-  
+
   const timerRef = useRef(null);
   const tickersRef = useRef(new Map()); // ticker -> { assetClass, basePrice }
-  const marketsRef = useRef(new Map()); // market_id -> { assetType, baseProb }
   const marketOpenRef = useRef(isMarketOpen());
   const realPricesRef = useRef({}); // ticker -> { current_price, previous_close, ... }
   const [apiPricesLoaded, setApiPricesLoaded] = useState(false);
@@ -34,27 +32,13 @@ export function LiveDataProvider({ children }) {
     }
   }, []);
 
-  // Register a prediction market
-  const registerPredictionMarket = useCallback((marketId, assetType = 'prediction_market') => {
-    if (!marketId) return;
-    if (!marketsRef.current.has(marketId)) {
-      marketsRef.current.set(marketId, { assetType });
-    }
-  }, []);
-
   // Get live price for a ticker (with fallback)
   const getLivePrice = useCallback((ticker, fallbackPrice = 0) => {
     if (!liveDataEnabled) return fallbackPrice;
     return liveHoldings[ticker]?.price ?? fallbackPrice;
   }, [liveDataEnabled, liveHoldings]);
 
-  // Get live probability for a prediction market
-  const getLiveProbability = useCallback((marketId, fallbackProb = 0.5) => {
-    if (!liveDataEnabled) return fallbackProb;
-    return livePredictionMarkets[marketId]?.probability ?? fallbackProb;
-  }, [liveDataEnabled, livePredictionMarkets]);
-
-  // Update all holdings and markets
+  // Update all holdings
   const updateAllLiveData = useCallback(() => {
     // Check market open status
     const marketNowOpen = isMarketOpen();
@@ -108,27 +92,6 @@ export function LiveDataProvider({ children }) {
         next[ticker] = {
           price: newPrice,
           sparkline: newSparkline,
-          lastUpdate: Date.now(),
-        };
-      });
-
-      return next;
-    });
-
-    // Update prediction markets
-    setLivePredictionMarkets(prev => {
-      const next = { ...prev };
-
-      marketsRef.current.forEach((config, marketId) => {
-        const current = prev[marketId];
-        const currentProb = current?.probability || 0.5;
-
-        // Use global engine for probability movement
-        const newProb = simulateProbabilityMovement(currentProb, marketId);
-
-        next[marketId] = {
-          probability: newProb,
-          price: newProb, // Can represent as price [0, 1]
           lastUpdate: Date.now(),
         };
       });
@@ -232,15 +195,15 @@ export function LiveDataProvider({ children }) {
       return;
     }
 
-    // Only run if we have tickers or markets registered
-    const hasAssets = tickersRef.current.size > 0 || marketsRef.current.size > 0;
+    // Only run if we have tickers registered
+    const hasAssets = tickersRef.current.size > 0;
     if (!hasAssets) {
       return;
     }
 
     const scheduleNextUpdate = () => {
       // Only update if assets are still registered
-      if (tickersRef.current.size > 0 || marketsRef.current.size > 0) {
+      if (tickersRef.current.size > 0) {
         updateAllLiveData();
       }
       // Vary update interval for organic feel: 500-1500ms
@@ -262,11 +225,8 @@ export function LiveDataProvider({ children }) {
     liveDataEnabled,
     setLiveDataEnabled: setLiveDataEnabledWithSync,
     getLivePrice,
-    getLiveProbability,
     registerTicker,
-    registerPredictionMarket,
     liveHoldings,
-    livePredictionMarkets,
     lastUpdateTime,
     isMarketOpen: marketOpenRef.current,
     apiPricesLoaded,

@@ -9,18 +9,17 @@ A professional, global real-time simulation engine that powers continuous, reali
 ### Core Components
 
 **1. Global Simulation Engine** (`lib/globalSimulationEngine.js`)
-- Single source of truth for all price/probability movements
+- Single source of truth for all price movements
 - Maintains momentum state per asset to simulate realistic trends
 - Implements market-open/closed logic (US Eastern Time)
 - Exports key functions:
   - `simulatePriceMovement(price, ticker, assetType)` - Realistic price ticks
-  - `simulateProbabilityMovement(prob, ticker)` - Keeps prediction markets 0-1
   - `isMarketOpen()` - US market hours check
   - `resetAssetMomentum(ticker)` - Clear momentum for fresh start
 
 **2. Enhanced Live Data Context** (`lib/LiveDataContext.jsx`)
 - Manages the global update loop (500-1500ms intervals)
-- Registers tickers and prediction markets once, reuses registrations
+- Registers tickers once, reuses registrations
 - Pushes updates to all subscribed components via React state
 - Respects `liveDataEnabled` toggle from Settings
 - Automatically checks market open/closed status
@@ -50,7 +49,6 @@ A professional, global real-time simulation engine that powers continuous, reali
   - ETFs: 0.5x volatility (smoother)
   - Crypto: 2.0x volatility (more active)
   - Precious Metals: 0.3x volatility (subtle)
-  - Prediction Markets: 0.6x volatility
 - **Asset-Specific Behavior**: Different types move independently and realistically
 
 ### 2. All Dependent Values Recalculate
@@ -70,17 +68,14 @@ When a live price changes, everything updates automatically:
 - **During Market Hours (9:30 AM - 4:00 PM EST, M-F)**:
   - Stocks and ETFs: Full movement
   - Crypto: Full movement
-  - Prediction markets: Full movement
 - **After Market Hours**:
   - Stocks and ETFs: 0.0005x movement (very slow)
   - Crypto: Full movement (continues)
-  - Prediction markets: Full movement
 - **Weekends/Holidays**:
   - Similar to after-hours behavior
 
 ### 4. Realized & Closed Positions
 - Closed holdings (quantity = 0) do NOT live-update
-- Realized/settled prediction markets do NOT update
 - Historical values remain fixed
 - Only "Open" status positions update
 
@@ -122,13 +117,6 @@ When a live price changes, everything updates automatically:
 - Mini sparklines update smoothly
 - Ratios and metrics recalculate
 - Search and filtering work on live data
-
-### Prediction Markets (When Implemented)
-- Probability fluctuates realistically 0-1
-- Contract prices update
-- Market value updates
-- Position P&L recalculates
-- Closed/settled markets stay fixed
 
 ### Charts
 - Line charts add new points smoothly
@@ -183,9 +171,6 @@ When real APIs connect, replace the simulation functions with actual API calls:
 ```javascript
 // Replace simulatePriceMovement() with real data
 const newPrice = await fetchLivePrice(ticker);
-
-// Replace simulateProbabilityMovement() with real probabilities
-const newProb = await fetchMarketProbability(marketId);
 
 // The rest of the system remains unchanged — same context, same updates
 ```

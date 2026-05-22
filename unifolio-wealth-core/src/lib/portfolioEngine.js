@@ -4,10 +4,10 @@
 // The frontend reads from this engine. Nothing is hardcoded.
 // ============================================================
 
-import { accounts, assets, rawHoldings, institutions, transactions, benchmarks, watchlist, accountTypes, DATA_IS_SAMPLE, SAMPLE_DATA_LABEL, predictionMarketAccounts, predictionMarketPositions } from './sampleData.js';
+import { accounts, assets, rawHoldings, institutions, transactions, benchmarks, watchlist, accountTypes, DATA_IS_SAMPLE, SAMPLE_DATA_LABEL } from './sampleData.js';
 import { safeNumber, safeDivide, safeArray } from './safeNum.js';
 
-export { accounts, assets, rawHoldings, institutions, transactions, benchmarks, watchlist, accountTypes, DATA_IS_SAMPLE, SAMPLE_DATA_LABEL, predictionMarketAccounts, predictionMarketPositions };
+export { accounts, assets, rawHoldings, institutions, transactions, benchmarks, watchlist, accountTypes, DATA_IS_SAMPLE, SAMPLE_DATA_LABEL };
 
 // ─── SPARKLINE GENERATOR (deterministic by ticker) ────────────
 const generateSparkline = (base, volatility, trend, ticker = '', points = 20) => {
