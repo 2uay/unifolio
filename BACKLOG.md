@@ -130,14 +130,14 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 - [x] **T03 — Correctness audit of every calculation engine.** (PR #28 — 2 fixed, 13 in `docs/CALC-AUDIT.md`)
 
-- [ ] **C1 — Fix tax-engine cross-currency summing (CALC-AUDIT R3/R4, HIGH).**
+- [x] **C1 — Fix tax-engine cross-currency summing (CALC-AUDIT R3/R4, HIGH).**
   `src/lib/taxEngine.js` — `calcCapitalGainsByYear` and `calcDividendsByYear`
   sum USD and CAD amounts with no FX conversion, so annual capital-gains,
   taxable-inclusion, and dividend-income totals are a meaningless currency mix.
   Convert every amount to the user's base currency before summing. Money math —
   get it exactly right.
 
-- [ ] **C2 — Fix realized P/L excluding Canadian/dotted tickers (CALC-AUDIT R7, HIGH).**
+- [x] **C2 — Fix realized P/L excluding Canadian/dotted tickers (CALC-AUDIT R7, HIGH).**
   `src/lib/csvParser.js` — `buildRealizedPositionsFromTrades` filters out every
   ticker containing a `.`, silently excluding all Canadian-listed securities
   (`.TO`/`.NE`/`.V`) and US dual-class tickers (`BRK.B`) from realized-P/L FIFO.
