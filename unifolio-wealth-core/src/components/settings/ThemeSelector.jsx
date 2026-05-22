@@ -185,7 +185,9 @@ export default function ThemeSelector() {
               {filteredThemes.map((theme) => {
                 const isSelected = selectedTheme === theme.id;
                 const isProTheme = !!theme.pro;
-                const locked = isProTheme && !isPro;
+                // Liquid Glass is the only free theme — every other theme
+                // (Pro-tagged or not) requires a Pro/Lifetime plan.
+                const locked = theme.id !== 'liquidglass' && !isPro;
                 if (isProTheme) {
                   return (
                     <button
@@ -253,11 +255,13 @@ export default function ThemeSelector() {
                 return (
                   <button
                     key={theme.id}
-                    onMouseEnter={() => previewTheme(theme.id)}
-                    onFocus={() => previewTheme(theme.id)}
-                    onClick={() => { changeTheme(theme.id); setOpen(false); }}
+                    onMouseEnter={() => !locked && previewTheme(theme.id)}
+                    onFocus={() => !locked && previewTheme(theme.id)}
+                    onClick={() => { if (!locked) { changeTheme(theme.id); setOpen(false); } }}
+                    disabled={locked}
                     className={cn(
                       'w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors duration-100',
+                      locked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
                       isSelected ? 'bg-primary/10 text-foreground' : 'hover:bg-secondary/60 text-foreground'
                     )}
                   >
@@ -268,8 +272,10 @@ export default function ThemeSelector() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-medium truncate">{theme.name}</p>
-                      <p className="text-[10px] text-muted-foreground truncate">{theme.description}</p>
-                      {theme.tags?.length > 0 && (
+                      <p className="text-[10px] text-muted-foreground truncate">
+                        {locked ? 'Themes are a Pro feature — upgrade to unlock' : theme.description}
+                      </p>
+                      {!locked && theme.tags?.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-0.5">
                           {theme.tags.slice(0, 4).map(tag => (
                             <span key={tag} className="text-[9px] px-1 py-0.5 rounded bg-secondary text-muted-foreground/70">{tag}</span>
@@ -277,7 +283,10 @@ export default function ThemeSelector() {
                         </div>
                       )}
                     </div>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-primary flex-shrink-0" />}
+                    {locked
+                      ? <Lock className="w-3.5 h-3.5 text-muted-foreground/50 flex-shrink-0" />
+                      : isSelected && <Check className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+                    }
                   </button>
                 );
               })}
