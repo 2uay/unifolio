@@ -225,7 +225,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 2 — Known-issue hardening (medium risk, review carefully)
 
-- [ ] **T10 — Entity-read guards.**
+- [x] **T10 — Entity-read guards.**
   Audit Supabase/entity reads in `src/lib/*Context.jsx` and pages for access
   that can throw on a null/404 response. Apply a consistent try/catch →
   safe-default pattern.
