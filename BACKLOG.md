@@ -208,7 +208,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   `PLAID_WEBHOOK_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`. One-line comment
   each, placeholder values only — never real secrets. Exclude `VITE_BASE44_*`.
 
-- [ ] **T06 — ESLint cleanup.**
+- [x] **T06 — ESLint cleanup.**
   Run `npm run lint`. Fix only mechanical issues (unused imports/vars, etc.).
   Zero behavior change.
 
