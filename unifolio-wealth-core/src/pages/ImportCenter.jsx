@@ -27,6 +27,7 @@ function PlaidSection() {
   const [loading, setLoading] = useState(false);
   const [syncingId, setSyncingId] = useState(null);
   const [disconnectingId, setDisconnectingId] = useState(null);
+  const [actionError, setActionError] = useState(null);
 
   const loadItems = useCallback(async () => {
     if (!user) return;
@@ -49,29 +50,43 @@ function PlaidSection() {
 
   const handleSync = async (itemId) => {
     setSyncingId(itemId);
+    setActionError(null);
     try {
       const { data: s } = await supabase.auth.getSession();
       const token = s?.session?.access_token;
-      await fetch('/api/plaid/sync', {
+      const res = await fetch('/api/plaid/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ itemId }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Sync failed (${res.status})`);
+      }
       await loadItems();
+    } catch (err) {
+      setActionError(err?.message || 'Sync failed. Please try again.');
     } finally { setSyncingId(null); }
   };
 
   const handleDisconnect = async (itemId) => {
     setDisconnectingId(itemId);
+    setActionError(null);
     try {
       const { data: s } = await supabase.auth.getSession();
       const token = s?.session?.access_token;
-      await fetch('/api/plaid/disconnect', {
+      const res = await fetch('/api/plaid/disconnect', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ itemId }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Disconnect failed (${res.status})`);
+      }
       await loadItems();
+    } catch (err) {
+      setActionError(err?.message || 'Disconnect failed. Please try again.');
     } finally { setDisconnectingId(null); }
   };
 
@@ -161,6 +176,13 @@ function PlaidSection() {
             </li>
           ))}
         </ul>
+      )}
+
+      {actionError && (
+        <div className="flex items-start gap-2 border-t border-red-500/20 bg-red-500/10 px-4 py-2.5">
+          <AlertTriangle className="h-3.5 w-3.5 text-red-400 flex-shrink-0 mt-0.5" />
+          <p className="text-xs text-red-400">{actionError}</p>
+        </div>
       )}
     </div>
   );
