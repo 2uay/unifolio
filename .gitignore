@@ -1,5 +1,9 @@
 .vercel
 
+# macOS Finder metadata — never track this (it blocks branch switches)
+.DS_Store
+**/.DS_Store
+
 # Personal / strategic docs (not for public repo — kept locally in ../private-docs/)
 private-docs/
 unifolio-wealth-core/CLAUDE.md
