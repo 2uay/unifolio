@@ -5,3 +5,6 @@ private-docs/
 unifolio-wealth-core/CLAUDE.md
 unifolio-wealth-core/EXPENDITURES.md
 unifolio-wealth-core/UNIFOLIO_STRATEGIC_MASTER_DOCUMENT*
+
+# Agent worktrees (created by background task isolation)
+.claude/worktrees/
