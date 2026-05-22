@@ -381,3 +381,20 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - `reportError` is intentionally thin — it delegates prod logging to the existing `/api/audit/write` endpoint rather than hitting Supabase directly, keeping it consistent with the rest of the audit infrastructure.
 - Toast was only added for the `LiveDataContext.profileSync` failure because it's the only site where the user actively initiated an action (toggling live data) and needs to know it didn't persist. Import failures in `importPersistence.js` already propagate errors upward to callers that handle visibility.
 - Build passes, 0 lint errors, 139/139 tests passing.
+
+---
+
+### 2026-05-22 — I02: Restrict CORS from wildcard to app domain
+
+**Task:** I02 — Restrict CORS from wildcard to app domain (IMPROVEMENTS I02, security)
+
+**Changes:**
+- `api/plaid/_client.js`: Updated `cors()` to read `process.env.APP_ORIGIN`; falls back to `*` when unset (dev-safe).
+- `api/yquote.js`: Added OPTIONS preflight handler (returns 200 with CORS headers); replaced `'*'` origin with `process.env.APP_ORIGIN || '*'` on all responses.
+- `api/chart.js`: Same OPTIONS preflight + restricted origin as `yquote.js`.
+- `unifolio-wealth-core/.env.example`: Added `APP_ORIGIN=https://your-app.vercel.app` with explanatory comment.
+
+**Decisions for future runs:**
+- The `cors()` helper in `_client.js` is used by all Plaid routes, `audit/write.js`, and `account/delete-all.js` — all now inherit the restricted origin via a single change.
+- `yquote.js` and `chart.js` set the header inline (not via `cors()`) because they are GET-only endpoints and only need the single `Allow-Origin` header on responses; the full `cors()` method/headers set is unnecessary.
+- Build passes, 0 lint errors, 139/139 tests passing.

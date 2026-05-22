@@ -14,6 +14,15 @@ const MAX_SYMBOLS = 60;
 const MAX_SYMBOLS_LEN = 1500;
 
 export default async function handler(req, res) {
+  const allowOrigin = process.env.APP_ORIGIN || '*';
+
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Access-Control-Allow-Origin', allowOrigin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    return res.status(200).end();
+  }
+
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.setHeader('Allow', 'GET, HEAD');
     return res.status(405).json({ error: 'Method not allowed' });
@@ -68,7 +77,7 @@ export default async function handler(req, res) {
     const data = await upstream.json();
 
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Origin', allowOrigin);
 
     return res.json(data);
   } catch (err) {

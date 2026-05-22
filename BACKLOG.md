@@ -359,7 +359,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** new `src/lib/reportError.js`, `src/lib/LiveDataContext.jsx`,
   `src/lib/importPersistence.js`, `src/components/accounts/CustomAssetModal.jsx`
 
-- [ ] **I02 — Restrict CORS from wildcard to app domain (IMPROVEMENTS I02, security).**
+- [x] **I02 — Restrict CORS from wildcard to app domain (IMPROVEMENTS I02, security).**
   `api/yquote.js`, `api/chart.js`, and `api/plaid/_client.js` set
   `Access-Control-Allow-Origin: *`, allowing any web page to proxy these endpoints
   and abuse rate limits. Fix: read `process.env.APP_ORIGIN` (set it to the
