@@ -279,7 +279,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier X — Discovery (self-generates more work)
 
-- [ ] **DX1 — Improvement-discovery audit.**
+- [x] **DX1 — Improvement-discovery audit.**
   Broad audit — architecture/scalability, performance, product/UX, code
   quality, cohesion — producing a prioritized `docs/IMPROVEMENTS.md` of 15-30
   concrete, well-scoped improvement tasks (each with area, why, effort, file

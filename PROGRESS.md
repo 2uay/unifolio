@@ -184,3 +184,52 @@ At component mount, `tickersRef.current` is empty — tickers are loaded asynchr
 - No focus trap was added to the mobile drawer dialog or profile popovers — adding a full focus trap (Tab cycling within the open modal) would require a dedicated utility (e.g. `focus-trap-react`) and was judged out of scope for this pass. The Escape key closes all popovers; opening focus management is handled by browser default.
 - 54 pre-existing lint errors; no new ones introduced.
 - Build passes.
+
+---
+
+### 2026-05-22 — DX1: Improvement-discovery audit
+
+**Task:** DX1 — Broad improvement-discovery audit → `docs/IMPROVEMENTS.md`
+
+**Changes:**
+- Created `unifolio-wealth-core/docs/IMPROVEMENTS.md` — 25 concrete, prioritized improvement
+  items across 5 categories. No app-code changes (discovery only).
+
+**Summary of findings (25 items, I01–I25):**
+
+*Priority 1 — High-impact / low-risk:*
+- I01: Hardcoded FX rate in tax export (money-correctness bug, TaxExportModal.jsx:59)
+- I02: CORS wildcard on all API endpoints (security, api/)
+- I03: No file-size or cell-value validation in CSV import (security/DoS)
+- I04: localStorage not cleared on logout (privacy on shared devices)
+- I05: No error recovery in CSV import flow (UX — stuck spinner on failure)
+- I06: Live-data freshness indicator missing (UX — stale prices invisible)
+- I07: Generic empty states on all pages (UX — wrong CTA per page)
+
+*Priority 2 — Medium-impact / medium-risk:*
+- I08: Holdings.jsx calculations not memoized (performance, O(n log n) on every render)
+- I09: Chart components not lazy-loaded (performance — Recharts chunk loaded even on non-chart pages)
+- I10: Live price updates not batched (performance — 10+ re-renders/min)
+- I11: Tax report has no preview before export (UX)
+- I12: Dual snake_case/camelCase naming convention (code quality / memory)
+- I13: Swallowed `.catch(() => {})` errors throughout lib/ (reliability)
+- I14: PortfolioDataContext 1,016-line monolith (architecture)
+- I15: Holdings.jsx 1,645-line god component (architecture)
+- I16: No JSDoc on public lib/ functions (developer experience)
+
+*Priority 3 — Lower-impact / nice-to-have:*
+- I17: csvParser.js automap O(n²) column matching
+- I18: ThemedWaveBackground 600+ SVG nodes on login page
+- I19: Unused npm deps (moment, lodash, discord.js)
+- I20: No bulk-action toolbar in Holdings table
+- I21: dangerouslySetInnerHTML in chart.jsx (latent XSS)
+- I22: Env-var names exposed in client error messages
+- I23: Per-page error boundaries missing
+- I24: csvParser.js has zero unit tests
+- I25: Holdings table not keyboard-navigable
+
+**Decisions for future runs:**
+- Full TypeScript migration and PortfolioDataContext→React Query migration intentionally
+  deferred; they depend on I12 (naming) and I14 (phase 1 extraction) completing first.
+- These items (I01–I25) should be appended to BACKLOG.md in the next replenish pass or
+  as individual tasks.
