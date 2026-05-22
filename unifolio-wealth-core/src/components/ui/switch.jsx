@@ -6,18 +6,18 @@ import { cn } from "@/lib/utils"
 const Switch = React.forwardRef(({ className, ...props }, ref) => (
   <SwitchPrimitives.Root
     className={cn(
-      "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 shadow-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50",
-      "border-slate-600 data-[state=unchecked]:bg-slate-700 data-[state=unchecked]:border-slate-600",
-      "data-[state=checked]:bg-primary data-[state=checked]:border-primary hover:data-[state=checked]:shadow-lg",
+      "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50",
+      "data-[state=unchecked]:bg-muted data-[state=unchecked]:border-border/60",
+      "data-[state=checked]:bg-primary data-[state=checked]:border-primary",
       className
     )}
     {...props}
     ref={ref}>
     <SwitchPrimitives.Thumb
       className={cn(
-        "pointer-events-none block h-4 w-4 rounded-full shadow-lg ring-0 transition-all duration-200 data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0",
-        "data-[state=unchecked]:bg-slate-400",
-        "data-[state=checked]:bg-foreground"
+        "pointer-events-none block h-4 w-4 rounded-full ring-0 elevation-1 transition-all duration-200 data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0.5",
+        "data-[state=unchecked]:bg-muted-foreground",
+        "data-[state=checked]:bg-primary-foreground"
       )} />
   </SwitchPrimitives.Root>
 ))
