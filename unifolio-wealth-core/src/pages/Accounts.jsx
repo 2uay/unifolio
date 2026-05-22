@@ -15,6 +15,7 @@ import { useLiveData } from '@/lib/LiveDataContext';
 import { safeNumber } from '@/lib/safeNum';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
 import { useAuth } from '@/lib/AuthContext';
 import { deleteImportedAccountData } from '@/lib/dataDeletion';
@@ -62,7 +63,7 @@ export default function Accounts() {
   const PM = '••••••';
   const queryClient = useQueryClient();
   const { registerTicker, liveHoldings: liveMarketData } = useLiveData();
-  const { accounts, holdings, getInstitution, isEmptyPortfolio, refreshPortfolioData, calcContributionTotals } = usePortfolioData();
+  const { accounts, holdings, getInstitution, isEmptyPortfolio, loadError, refreshPortfolioData, calcContributionTotals } = usePortfolioData();
   const { user } = useAuth();
   const { byInternalInstitutionId, refresh: refreshPlaidItems } = usePlaidItems();
   const [accountColumnOrder, setAccountColumnOrder] = usePersistentTableColumns(ACCOUNT_TABLE_ID, DEFAULT_ACCOUNT_ORDER);
@@ -297,6 +298,15 @@ export default function Accounts() {
   const customAssetsGross = useMemo(() => includedAssets.reduce((s, a) => s + convert(a.chosen_value || 0, a.currency || 'USD'), 0), [includedAssets, convert, displayCurrency]);
   const customAssetsLiability = useMemo(() => includedAssets.reduce((s, a) => s + convert(a.liability_amount || 0, a.currency || 'USD'), 0), [includedAssets, convert, displayCurrency]);
   const customAssetsNet = useMemo(() => includedAssets.reduce((s, a) => s + convert(a.net_value || 0, a.currency || 'USD'), 0), [includedAssets, convert, displayCurrency]);
+
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Accounts" description="Connected accounts and custom assets" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
 
   if (isEmptyPortfolio) {
     return (
