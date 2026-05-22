@@ -118,12 +118,17 @@ function YearSection({ data, privacyMode, realizedPositions, accounts }) {
                         <td className="px-4 py-2 text-muted-foreground">{pos.openDate}</td>
                         <td className="px-4 py-2 text-muted-foreground">{pos.closeDate}</td>
                         <td className="px-4 py-2 text-muted-foreground">{pos.holdingDays ?? '—'}</td>
-                        <td className="px-4 py-2 font-mono">{privacyMode ? PM : formatCurrency(pos.costBasis)}</td>
-                        <td className="px-4 py-2 font-mono">{privacyMode ? PM : formatCurrency(pos.proceeds)}</td>
+                        <td className="px-4 py-2 font-mono">{privacyMode ? PM : formatCurrency(pos.costBasisBase ?? pos.costBasis)}</td>
+                        <td className="px-4 py-2 font-mono">{privacyMode ? PM : formatCurrency(pos.proceedsBase ?? pos.proceeds)}</td>
                         <td className="px-4 py-2">
-                          <span className={cn('font-mono font-bold', pos.realizedGL >= 0 ? 'text-emerald-400' : 'text-red-400')}>
-                            {privacyMode ? PM : (pos.realizedGL >= 0 ? '+' : '') + formatCurrency(pos.realizedGL)}
-                          </span>
+                          {(() => {
+                            const gl = pos.realizedGLBase ?? pos.realizedGL;
+                            return (
+                              <span className={cn('font-mono font-bold', gl >= 0 ? 'text-emerald-400' : 'text-red-400')}>
+                                {privacyMode ? PM : (gl >= 0 ? '+' : '') + formatCurrency(gl)}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td className="px-4 py-2 text-muted-foreground">{pos.accountType}</td>
                       </tr>
@@ -245,7 +250,16 @@ export default function TaxReport() {
   const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio } = usePortfolioData();
   const PM = '••••••';
 
-  const taxSummary = useMemo(() => calcTaxSummary(realizedPositions, transactions, accounts), [realizedPositions, transactions, accounts]);
+  // Tax totals must be summed in a single currency. `convert` translates each
+  // gain/dividend from its native currency to the user's display currency so
+  // USD and CAD amounts are no longer added as if equal (see taxEngine.js).
+  const taxSummary = useMemo(
+    () => calcTaxSummary(realizedPositions, transactions, accounts, {
+      fx: (amount, fromCurrency) => convert(amount, fromCurrency),
+      baseCurrency: displayCurrency,
+    }),
+    [realizedPositions, transactions, accounts, convert, displayCurrency],
+  );
   const currentYear = taxSummary.find(d => d.year === CURRENT_YEAR);
 
   const totalNetGL = taxSummary.reduce((s, d) => s + d.netTaxableGain, 0);
