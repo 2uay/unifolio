@@ -188,7 +188,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   so the app renders "you have no portfolio" with no retry. Distinguish "empty"
   from "failed to load"; show an error state with a retry action.
 
-- [ ] **D6 — Remove dead/broken `ProtectedRoute.jsx` (BUG-AUDIT B2).**
+- [x] **D6 — Remove dead/broken `ProtectedRoute.jsx` (BUG-AUDIT B2).**
   `src/components/ProtectedRoute.jsx` references `authChecked` / `checkUserAuth`
   / `authError.type` that no longer exist in `AuthContext` — dead and broken.
   Remove it (or repair if still wired). Verify the "user not registered" path
