@@ -21,7 +21,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 0 — Correctness: calculations & metrics (do first)
 
-- [ ] **T00 — Fix security currency mislabeling (USD securities shown as CAD).**
+- [x] **T00 — Fix security currency mislabeling (USD securities shown as CAD).** (PR #19)
   BUG: a USD-listed security (e.g. TTWO) displays its value in CAD — the number
   is right, the currency label is wrong. ROOT CAUSE (already diagnosed): in
   `src/lib/csvParser.js`, the currency fallback chains for securities/holdings/
@@ -44,6 +44,13 @@ This is the queue the `/next-task` command works through. Run it on a loop
     and `listing_currency:` assignment in `csvParser.js` and confirming each
     uses the security's own currency, never the account's.
   This is money-correctness — get it exactly right.
+
+- [ ] **T00b — Fix duplicate `currency` object key in `PortfolioDataContext.jsx`.**
+  `src/lib/PortfolioDataContext.jsx` around line 251 has a duplicate `currency`
+  key in an object literal — JavaScript silently keeps only the last one, which
+  can mislabel a holding's currency. Determine which value is correct (the
+  security's own native currency, consistent with the T00 fix), remove the wrong
+  duplicate, and confirm `npm run build` still passes.
 
 - [x] **T01 — Add Vitest + test the core holdings/transaction math.**
   Add `vitest` as a dev dependency, a `vitest.config.js`, and a `test` script to
