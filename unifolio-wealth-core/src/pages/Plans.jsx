@@ -8,7 +8,7 @@ import LoginBackgroundWheel from '@/components/shared/LoginBackgroundWheel';
 import SpinningLogo from '@/components/shared/SpinningLogo';
 import {
   PLAN_TIERS, ACCOUNT_ADD_ON, calcMonthlyPricing, calcAnnualPricing,
-  annualSavingsPct, getTier,
+  annualSavingsPct,
 } from '@/lib/planTiers';
 
 // Icons + accent styles per tier id. Kept in this file (not in planTiers.js)
@@ -16,16 +16,12 @@ import {
 const TIER_PRESENTATION = {
   free:      { icon: Gem,      highlighted: false, badgeColor: '' },
   pro:       { icon: Sparkles, highlighted: true,  badgeColor: 'bg-primary text-primary-foreground border-primary/40' },
-  pro_plus:  { icon: Sparkles, highlighted: false, badgeColor: '' },
-  pro_max:   { icon: Crown,    highlighted: false, badgeColor: 'bg-violet-500 text-violet-50 border-violet-400/40' },
   lifetime:  { icon: Crown,    highlighted: false, badgeColor: 'bg-amber-500 text-amber-950 border-amber-400/40' },
 };
 
 const CTA_BY_TIER = {
   free:      { label: 'Open unifolio.ca',    style: 'border border-border text-foreground hover:bg-secondary/80 backdrop-blur-sm' },
   pro:       { label: 'Start 7-Day Free Trial', style: 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-[0_0_32px_hsl(var(--primary)/0.40)]' },
-  pro_plus:  { label: 'Upgrade to Pro+',     style: 'bg-secondary border border-border text-foreground hover:bg-secondary/80 backdrop-blur-sm' },
-  pro_max:   { label: 'Get Pro Max',         style: 'bg-violet-500/15 border border-violet-500/40 text-violet-300 hover:bg-violet-500/25 hover:border-violet-500/60' },
   lifetime:  { label: 'Buy Lifetime Access', style: 'bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 hover:border-amber-500/60' },
 };
 
@@ -69,41 +65,23 @@ Free never expires and never asks for a card. If you decide you want more, upgra
   },
   pro: {
     headline: 'The everyday Unifolio for active investors',
-    body: `Pro is where most active investors land. Up to 3 brokerage accounts, API linkage via Plaid, IBKR Flex Query + CSV imports, real-time price feeds, tax-ready exports (T5008 for Canada), the Tax Optimizer, ETF X-Ray for true exposure analysis, and unlimited watchlists.
+    body: `Pro is the full Unifolio. Up to 3 brokerage accounts, API linkage via Plaid, IBKR Flex Query + CSV imports, real-time price feeds, tax-ready exports (T5008 for Canada), the Tax Optimizer, the Loss Harvest Center, Behavioral Insights, ETF X-Ray for true exposure analysis, unlimited watchlists, and every premium theme.
 
-Need more than 3 accounts? Add extras at $${ACCOUNT_ADD_ON.USD}/mo each — or move up to Pro+ (8 accounts) or Pro Max (20).
+Need more than 3 accounts? Add extras at $${ACCOUNT_ADD_ON.USD}/mo each.
 
 Pro includes a 7-day free trial — no card charged until day 8.`,
     bestFor: 'Active investors with a TFSA + RRSP + non-reg setup who want real-time data and tax exports.',
     nextStep: 'Click "Start 7-Day Free Trial" to begin. We never charge you during the trial.',
   },
-  pro_plus: {
-    headline: 'Pro+ — deeper analytics, more accounts',
-    body: `Pro+ adds two of Unifolio's most differentiated features on top of everything in Pro: the Loss Harvest Center (cross-account superficial-loss detection with ETF replacement suggestions and a year-end harvest plan) and Behavioral Insights (the patterns in your own trading history — when you tend to win, when you tend to lose, when you tend to panic).
-
-Account cap: 8. Need more? Add extras at $${ACCOUNT_ADD_ON.USD}/mo each, or upgrade to Pro Max.
-
-Best for: investors who care about tax optimization at year-end and want the app to surface trading patterns they can't see for themselves.`,
-    bestFor: 'Multi-account investors with non-registered assets, optimizing for tax efficiency.',
-    nextStep: 'Click "Upgrade to Pro+" to start. Existing Pro users see a prorated upgrade flow.',
-  },
-  pro_max: {
-    headline: 'Pro Max — for serious investors and family offices',
-    body: `Pro Max is the top subscription tier. Up to 20 brokerage accounts (with $${ACCOUNT_ADD_ON.USD}/mo per extra above that), direct access to the founder, 4-hour support SLA, early access to every feature before it ships to lower tiers, custom data exports, and multi-user access (add your spouse or fee-only advisor).
-
-This tier exists because users with 20+ accounts were eating into per-user economics on the lower tiers. The pricing now scales with the support burden you create.`,
-    bestFor: 'Investors with extensive portfolios across many institutions, multi-account households, fee-only advisors managing 10+ client portfolios.',
-    nextStep: 'Click "Get Pro Max" or email support@unifolio.ca to schedule a 15-minute onboarding call.',
-  },
   lifetime: {
-    headline: 'Pay once. Own Pro Max forever.',
-    body: `Lifetime gives you Pro Max features for the lifetime of the product, with zero recurring charges. Direct line to the founder. Vote on the roadmap. Founding-member badge.
+    headline: 'Pay once. Own Pro forever.',
+    body: `Lifetime gives you every Pro feature for the lifetime of the product, with zero recurring charges — plus up to 20 brokerage accounts, a direct line to the founder, a founding-member badge, a private Discord channel, and a vote on the roadmap.
 
-The price is set at exactly two years of annual Pro Max billing minus a 20% loyalty discount. After ~24 months you start saving money vs. continuing on annual Pro Max. After 5 years you've saved roughly 60%. After 10 years, 80%+.
+It's a one-time $250 USD payment. No renewals, no add-on fees, no surprises — every feature that ever ships to Pro is included, forever.
 
-Lifetime is capped at 500 members. Once we hit 500, the tier closes permanently — the four subscription tiers stay available.`,
+Lifetime is capped at 500 members. Once we hit 500, the tier closes permanently.`,
     bestFor: "People who plan to use Unifolio long-term, want to support a solo founder, and don't want to think about subscriptions.",
-    nextStep: 'Click "Buy Lifetime Access" to start the one-time purchase flow. Email support@unifolio.ca to discuss the founding-member badge.',
+    nextStep: 'Click "Buy Lifetime Access" to start the one-time purchase flow.',
   },
 };
 
@@ -331,15 +309,17 @@ export default function Plans() {
     } else if (tier.id === 'lifetime') {
       price = `${currSymbol}${pricing.base}`;
       priceSub = 'one-time';
-      description = `~24 months breaks even vs annual Pro Max.`;
+      description = 'One-time payment. Every Pro feature, forever.';
     } else {
       price = `${currSymbol}${pricing.base}`;
       priceSub = billing === 'annual' ? '/mo, billed annually' : '/month';
       const annual = calcAnnualPricing({ planId: tier.id, billing, currency, extraAccounts: 0 });
       const savings = annualSavingsPct({ planId: tier.id, currency });
-      description = billing === 'annual'
-        ? `${currSymbol}${annual.base}/yr — save ${savings}% vs monthly.`
-        : `Switch to annual to save ${savings}%.`;
+      description = savings > 0
+        ? (billing === 'annual'
+            ? `${currSymbol}${annual.base}/yr — save ${savings}% vs monthly.`
+            : `Switch to annual to save ${savings}%.`)
+        : `${currSymbol}${pricing.base}/mo flat — billed ${billing === 'annual' ? 'annually' : 'monthly'}, cancel anytime.`;
       if (pricing.addOn > 0) {
         description = `+${currSymbol}${pricing.addOn}/mo for ${extraAccounts} extra account${extraAccounts === 1 ? '' : 's'}. ` + description;
       }
@@ -454,12 +434,14 @@ export default function Plans() {
               )}
             >
               Annual
-              <span className={cn(
-                'px-1.5 py-0.5 rounded-md text-[10px] font-bold',
-                billing === 'annual' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-primary/15 text-primary'
-              )}>
-                -{proSavingsPct}%
-              </span>
+              {proSavingsPct > 0 && (
+                <span className={cn(
+                  'px-1.5 py-0.5 rounded-md text-[10px] font-bold',
+                  billing === 'annual' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-primary/15 text-primary'
+                )}>
+                  -{proSavingsPct}%
+                </span>
+              )}
             </button>
           </div>
 
@@ -498,8 +480,8 @@ export default function Plans() {
           </p>
         </div>
 
-        {/* Plan cards — 5 tiers; xl shows all in a row, lg wraps at 3, md at 2. */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-start mb-20 pt-4">
+        {/* Plan cards — 3 tiers. */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start mb-20 pt-4 max-w-4xl mx-auto">
           {plans.map(plan => (
             <PlanCard
               key={plan.id}
@@ -564,11 +546,11 @@ export default function Plans() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-3xl mx-auto">
             {[
-              { q: 'Can I cancel anytime?', a: 'Yes. Monthly plans cancel immediately. Annual plans are refundable within 14 days of renewal.' },
-              { q: 'What if I have more accounts than my plan cap?', a: `Add extras for $${ACCOUNT_ADD_ON.USD}/mo each (CA$${ACCOUNT_ADD_ON.CAD}/mo). Use the stepper above the plans to model your cost. If you have 20+ accounts, Pro Max is usually cheaper than Pro+ with add-ons.` },
+              { q: 'Can I cancel anytime?', a: 'Yes. Pro cancels immediately and you keep access until the end of the paid period.' },
+              { q: 'What if I have more accounts than my plan cap?', a: `Pro includes 3 brokerage accounts. Add extras for $${ACCOUNT_ADD_ON.USD}/mo each (CA$${ACCOUNT_ADD_ON.CAD}/mo) — use the stepper above the plans to model your cost.` },
               { q: 'Is my financial data safe?', a: 'Your holdings stay in your own Supabase instance. We never store raw broker files or sell data.' },
-              { q: "What's the difference between Pro+ and Pro Max?", a: 'Pro+ unlocks the Loss Harvest Center and Behavioral Insights. Pro Max adds 12 more account slots, direct founder access, a 4-hour support SLA, and multi-user (spouse + advisor).' },
-              { q: 'Does Lifetime include future features?', a: 'Yes — every feature that ships to Pro Max is included in Lifetime, forever, at no extra cost.' },
+              { q: 'Is there a free trial?', a: 'Yes — Pro includes a 7-day free trial. No card is charged until day 8, and you can cancel any time during the trial.' },
+              { q: 'Does Lifetime include future features?', a: 'Yes — every feature that ships to Pro is included in Lifetime, forever, at no extra cost.' },
               { q: "What's the difference between unifolio.ca and unifolio.pro?", a: 'unifolio.ca is the app. unifolio.pro is this pricing page — click any plan CTA to sign in or sign up at unifolio.ca.' },
             ].map((item, i) => (
               <div key={i} className="p-4 rounded-xl border border-border/30 bg-card/40 backdrop-blur-sm">

@@ -18,13 +18,11 @@ import {
   createStripeCheckoutSession, createInteracOrder, createCryptoCharge,
 } from '@/lib/billingClient';
 
-const LEGACY_PLAN_ALIASES = { starter: 'free' };
+const LEGACY_PLAN_ALIASES = { starter: 'free', pro_plus: 'pro', pro_max: 'pro' };
 
 const PLAN_META = {
   free:     { icon: Gem,      color: 'text-muted-foreground' },
   pro:      { icon: Sparkles, color: 'text-primary' },
-  pro_plus: { icon: Sparkles, color: 'text-primary' },
-  pro_max:  { icon: Crown,    color: 'text-violet-400' },
   lifetime: { icon: Crown,    color: 'text-amber-400' },
 };
 

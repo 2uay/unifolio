@@ -8,18 +8,25 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 // intentionally redeclare it here (rather than import) because the
 // serverless function is a different runtime entry point and we don't
 // want to bundle React/Vite-only modules into the API runtime.
+// Three tiers only: Free, Pro ($6/mo flat), Lifetime ($250 USD one-time).
 export const TIERS = {
-  free:     { title: 'Free',     base: { USD: 0,  CAD: 0  }, accountCap: 2,        addOnAllowed: false },
-  pro:      { title: 'Pro',      base: { USD: 9,  CAD: 12 }, accountCap: 5,        addOnAllowed: true  },
-  pro_plus: { title: 'Pro Plus', base: { USD: 19, CAD: 25 }, accountCap: 10,       addOnAllowed: true  },
-  pro_max:  { title: 'Pro Max',  base: { USD: 39, CAD: 49 }, accountCap: Infinity, addOnAllowed: true  },
-  lifetime: { title: 'Lifetime', base: { USD: 499, CAD: 649 }, accountCap: Infinity, addOnAllowed: true, oneTime: true },
+  free:     { title: 'Free',     base: { USD: 0,   CAD: 0   }, accountCap: 2,  addOnAllowed: false },
+  pro:      { title: 'Pro',      base: { USD: 6,   CAD: 8   }, accountCap: 3,  addOnAllowed: true  },
+  lifetime: { title: 'Lifetime', base: { USD: 250, CAD: 340 }, accountCap: 20, addOnAllowed: true, oneTime: true },
 };
 
-export const ACCOUNT_ADD_ON_USD = 3;
-export const ACCOUNT_ADD_ON_CAD = 4;
+// Legacy 5-tier plan ids → current tier, so old subscription metadata never
+// resolves to "unknown plan". MUST stay in sync with src/lib/planTiers.js.
+const PLAN_ALIASES = { pro_plus: 'pro', pro_max: 'pro' };
+export function normalizePlanId(planId) {
+  return PLAN_ALIASES[planId] || planId;
+}
+
+export const ACCOUNT_ADD_ON_USD = 2;
+export const ACCOUNT_ADD_ON_CAD = 3;
 
 export function validateBillingRequest({ planId, billing, currency, extraAccounts }) {
+  planId = normalizePlanId(planId);
   const tier = TIERS[planId];
   if (!tier) return { ok: false, error: `Unknown plan: ${planId}` };
   if (planId === 'free') return { ok: false, error: 'Free plan does not require checkout' };
@@ -31,7 +38,7 @@ export function validateBillingRequest({ planId, billing, currency, extraAccount
   if (extras > 0 && !tier.addOnAllowed) {
     return { ok: false, error: `Plan ${planId} does not support extra-account add-ons` };
   }
-  return { ok: true, tier, currency: cur, billing: billMode, extraAccounts: extras, isOneTime };
+  return { ok: true, planId, tier, currency: cur, billing: billMode, extraAccounts: extras, isOneTime };
 }
 
 // Returns Stripe line_items for a Checkout session. We create prices inline
@@ -175,6 +182,6 @@ export async function readRawBody(req) {
 // so this is just a read — but the fallback by line-item product name keeps
 // us robust if someone edits a subscription in the Stripe dashboard.
 export function planFromMetadata(meta = {}) {
-  const p = meta.plan_id || meta.planId;
+  const p = normalizePlanId(meta.plan_id || meta.planId);
   return TIERS[p] ? p : null;
 }

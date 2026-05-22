@@ -3,13 +3,18 @@
 // Used by: Plans.jsx (pricing page), Checkout.jsx (checkout
 // flow), Accounts.jsx (cap utilization warning),
 // AuthContext.jsx (plan-aware gating).
+//
+// Three tiers only: Free, Pro, Lifetime.
+//   Free     — $0, 2 brokerage accounts, tracking only.
+//   Pro      — $6/mo flat, 3 accounts, +$2/mo per extra account.
+//   Lifetime — $250 USD one-time, everything, 20 accounts.
 // ============================================================
 
 // Per-extra-brokerage-account add-on. Users on a tier with
 // addOnAllowed: true can pay this to exceed accountCap.
 export const ACCOUNT_ADD_ON = {
   USD: 2, // $2/mo per extra account
-  CAD: 3,
+  CAD: 3, // ≈ $2 USD
 };
 
 // Tier ordering matters — pages render in this order.
@@ -36,10 +41,11 @@ export const PLAN_TIERS = [
       { label: 'Sample data mode',            included: true  },
       { label: 'API linkage (Plaid)',         included: false },
       { label: 'IBKR / CSV import',           included: false },
-      { label: 'Tax report export',           included: false },
-      { label: 'Tax Optimizer',               included: false },
+      { label: 'Tax report + Tax Optimizer',  included: false },
       { label: 'Insights & ETF X-Ray',        included: false },
       { label: 'Behavioral insights',         included: false },
+      { label: 'Loss Harvest Center',         included: false },
+      { label: 'Premium themes',              included: false },
     ],
   },
   {
@@ -51,113 +57,75 @@ export const PLAN_TIERS = [
     apiAccess: true,
     addOnAllowed: true,
     founderAccess: false,
-    behavioralInsights: false,
-    lossHarvest: false,
-    prices: {
-      USD: { monthly: 7, annual: 6 },
-      CAD: { monthly: 10, annual: 8 },
-    },
-    features: [
-      { label: 'Up to 3 brokerage accounts',  included: true  },
-      { label: 'API linkage (Plaid)',         included: true  },
-      { label: 'IBKR / CSV import',           included: true  },
-      { label: 'Tax report + T5008 export',   included: true  },
-      { label: 'Tax Optimizer',               included: true  },
-      { label: 'Insights & ETF X-Ray',        included: true  },
-      { label: 'Unlimited watchlist',         included: true  },
-      { label: 'Real-time price feed',        included: true  },
-      { label: 'Loss Harvest Center',         included: false },
-      { label: 'Behavioral insights',         included: false },
-      { label: 'AI investment analyst',       included: false },
-      { label: 'Direct access to founder',    included: false },
-    ],
-  },
-  {
-    id: 'pro_plus',
-    title: 'Pro+',
-    badge: null,
-    tagline: 'Power users who want deeper analytics.',
-    accountCap: 8,
-    apiAccess: true,
-    addOnAllowed: true,
-    founderAccess: false,
     behavioralInsights: true,
     lossHarvest: true,
+    // $6/mo flat — no annual discount (monthly === annual rate).
     prices: {
-      USD: { monthly: 18, annual: 16 },
-      CAD: { monthly: 25, annual: 22 },
+      USD: { monthly: 6, annual: 6 },
+      CAD: { monthly: 8, annual: 8 },
     },
     features: [
-      { label: 'Up to 8 brokerage accounts',     included: true  },
-      { label: 'Everything in Pro',              included: true  },
-      { label: 'Loss Harvest Center',            included: true  },
-      { label: 'Year-end harvest plan export',   included: true  },
-      { label: 'Behavioral insights',            included: true  },
-      { label: 'AI investment analyst',          included: true  },
-      { label: 'Custom themes (48+)',            included: true  },
-      { label: 'Direct access to founder',       included: false },
-    ],
-  },
-  {
-    id: 'pro_max',
-    title: 'Pro Max',
-    badge: 'For Power Users',
-    tagline: 'Serious investors and family offices.',
-    accountCap: 20,
-    apiAccess: true,
-    addOnAllowed: true,
-    founderAccess: true,
-    behavioralInsights: true,
-    lossHarvest: true,
-    prices: {
-      USD: { monthly: 35, annual: 30 },
-      CAD: { monthly: 48, annual: 42 },
-    },
-    features: [
-      { label: 'Up to 20 brokerage accounts',     included: true  },
-      { label: 'Everything in Pro+',              included: true  },
-      { label: 'Direct access to founder',        included: true  },
-      { label: 'Priority support (4-hour SLA)',   included: true  },
-      { label: 'Early access to all features',    included: true  },
-      { label: 'Custom data exports',             included: true  },
-      { label: 'Multi-user (spouse + advisor)',   included: true  },
+      { label: 'Up to 3 brokerage accounts',           included: true },
+      { label: 'Add more accounts — $2/mo each',       included: true },
+      { label: 'API linkage (Plaid)',                  included: true },
+      { label: 'IBKR / CSV import',                    included: true },
+      { label: 'Tax report + T5008 export',            included: true },
+      { label: 'Tax Optimizer',                        included: true },
+      { label: 'Loss Harvest Center',                  included: true },
+      { label: 'Behavioral insights',                  included: true },
+      { label: 'Insights & ETF X-Ray',                 included: true },
+      { label: 'AI investment analyst',                included: true },
+      { label: 'Unlimited watchlist + real-time feed', included: true },
+      { label: 'All premium themes',                   included: true },
     ],
   },
   {
     id: 'lifetime',
     title: 'Lifetime',
     badge: 'Best Value',
-    tagline: 'Pay once. Own Pro Max forever.',
+    tagline: 'Pay once. Own Pro forever.',
     accountCap: 20,
     apiAccess: true,
     addOnAllowed: true,
     founderAccess: true,
     behavioralInsights: true,
     lossHarvest: true,
-    // Lifetime = 2 × (annual Pro Max × 12) × 0.8 (20% loyalty discount):
-    //   USD: 2 × ($30 × 12) × 0.8 = $576
-    //   CAD: 2 × ($42 × 12) × 0.8 = $806
+    // One-time charge — $250 USD (CAD ≈ $340 at ~0.73 FX).
     prices: {
-      USD: { monthly: 0, annual: 0, lifetime: 576 },
-      CAD: { monthly: 0, annual: 0, lifetime: 806 },
+      USD: { monthly: 0, annual: 0, lifetime: 250 },
+      CAD: { monthly: 0, annual: 0, lifetime: 340 },
     },
     features: [
-      { label: 'Everything in Pro Max',         included: true },
+      { label: 'Everything in Pro',             included: true },
+      { label: 'Up to 20 brokerage accounts',   included: true },
       { label: 'All future features, forever',  included: true },
       { label: 'No recurring charges',          included: true },
       { label: 'Founding-member badge',         included: true },
       { label: 'Private Discord channel',       included: true },
       { label: 'Direct line to founder',        included: true },
       { label: 'Vote on the roadmap',           included: true },
-      { label: 'API access (priority queue)',   included: true },
     ],
   },
 ];
 
+// Legacy plan ids from the old 5-tier model. Any user still carrying one of
+// these (in app_metadata.plan or user_profiles.plan) resolves to the closest
+// current tier so they are never silently downgraded to Free.
+const TIER_ALIASES = {
+  pro_plus: 'pro',
+  pro_max: 'pro',
+};
+
 // ─── HELPERS ─────────────────────────────────────────────────
 
 export function getTier(planId) {
-  return PLAN_TIERS.find(t => t.id === planId) || PLAN_TIERS[0];
+  const id = TIER_ALIASES[planId] || planId;
+  return PLAN_TIERS.find(t => t.id === id) || PLAN_TIERS[0];
+}
+
+/** Normalizes a possibly-legacy plan id to a current tier id. */
+export function normalizePlanId(planId) {
+  return getTier(planId).id;
 }
 
 function priceForBilling(tier, billing, currency) {
@@ -177,7 +145,7 @@ function priceForBilling(tier, billing, currency) {
 export function calcMonthlyPricing({ planId, billing = 'annual', currency = 'USD', extraAccounts = 0 } = {}) {
   const tier = getTier(planId);
   const cur = tier.prices[currency] ? currency : 'USD';
-  if (planId === 'lifetime') {
+  if (tier.id === 'lifetime') {
     const oneTime = tier.prices[cur].lifetime ?? 0;
     return { base: oneTime, addOn: 0, total: oneTime, isLifetime: true, currency: cur };
   }
@@ -230,7 +198,7 @@ export function isOverCapHardBlock({ planId, totalAccounts = 0 }) {
 
 /**
  * Annual savings percent vs. monthly billing. Used in the billing toggle.
- * Returns 0 for free/lifetime tiers.
+ * Returns 0 for free/lifetime tiers and for flat-priced tiers (Pro is flat).
  */
 export function annualSavingsPct({ planId, currency = 'USD' }) {
   const tier = getTier(planId);

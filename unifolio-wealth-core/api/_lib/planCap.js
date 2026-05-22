@@ -8,19 +8,19 @@
 
 const TIER_CAPS = {
   free:     2,
-  pro:      5,
-  pro_plus: 10,
-  pro_max:  Infinity,
-  lifetime: Infinity,
+  pro:      3,
+  lifetime: 20,
 };
 
 const TIER_ALLOWS_ADDON = {
   free:     false,
   pro:      true,
-  pro_plus: true,
-  pro_max:  true,
   lifetime: true,
 };
+
+// Legacy 5-tier plan ids → current tier. Keep in sync with src/lib/planTiers.js.
+const PLAN_ALIASES = { pro_plus: 'pro', pro_max: 'pro' };
+const normalizePlan = (p) => PLAN_ALIASES[p] || p;
 
 /**
  * Returns { plan, baseCap, extraAccountsPaid, totalCap, currentCount,
@@ -35,7 +35,7 @@ export async function loadPlanCapState(supabase, userId) {
   let extraAccountsPaid = 0;
 
   const { data: authUser } = await supabase.auth.admin.getUserById(userId).catch(() => ({ data: null }));
-  const metaPlan = authUser?.user?.app_metadata?.plan;
+  const metaPlan = normalizePlan(authUser?.user?.app_metadata?.plan);
   if (metaPlan && TIER_CAPS[metaPlan] !== undefined) plan = metaPlan;
 
   const { data: profile } = await supabase
@@ -43,7 +43,8 @@ export async function loadPlanCapState(supabase, userId) {
     .select('plan, extra_accounts_paid')
     .eq('user_id', userId)
     .maybeSingle();
-  if (!metaPlan && profile?.plan && TIER_CAPS[profile.plan] !== undefined) plan = profile.plan;
+  const profilePlan = normalizePlan(profile?.plan);
+  if (!metaPlan && profilePlan && TIER_CAPS[profilePlan] !== undefined) plan = profilePlan;
   const raw = Number(profile?.extra_accounts_paid ?? 0);
   extraAccountsPaid = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
   if (!TIER_ALLOWS_ADDON[plan]) extraAccountsPaid = 0;
