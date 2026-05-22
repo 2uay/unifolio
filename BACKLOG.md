@@ -137,7 +137,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier D — Functional QA & debugging
 
-- [ ] **D1 — Full functional debugging sweep.**
+- [x] **D1 — Full functional debugging sweep.** (PR #24 — 2 fixed, 10 in docs/BUG-AUDIT.md)
   Following `.claude/agents/debugger.md`, systematically trace the critical
   flows for bugs: auth & account signup/sign-in/reset, the Plaid integration
   (`api/plaid/*`), CSV/IBKR import, and the core data-load paths. Fix clear
@@ -145,11 +145,38 @@ This is the queue the `/next-task` command works through. Run it on a loop
   `docs/BUG-AUDIT.md` (flow, symptom, file:line, severity, suggested fix) so the
   findings can be triaged into new tasks. Run build/lint/tests.
 
-- [ ] **D2 — Playwright E2E smoke tests.**
+- [x] **D2 — Playwright E2E smoke tests.** (PR #25)
   Playwright is already a dependency. Add a `playwright.config.js`, a `test:e2e`
   script, and smoke tests for the critical flows: app loads, the Welcome/sign-in
   page renders, demo-mode entry works, and primary navigation between pages
   works. Keep it a lightweight, reliable smoke suite — not exhaustive coverage.
+
+- [ ] **D3 — Fix MFA bypass at sign-in (BUG-AUDIT B1, HIGH / security).**
+  A user with TOTP/MFA enrolled reaches the full app with only a password.
+  Supabase returns an AAL1 session on sign-in; `AuthenticatedApp` swaps to the
+  routed app the instant `isAuthenticated` flips, unmounting `Welcome` before
+  `MfaChallenge` can mount, and no AAL2 gate exists in the protected-route tree.
+  FIX: enforce an AAL2 gate — if the user has an MFA factor enrolled, do not
+  render the protected app until the MFA challenge is satisfied (use
+  `supabase.auth.mfa.getAuthenticatorAssuranceLevel`). Non-MFA users unaffected.
+  Security fix — be precise and conservative.
+
+- [ ] **D4 — Plaid initial sync misses transactions (BUG-AUDIT B6).**
+  `api/plaid/exchange.js` initial sync uses an inline `syncItem` that skips
+  `investmentsTransactionsGet`, so no transactions import on first Plaid
+  connect. Make the initial sync use the same transactions-importing path as
+  the regular sync.
+
+- [ ] **D5 — Portfolio load failures fail silently (BUG-AUDIT B4).**
+  A transient Supabase error makes portfolio data fall back to an empty bundle,
+  so the app renders "you have no portfolio" with no retry. Distinguish "empty"
+  from "failed to load"; show an error state with a retry action.
+
+- [ ] **D6 — Remove dead/broken `ProtectedRoute.jsx` (BUG-AUDIT B2).**
+  `src/components/ProtectedRoute.jsx` references `authChecked` / `checkUserAuth`
+  / `authError.type` that no longer exist in `AuthContext` — dead and broken.
+  Remove it (or repair if still wired). Verify the "user not registered" path
+  still works or is intentionally gone.
 
 ## Tier 1 — Safe hardening (low risk, merge fast)
 
