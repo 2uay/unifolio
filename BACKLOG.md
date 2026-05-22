@@ -297,3 +297,75 @@ This is the queue the `/next-task` command works through. Run it on a loop
   it is the owner's one-click production deploy; Vercel preview-deploys the
   branch for a live look first. If a conflict resolution is genuinely ambiguous,
   choose the safer option and flag it in the PR body.
+
+## Tier 5 — Correctness, Security & Reliability (next batch)
+
+- [ ] **I01 — Fix hardcoded FX rate in tax export (IMPROVEMENTS I01, money-correctness HIGH).**
+  `src/components/transactions/TaxExportModal.jsx` line ~59 hardcodes
+  `FX_CAD_USD = 0.7246` for ACB calculations in T5008 exports. This stale rate
+  produces wrong adjusted cost bases whenever the real rate moves. Fix: pull the
+  live CAD/USD rate from `useCurrency()` context (which already fetches Bank of
+  Canada rates via `exchangeRates.js`). Fall back to the hardcoded constant with a
+  visible warning in the modal UI ("Using estimated FX rate — live rate unavailable")
+  only if the context rate is not yet loaded. Do not change the T5008 export format
+  or ACB calculation logic beyond the rate source.
+  **Files:** `src/components/transactions/TaxExportModal.jsx`, `src/lib/exchangeRates.js`
+
+- [ ] **I04 — Clear app localStorage on logout (IMPROVEMENTS I04, security/privacy).**
+  `src/lib/AuthContext.jsx` wipes Supabase auth tokens on sign-out but leaves
+  stock notes, cached price data, and user preferences on disk. On a shared device
+  the next person can read these via DevTools. Fix: on the `supabase.auth.signOut()`
+  path, iterate all localStorage keys with a `unifolio_` prefix and any explicitly
+  known keys (`stockNotes`, price-cache keys). Remove them before or after the
+  Supabase sign-out call. Do not clear any key that belongs to the Supabase session
+  itself (those are cleared by Supabase). Verify sign-in still works normally after.
+  **Files:** `src/lib/AuthContext.jsx`
+
+- [ ] **I21 — Replace `dangerouslySetInnerHTML` in chart.jsx with CSS custom properties (IMPROVEMENTS I21, security).**
+  `src/components/ui/chart.jsx` lines ~61-75 inject chart colour variables via a
+  `<style>` element using `dangerouslySetInnerHTML`. While currently safe (colours
+  come from hardcoded theme tokens), any future path that allows user-supplied
+  theme names or colour strings would be a stored-XSS vector. Fix: remove the
+  `<style>` injection entirely. Apply the same CSS custom properties via a `style`
+  prop on the chart-container div (e.g.
+  `style={{ '--chart-1': colors[0], '--chart-2': colors[1], ... }}`). The existing
+  CSS already reads these variables from the element scope, so no Recharts internals
+  need to change. Verify chart colours still render correctly after the change.
+  **Files:** `src/components/ui/chart.jsx:60-76`
+
+- [ ] **R5 — Fix T5008 CSV field escaping (CALC-AUDIT R5, data integrity MEDIUM).**
+  `src/lib/taxEngine.js` — `exportT5008CSV` joins row values with `.join(',')` and
+  no quoting/escaping. A security name or note containing a comma, double-quote, or
+  newline shifts or corrupts every subsequent column in the generated T5008 file sent
+  to a user's accountant. Fix: add a `csvField(v)` helper that wraps any value
+  containing `,`, `"`, `\n`, or `\r` in double quotes and doubles any embedded
+  quotes. Apply it to every cell in the T5008 row builder. Also apply to
+  `exportEngine.js` if it has the same gap (check and fix). Write a unit test for
+  `csvField` covering: plain value, value with comma, value with quote, value with
+  newline, numeric, null/undefined.
+  **Files:** `src/lib/taxEngine.js`, `src/lib/exportEngine.js`
+
+- [ ] **I13 — Replace swallowed `.catch(() => {})` blocks with structured error reporting (IMPROVEMENTS I13, reliability).**
+  At least 6 promise chains in `src/lib/` and components end in empty catch blocks
+  or bare `console.warn`, hiding runtime failures in production. Fix: create a
+  `src/lib/reportError.js` utility — `reportError(context, err)` — that in dev
+  logs `context + err.message` to `console.error`, and in prod logs to Supabase
+  `audit_log` table (or silently if that table doesn't exist yet, no-op). Replace
+  every empty `.catch(() => {})` and bare `.catch(e => console.warn(e))` found in
+  `src/lib/LiveDataContext.jsx`, `src/lib/importPersistence.js`, and
+  `src/components/accounts/CustomAssetModal.jsx` with `reportError(contextTag, e)`.
+  For failures that affect visible user state, also surface a toast. No behavior
+  change beyond errors becoming observable.
+  **Files:** new `src/lib/reportError.js`, `src/lib/LiveDataContext.jsx`,
+  `src/lib/importPersistence.js`, `src/components/accounts/CustomAssetModal.jsx`
+
+- [ ] **I02 — Restrict CORS from wildcard to app domain (IMPROVEMENTS I02, security).**
+  `api/yquote.js`, `api/chart.js`, and `api/plaid/_client.js` set
+  `Access-Control-Allow-Origin: *`, allowing any web page to proxy these endpoints
+  and abuse rate limits. Fix: read `process.env.APP_ORIGIN` (set it to the
+  production Vercel URL in `.env.example` with a comment). Use that value as the
+  `Allow-Origin` header. Fall back to `*` ONLY when `NODE_ENV === 'development'` or
+  when `APP_ORIGIN` is not set. Also handle the `OPTIONS` preflight if not already
+  handled. Update `.env.example` with `APP_ORIGIN=https://your-app.vercel.app`.
+  **Files:** `api/yquote.js`, `api/chart.js`, `api/plaid/_client.js`,
+  `unifolio-wealth-core/.env.example`
