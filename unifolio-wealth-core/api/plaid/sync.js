@@ -1,18 +1,21 @@
 // Manual user-triggered Plaid item sync. Auth via Bearer JWT.
 // Webhook-driven async syncs use the same core (api/plaid/webhook.js).
 
-import { makePlaidClient, makeServiceSupabase, getAuthUser, cors } from './_client.js';
+import { makePlaidClient, makeServiceSupabase, getAuthUser, cors, rejectBadMethod, isPlainObject, readStringField, sendError } from './_client.js';
 import { syncItem } from './_sync-core.js';
 
 export default async function handler(req, res) {
   cors(res);
-  if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (rejectBadMethod(req, res, ['POST', 'OPTIONS'])) return;
 
   const user = await getAuthUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
-  const { itemId } = req.body || {};
+  if (req.body !== undefined && req.body !== null && !isPlainObject(req.body)) {
+    return res.status(400).json({ error: 'Request body must be a JSON object' });
+  }
+
+  const itemId = readStringField(req.body?.itemId, 256);
   if (!itemId) return res.status(400).json({ error: 'itemId required' });
 
   const plaid = makePlaidClient();
@@ -40,7 +43,6 @@ export default async function handler(req, res) {
 
     res.json({ synced: true, ...result });
   } catch (err) {
-    console.error('[Plaid sync]', err?.response?.data || err.message);
-    res.status(500).json({ error: err?.response?.data?.error_message || err.message || 'Sync failed' });
+    return sendError(res, 500, 'Sync failed', '[Plaid sync]', err);
   }
 }
