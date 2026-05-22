@@ -237,18 +237,31 @@ export function buildHoldingsFromTransactions({
           pricingSource = 'historical_close_on_transfer_date';
         }
 
+        // Cost-basis FX must use the rate on the lot's own acquisition date
+        // (HOLDINGS_MATH.md §13: path-dependent figures use the event-date
+        // rate). For a linked transfer the relevant event is the original
+        // buy in the source broker, not the day the shares landed here.
+        const lotFxToBase = lotDate === date
+          ? fxToBase
+          : resolveFx(fxRates, lotDate, txCurrency, baseCurrency);
+
         lots.push({
           qty: Math.abs(qty),
           price: lotPrice,
           clean_price: lotPrice,
           date: lotDate,
           fees: 0,
-          fx_to_base: fxToBase,
+          fx_to_base: lotFxToBase,
           is_transfer: true,
           linked_source: linked || null,
           transfer_date: date, // when it landed in this account
           pricing_source: pricingSource,
         });
+
+        // Transferred-in shares carry real cost basis (booked as a fictional
+        // buy). Include them in the total-return-% denominator so a position
+        // acquired entirely via transfer doesn't report a 0% return.
+        buyCostBase += Math.abs(qty) * lotPrice * lotFxToBase;
       } else if (type === TX_TRANSFER_OUT) {
         // Shares delivered out — consume FIFO without realizing P/L (cost
         // basis travels with the security to the receiving account)
