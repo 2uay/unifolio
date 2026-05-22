@@ -123,16 +123,8 @@ export const ETF_HOLDINGS = {
       { ticker: 'MFC', weight: 0.030 },
     ],
   },
-  'XIC.TO': {
-    name: 'iShares Core S&P/TSX Capped Composite',
-    type: 'Canadian Total Market',
-    holdings: [
-      { ticker: 'RY', weight: 0.071 }, { ticker: 'TD', weight: 0.053 }, { ticker: 'SHOP', weight: 0.048 },
-      { ticker: 'ENB', weight: 0.039 }, { ticker: 'CNR', weight: 0.037 }, { ticker: 'BN', weight: 0.033 },
-      { ticker: 'CP', weight: 0.031 }, { ticker: 'BMO', weight: 0.026 }, { ticker: 'BNS', weight: 0.024 },
-      { ticker: 'MFC', weight: 0.022 },
-    ],
-  },
+  // Lookups go through normalizeTicker, which strips the .TO suffix, so a
+  // 'XIC.TO' key can never be matched — 'XIC' below is the canonical entry.
   XIC: {
     name: 'iShares Core S&P/TSX Capped Composite',
     type: 'Canadian Total Market',

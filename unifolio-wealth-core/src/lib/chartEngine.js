@@ -244,11 +244,20 @@ function MACD(data, fastPeriod = 12, slowPeriod = 26, signalPeriod = 9) {
   const emaFast = EMA(data, fastPeriod);
   const emaSlow = EMA(data, slowPeriod);
   const macd = emaFast.map((f, i) => f && emaSlow[i] ? Math.round((f - emaSlow[i]) * 100) / 100 : null);
-  const signal = EMA(
-    macd.map((m, i) => ({ close: m || 0 })),
-    signalPeriod
-  );
-  const hist = macd.map((m, i) => m && signal[i] ? Math.round((m - signal[i]) * 100) / 100 : null);
+
+  // Compute the signal EMA over only the defined (non-null) tail of the MACD
+  // series, then re-index back onto the full timeline. Padding leading nulls
+  // with 0 would seed the EMA warmup from a run of zeros and bias the first
+  // ~signalPeriod signal/histogram values toward 0.
+  const firstDefined = macd.findIndex(m => m != null);
+  const signal = macd.map(() => null);
+  if (firstDefined !== -1) {
+    const definedMacd = macd.slice(firstDefined).map(m => ({ close: m }));
+    const definedSignal = EMA(definedMacd, signalPeriod);
+    definedSignal.forEach((v, j) => { signal[firstDefined + j] = v; });
+  }
+
+  const hist = macd.map((m, i) => m != null && signal[i] != null ? Math.round((m - signal[i]) * 100) / 100 : null);
 
   return {
     macd,

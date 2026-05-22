@@ -280,7 +280,12 @@ export function calculateUnifiedPortfolioMetrics(
     
     totalUnrealizedGainLoss,
     totalDailyPnl,
-    totalDailyPnlPercent: portfolioValue > 0 ? (totalDailyPnl / portfolioValue) * 100 : 0,
+    // Daily % is relative to yesterday's value (HOLDINGS_MATH §10), matching
+    // portfolioEngine.js / stackingEngine.js — not today's portfolioValue.
+    totalDailyPnlPercent: (() => {
+      const prevValue = portfolioValue - totalDailyPnl;
+      return prevValue > 0 ? (totalDailyPnl / prevValue) * 100 : 0;
+    })(),
     
     // Breakdowns
     customAssets: customAssetAgg,
