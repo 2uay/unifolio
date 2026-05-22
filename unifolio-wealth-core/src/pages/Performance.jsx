@@ -9,11 +9,12 @@ import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function Performance() {
   const { convert, displayCurrency } = useCurrency();
   const { privacyMode } = usePrivacy();
-  const { holdings, accounts, portfolioSnapshots, getInstitutionForAccount, isEmptyPortfolio } = usePortfolioData();
+  const { holdings, accounts, portfolioSnapshots, getInstitutionForAccount, isEmptyPortfolio, isLoadingPortfolio } = usePortfolioData();
   const PM = '••••••';
 
   const snapshots = safeArray(portfolioSnapshots);
@@ -49,6 +50,27 @@ export default function Performance() {
     };
   }).filter(a => a.value > 0).sort((a, b) => b.value - a.value), [accounts, holdings, getInstitutionForAccount, convert, displayCurrency]);
 
+  if (isLoadingPortfolio) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Performance" description="Track your portfolio returns over time" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="bg-card rounded-xl border border-border p-4 space-y-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-7 w-32" />
+            </div>
+          ))}
+        </div>
+        <Skeleton className="h-72 w-full rounded-xl" />
+        <div className="grid lg:grid-cols-2 gap-4">
+          <Skeleton className="h-48 w-full rounded-xl" />
+          <Skeleton className="h-48 w-full rounded-xl" />
+        </div>
+      </div>
+    );
+  }
+
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-6">
@@ -81,21 +103,27 @@ export default function Performance() {
           <div className="px-4 py-3 border-b border-border">
             <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Performance by Account</h2>
           </div>
-          <div className="divide-y divide-border/50">
-            {accountPerf.map((acc, i) => (
-              <div key={i} className="flex items-center justify-between px-4 py-3.5 hover:bg-secondary/20 transition-colors">
-                <div className="min-w-0 flex-1">
-                  <p className="text-base font-bold text-foreground">{acc.type}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">{acc.instName}</p>
-                  <p className="text-[11px] text-muted-foreground/60 mt-0.5 font-mono">{privacyMode ? PM : formatCurrency(acc.value)}</p>
+          {accountPerf.length === 0 ? (
+            <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+              No accounts with holdings to display.
+            </div>
+          ) : (
+            <div className="divide-y divide-border/50">
+              {accountPerf.map((acc, i) => (
+                <div key={i} className="flex items-center justify-between px-4 py-3.5 hover:bg-secondary/20 transition-colors">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-bold text-foreground">{acc.type}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{acc.instName}</p>
+                    <p className="text-[11px] text-muted-foreground/60 mt-0.5 font-mono">{privacyMode ? PM : formatCurrency(acc.value)}</p>
+                  </div>
+                  <div className="text-right ml-4 flex-shrink-0">
+                    <PnlValue value={acc.unrealized} className="text-sm" />
+                    <PnlValue value={acc.returnPct} isCurrency={false} className="text-xs block mt-0.5" />
+                  </div>
                 </div>
-                <div className="text-right ml-4 flex-shrink-0">
-                  <PnlValue value={acc.unrealized} className="text-sm" />
-                  <PnlValue value={acc.returnPct} isCurrency={false} className="text-xs block mt-0.5" />
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

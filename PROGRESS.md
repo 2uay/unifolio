@@ -41,3 +41,20 @@ overhaul is a stacked chain V1 → V2 → V3 → V4 — merge those in order.
 ## Phase 2 — cumulative loop (`claude/autodev`)
 
 _Each `/next-task` run appends its entry below, newest last._
+
+---
+
+### 2026-05-22 — T08: Loading & empty states for Performance.jsx
+
+**Task:** T08 — Loading & empty states for `src/pages/Performance.jsx`
+
+**Changes:**
+- `unifolio-wealth-core/src/pages/Performance.jsx`:
+  - Imported `Skeleton` from `@/components/ui/skeleton`
+  - Pulled `isLoadingPortfolio` from `usePortfolioData()`
+  - Added a loading branch (renders before `isEmptyPortfolio` check): 4 stat-card skeletons + a chart skeleton + two column skeletons, using the `animate-pulse` Skeleton primitive
+  - Added graceful empty state inside "Performance by Account" list: when `accountPerf` is empty, renders a "No accounts with holdings to display." message instead of a blank list
+
+**Decisions for future runs:**
+- The duplicate-key warning in `PortfolioDataContext.jsx` (line 251) is pre-existing; T00b was supposed to fix it but the PR is still unmerged. Once merged to `main` this branch will absorb the fix.
+- Build succeeds, no new lint errors introduced.
