@@ -82,15 +82,15 @@ export default function RealizedPositionsTable({ positions, accountFilter, insti
 
   if (filtered.length === 0) {
     return (
-      <div className="bg-card rounded-xl border border-border p-12 text-center">
-        <p className="text-muted-foreground text-sm">No realized positions found.</p>
-        <p className="text-muted-foreground/60 text-xs mt-1">Realized positions will appear here once you fully sell a holding.</p>
+      <div className="glass-panel rounded-2xl p-12 text-center">
+        <p className="text-foreground text-sm font-medium">No realized positions found.</p>
+        <p className="text-muted-foreground/60 text-xs mt-1.5">Realized positions will appear here once you fully sell a holding.</p>
       </div>
     );
   }
 
   return (
-    <div className="bg-card rounded-xl border border-border overflow-hidden">
+    <div className="glass-panel rounded-2xl overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>

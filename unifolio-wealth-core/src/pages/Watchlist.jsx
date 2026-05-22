@@ -196,14 +196,14 @@ export default function Watchlist() {
             <div className="flex items-center gap-0.5 bg-secondary rounded-lg p-0.5 border border-border">
               <button
                 onClick={() => setView('treemap')}
-                className={cn('p-1.5 rounded-md transition-colors', viewMode === 'treemap' ? 'bg-primary text-white' : 'text-muted-foreground hover:text-foreground')}
+                className={cn('p-1.5 rounded-md transition-colors', viewMode === 'treemap' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
                 title="Treemap view"
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={() => setView('list')}
-                className={cn('p-1.5 rounded-md transition-colors', viewMode === 'list' ? 'bg-primary text-white' : 'text-muted-foreground hover:text-foreground')}
+                className={cn('p-1.5 rounded-md transition-colors', viewMode === 'list' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
                 title="List view"
               >
                 <List className="w-3.5 h-3.5" />
@@ -276,11 +276,11 @@ export default function Watchlist() {
       {viewMode === 'treemap' ? (
         <WatchlistTreemap items={filtered} height={560} />
       ) : (
-        <div className="bg-card rounded-xl border border-border overflow-hidden">
+        <div className="glass-panel rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-[10px] sm:text-sm">
               <thead>
-                <tr className="border-b border-border bg-secondary/30">
+                <tr className="hairline-b bg-secondary/30">
                   <th className="px-2 sm:px-4 py-1.5 sm:py-2.5 text-left text-[9px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Ticker / Name</th>
                   <th className="px-2 sm:px-4 py-1.5 sm:py-2.5 text-left text-[9px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hidden sm:table-cell">Trend</th>
                   <th className="px-2 sm:px-4 py-1.5 sm:py-2.5 text-right text-[9px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Price</th>

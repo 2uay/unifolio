@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Briefcase, Building2, TrendingUp,
-  ArrowLeftRight, Lightbulb, Zap, Settings, X,
+  ArrowLeftRight, Lightbulb, Zap, Link2, Settings, X,
   LogOut, UserCircle, LogIn, ChevronUp, BookOpen, Shield, Upload, Receipt, Gem, Users, GraduationCap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -76,15 +76,13 @@ function ProfilePopover({ user, onClose, onSignOut, onNavigate, position = 'abov
   return (
     <div
       ref={ref}
-      role="menu"
-      aria-label="Account options"
       className={cn(
-        'absolute bg-card border border-border rounded-xl shadow-2xl overflow-hidden z-50 w-56',
+        'absolute glass-overlay rounded-xl overflow-hidden z-50 w-56',
         position === 'above' ? 'bottom-full left-0 right-0 mb-2' : 'top-full right-0 mt-2'
       )}
     >
       {/* User info header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-border/50 bg-secondary/30" aria-hidden="true">
+      <div className="flex items-center gap-3 px-4 py-3 hairline-b bg-secondary/20">
         <Avatar user={user} size="sm" showRing={true} />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-foreground truncate">{displayName}</p>
@@ -97,33 +95,30 @@ function ProfilePopover({ user, onClose, onSignOut, onNavigate, position = 'abov
       {/* Actions */}
       <div className="p-1.5 space-y-0.5">
         <button
-          role="menuitem"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => { onNavigate('/profile'); onClose(); }}
-          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-foreground hover:bg-accent/50 transition-colors text-left"
         >
-          <UserCircle className="w-4 h-4 text-muted-foreground flex-shrink-0" aria-hidden="true" />
+          <UserCircle className="w-4 h-4 text-muted-foreground flex-shrink-0" />
           My Profile
         </button>
         <button
-          role="menuitem"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => { onNavigate('/settings'); onClose(); }}
-          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-foreground hover:bg-accent/50 transition-colors text-left"
         >
-          <Settings className="w-4 h-4 text-muted-foreground flex-shrink-0" aria-hidden="true" />
+          <Settings className="w-4 h-4 text-muted-foreground flex-shrink-0" />
           Settings
         </button>
       </div>
 
-      <div className="border-t border-border/50 p-1.5">
+      <div className="hairline-t p-1.5">
         <button
-          role="menuitem"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => { onSignOut(); onClose(); }}
-          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-red-400 hover:bg-red-500/10 transition-colors text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-[hsl(var(--semantic-danger))] hover:bg-[hsl(var(--semantic-danger)/0.1)] transition-colors text-left"
         >
-          <LogOut className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+          <LogOut className="w-4 h-4 flex-shrink-0" />
           Sign Out
         </button>
       </div>
@@ -170,8 +165,8 @@ export default function Sidebar() {
   return (
     <>
       {signingOut && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 backdrop-blur-sm">
-          <div className="rounded-2xl border border-border bg-card px-6 py-5 shadow-2xl flex items-center gap-3">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 backdrop-blur-md">
+          <div className="rounded-2xl glass-overlay px-6 py-5 flex items-center gap-3">
             <div className="h-5 w-5 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
             <div>
               <p className="text-sm font-semibold text-foreground">Signing out...</p>
@@ -182,17 +177,14 @@ export default function Sidebar() {
       )}
 
       {/* Fixed Top Bar - Desktop */}
-      <div className="hidden lg:grid fixed left-0 top-0 right-0 h-14 bg-card border-b border-border/30 z-50 items-center px-6" style={{ gridTemplateColumns: '1fr auto 1fr' }}>
+      <div className="hidden lg:grid fixed left-0 top-0 right-0 h-14 glass-chrome hairline-b z-50 items-center px-6" style={{ gridTemplateColumns: '1fr auto 1fr' }}>
         {/* Left: sidebar toggle + status indicator */}
         <button
           onClick={() => setDesktopOpen(!desktopOpen)}
-          aria-label={desktopOpen ? 'Close sidebar' : 'Open sidebar'}
-          aria-expanded={desktopOpen}
-          aria-controls="desktop-sidebar"
-          className="group cursor-pointer flex items-center gap-1.5 justify-self-start hover:!translate-y-0 hover:!text-inherit focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-md"
+          className="group cursor-pointer flex items-center gap-1.5 justify-self-start hover:!translate-y-0 hover:!text-inherit"
         >
           <UnifolioWheelLogo />
-          <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-green-500' : 'text-red-500')} />
+          <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-[hsl(var(--semantic-success))]' : 'text-[hsl(var(--semantic-danger))]')} />
         </button>
 
         {/* Center: Unifolio wordmark (togglable) */}
@@ -221,10 +213,8 @@ export default function Sidebar() {
               )}
               <button
                 onClick={() => setTopbarProfileOpen(o => !o)}
-                className="rounded-full hover:ring-2 hover:ring-primary/50 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-                aria-label="Account menu"
-                aria-expanded={topbarProfileOpen}
-                aria-haspopup="menu"
+                className="rounded-full hover:ring-2 hover:ring-primary/50 transition-all"
+                title="Account"
               >
                 <Avatar user={user} size="xs" showRing={false} />
               </button>
@@ -234,16 +224,14 @@ export default function Sidebar() {
       </div>
 
       {/* Mobile header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 h-14 bg-card border-b border-border/30 flex items-center px-4">
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 h-14 glass-chrome hairline-b flex items-center px-4">
         <button
           onClick={() => setMobileOpen(true)}
-          className="group cursor-pointer flex items-center gap-1.5 p-1.5 rounded-lg icon-hover icon-hover-bg hover:!translate-y-0 hover:!text-inherit focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="group cursor-pointer flex items-center gap-1.5 p-1.5 rounded-lg icon-hover icon-hover-bg hover:!translate-y-0 hover:!text-inherit"
           aria-label="Open navigation"
-          aria-expanded={mobileOpen}
-          aria-controls="mobile-nav-drawer"
         >
           <UnifolioWheelLogo />
-          <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-green-500' : 'text-red-500')} />
+          <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-[hsl(var(--semantic-success))]' : 'text-[hsl(var(--semantic-danger))]')} />
         </button>
         <div className="flex items-center gap-1.5 ml-auto">
           <PrivacyToggle />
@@ -262,10 +250,8 @@ export default function Sidebar() {
               )}
               <button
                 onClick={() => setTopbarProfileOpen(o => !o)}
-                className="rounded-full hover:ring-2 hover:ring-primary/50 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-                aria-label="Account menu"
-                aria-expanded={topbarProfileOpen}
-                aria-haspopup="menu"
+                className="rounded-full hover:ring-2 hover:ring-primary/50 transition-all"
+                title="Account"
               >
                 <Avatar user={user} size="xs" showRing={false} />
               </button>
@@ -276,21 +262,21 @@ export default function Sidebar() {
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-black/60" onClick={() => setMobileOpen(false)} aria-hidden="true">
-          <div id="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label="Navigation" className="w-64 h-full bg-card border-r border-border/30 flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="lg:hidden fixed inset-0 z-50 bg-background/70 backdrop-blur-md" onClick={() => setMobileOpen(false)}>
+          <div className="w-64 h-full glass-chrome hairline-r flex flex-col elevation-3" onClick={e => e.stopPropagation()}>
             {/* Drawer header */}
-            <div className="flex items-center justify-between h-14 border-b border-border/30 px-4 flex-shrink-0">
+            <div className="flex items-center justify-between h-14 hairline-b px-4 flex-shrink-0">
               <Link to="/" onClick={() => setMobileOpen(false)} className="group font-bold text-xl tracking-tight cursor-pointer flex items-center gap-1.5">
                 <UnifolioWheelLogo />
-                <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-green-500' : 'text-red-500')} />
+                <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-[hsl(var(--semantic-success))]' : 'text-[hsl(var(--semantic-danger))]')} />
               </Link>
-              <button onClick={() => setMobileOpen(false)} aria-label="Close navigation" className="p-1 icon-hover icon-hover-bg rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                <X className="w-5 h-5" aria-hidden="true" />
+              <button onClick={() => setMobileOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors">
+                <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Navigation */}
-            <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto" aria-label="Main navigation">
+            <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
               {navItems.map(item => {
                 const isActive = location.pathname === item.path;
                 return (
@@ -298,14 +284,14 @@ export default function Sidebar() {
                     key={item.path}
                     to={item.path}
                     onClick={() => setMobileOpen(false)}
-                    aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150',
-                      'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-                      isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                      'relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150',
+                      isActive
+                        ? 'bg-primary/10 text-primary before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-0.5 before:rounded-full before:bg-primary'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
                     )}
                   >
-                    <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                    <item.icon className="w-4 h-4 flex-shrink-0" />
                     {item.label}
                   </Link>
                 );
@@ -313,18 +299,17 @@ export default function Sidebar() {
             </nav>
 
             {/* Drawer footer */}
-            <div className="p-3 border-t border-border/30 flex-shrink-0 space-y-2">
+            <div className="p-3 hairline-t flex-shrink-0 space-y-2">
               {utilityNavItems.map(item => {
                 const isActive = location.pathname === item.path;
                 const isPlans = item.path === '/plans';
                 const cls = cn(
                   'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150',
-                  'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                   isActive
                     ? 'bg-primary/10 text-primary'
                     : isPlans
-                      ? 'text-primary/80 hover:text-primary hover:bg-primary/8 border border-primary/20 hover:border-primary/35'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                      ? 'text-primary/80 hover:text-primary hover:bg-primary/10 border border-primary/25 hover:border-primary/40'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
                 );
                 return item.href ? (
                   <a
@@ -335,7 +320,7 @@ export default function Sidebar() {
                     onClick={() => setMobileOpen(false)}
                     className={cls}
                   >
-                    <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                    <item.icon className="w-4 h-4 flex-shrink-0" />
                     {item.label}
                   </a>
                 ) : (
@@ -343,16 +328,15 @@ export default function Sidebar() {
                     key={item.path}
                     to={item.path}
                     onClick={() => setMobileOpen(false)}
-                    aria-current={isActive ? 'page' : undefined}
                     className={cls}
                   >
-                    <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                    <item.icon className="w-4 h-4 flex-shrink-0" />
                     {item.label}
                   </Link>
                 );
               })}
               {isSample && (
-                <div className="text-[9px] px-2 py-1 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400 text-center font-medium tracking-wider uppercase">
+                <div className="text-[9px] px-2 py-1 rounded-md bg-[hsl(var(--semantic-warning)/0.1)] border border-[hsl(var(--semantic-warning)/0.25)] text-[hsl(var(--semantic-warning))] text-center font-medium tracking-wider uppercase">
                   Sample Data
                 </div>
               )}
@@ -360,8 +344,8 @@ export default function Sidebar() {
               <div className="flex items-center justify-between gap-2 px-1 pb-1">
                 <PrivacyToggle collapsed={false} />
                 <CurrencySelector collapsed={false} />
-                <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <div className={cn('w-1.5 h-1.5 rounded-full', marketOpen ? 'bg-green-500 animate-pulse' : 'bg-red-500')} />
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <div className={cn('w-1.5 h-1.5 rounded-full', marketOpen ? 'bg-[hsl(var(--semantic-success))] animate-pulse' : 'bg-[hsl(var(--semantic-danger))]')} />
                   <span>{marketOpen ? 'Open' : 'Closed'}</span>
                 </div>
               </div>
@@ -370,24 +354,21 @@ export default function Sidebar() {
               <Link
                 to="/settings"
                 onClick={() => setMobileOpen(false)}
-                aria-current={location.pathname === '/settings' ? 'page' : undefined}
                 className={cn(
                   'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium w-full transition-all duration-150',
-                  'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-                  location.pathname === '/settings' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                  location.pathname === '/settings' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
                 )}
               >
-                <Settings className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                <Settings className="w-4 h-4 flex-shrink-0" />
                 Settings
               </Link>
 
               {user ? (
                 /* Logged in: user card with profile + sign out */
-                <div className="rounded-lg border border-border/50 overflow-hidden">
+                <div className="rounded-xl border border-border/60 overflow-hidden bg-secondary/20">
                   <button
                     onClick={() => { navigate('/profile'); setMobileOpen(false); }}
-                    aria-label="Go to my profile"
-                    className="flex items-center gap-3 px-3 py-2.5 w-full hover:bg-secondary transition-colors text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="flex items-center gap-3 px-3 py-2.5 w-full hover:bg-accent/50 transition-colors text-left"
                   >
                     <Avatar user={user} size="xs" showRing={false} />
                     <div className="flex-1 min-w-0">
@@ -398,14 +379,14 @@ export default function Sidebar() {
                         <p className="text-[10px] text-muted-foreground truncate">{user?.email}</p>
                       )}
                     </div>
-                    <UserCircle className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" aria-hidden="true" />
+                    <UserCircle className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
                   </button>
-                  <div className="border-t border-border/50">
+                  <div className="hairline-t">
                     <button
                       onClick={() => { handleSignOut(); setMobileOpen(false); }}
-                      className="flex items-center gap-3 px-3 py-2.5 w-full text-sm text-red-400 hover:bg-red-500/10 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      className="flex items-center gap-3 px-3 py-2.5 w-full text-sm text-[hsl(var(--semantic-danger))] hover:bg-[hsl(var(--semantic-danger)/0.1)] transition-colors"
                     >
-                      <LogOut className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                      <LogOut className="w-4 h-4 flex-shrink-0" />
                       Sign Out
                     </button>
                   </div>
@@ -414,9 +395,9 @@ export default function Sidebar() {
                 /* Logged out: sign in button */
                 <button
                   onClick={() => { handleSignIn(); setMobileOpen(false); }}
-                  className="flex items-center justify-center gap-2 px-3 py-2.5 w-full rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="flex items-center justify-center gap-2 px-3 py-2.5 w-full rounded-lg text-sm font-medium bg-primary text-primary-foreground elevation-1 hover:bg-primary/90 transition-all active:scale-95"
                 >
-                  <LogIn className="w-4 h-4" aria-hidden="true" />
+                  <LogIn className="w-4 h-4" />
                   Sign In / Create Account
                 </button>
               )}
@@ -427,26 +408,26 @@ export default function Sidebar() {
 
       {/* Desktop sidebar */}
       {desktopOpen && (
-        <div id="desktop-sidebar" className="hidden lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:w-56 lg:flex lg:flex-col bg-card border-r border-border/30 z-40"
+        <div className="hidden lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:w-56 lg:flex lg:flex-col glass-chrome hairline-r z-40"
           style={{ transition: 'width 300ms cubic-bezier(0.4, 0, 0.2, 1)' }}>
 
           {/* Sidebar header */}
-          <div className="flex items-center justify-between h-14 border-b border-border/30 px-4 flex-shrink-0">
+          <div className="flex items-center justify-between h-14 hairline-b px-4 flex-shrink-0">
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Menu</span>
             <div className="flex items-center gap-2">
               {user && <Avatar user={user} size="xs" showRing={false} />}
               <button
                 onClick={() => setDesktopOpen(false)}
-                className="p-1.5 icon-hover icon-hover-bg rounded-lg text-muted-foreground transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                aria-label="Close sidebar"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors duration-150"
+                title="Close sidebar"
               >
-                <X className="w-4 h-4" aria-hidden="true" />
+                <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
           {/* Navigation */}
-          <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto min-h-0 overscroll-contain" aria-label="Main navigation">
+          <nav className="flex-1 p-3 space-y-1 overflow-y-auto min-h-0 overscroll-contain">
             {navItems.map(item => {
               const isActive = location.pathname === item.path;
               return (
@@ -454,17 +435,15 @@ export default function Sidebar() {
                   key={item.path}
                   to={item.path}
                   title={collapsed ? item.label : undefined}
-                  aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200',
-                    'relative overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                    'relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150',
                     collapsed && 'justify-center px-2',
                     isActive
-                      ? 'bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary hover:translate-x-1 hover:shadow-lg hover:glow-pulse'
+                      ? 'bg-primary/10 text-primary before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-0.5 before:rounded-full before:bg-primary'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
                   )}
                 >
-                  <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                  <item.icon className="w-4 h-4 flex-shrink-0" />
                   {!collapsed && <span>{item.label}</span>}
                 </Link>
               );
@@ -472,19 +451,18 @@ export default function Sidebar() {
           </nav>
 
           {/* Bottom utility area */}
-          <div className="p-3 border-t border-border/30 flex-shrink-0 flex flex-col gap-2">
+          <div className="p-3 hairline-t flex-shrink-0 flex flex-col gap-1.5">
             {utilityNavItems.map(item => {
               const isActive = location.pathname === item.path;
               const isPlans = item.path === '/plans';
               const cls = cn(
-                'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200',
-                'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150',
                 collapsed && 'justify-center px-2',
                 isActive
                   ? 'bg-primary/10 text-primary'
                   : isPlans
-                    ? 'text-primary/80 hover:text-primary hover:bg-primary/8 border border-primary/20 hover:border-primary/35'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                    ? 'text-primary/80 hover:text-primary hover:bg-primary/10 border border-primary/25 hover:border-primary/40'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
               );
               return item.href ? (
                 <a
@@ -495,7 +473,7 @@ export default function Sidebar() {
                   title={collapsed ? item.label : undefined}
                   className={cls}
                 >
-                  <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                  <item.icon className="w-4 h-4 flex-shrink-0" />
                   {!collapsed && <span>{item.label}</span>}
                 </a>
               ) : (
@@ -503,17 +481,16 @@ export default function Sidebar() {
                   key={item.path}
                   to={item.path}
                   title={collapsed ? item.label : undefined}
-                  aria-current={isActive ? 'page' : undefined}
                   className={cls}
                 >
-                  <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                  <item.icon className="w-4 h-4 flex-shrink-0" />
                   {!collapsed && <span>{item.label}</span>}
                 </Link>
               );
             })}
 
             {isSample && !collapsed && (
-              <div className="text-[9px] px-2 py-1 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400 text-center font-medium tracking-wider uppercase">
+              <div className="text-[9px] px-2 py-1 rounded-md bg-[hsl(var(--semantic-warning)/0.1)] border border-[hsl(var(--semantic-warning)/0.25)] text-[hsl(var(--semantic-warning))] text-center font-medium tracking-wider uppercase">
                 Sample Data
               </div>
             )}
@@ -525,7 +502,7 @@ export default function Sidebar() {
               className="flex items-center justify-center gap-2 text-xs text-muted-foreground"
               title={marketOpen ? 'US markets are open until 4:00 PM ET.' : 'US markets are closed. Mon–Fri 9:30 AM–4:00 PM ET.'}
             >
-              <div className={cn('w-2 h-2 rounded-full flex-shrink-0', marketOpen ? 'bg-green-500 animate-pulse' : 'bg-red-500')} />
+              <div className={cn('w-2 h-2 rounded-full flex-shrink-0', marketOpen ? 'bg-[hsl(var(--semantic-success))] animate-pulse' : 'bg-[hsl(var(--semantic-danger))]')} />
               {!collapsed && <span>{marketOpen ? 'Markets Open' : 'Markets Closed'}</span>}
             </div>
 
@@ -550,16 +527,14 @@ export default function Sidebar() {
                 <Link
                   to="/settings"
                   title={collapsed ? 'Settings' : undefined}
-                  aria-current={location.pathname === '/settings' ? 'page' : undefined}
                   className={cn(
                     'flex items-center justify-center gap-2.5 w-full px-2.5 py-2 rounded-lg text-sm font-medium transition-colors mb-1',
-                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                     location.pathname === '/settings'
                       ? 'bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
                   )}
                 >
-                  <Settings className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                  <Settings className="w-4 h-4 flex-shrink-0" />
                   {!collapsed && <span>Settings</span>}
                 </Link>
               )}
@@ -568,14 +543,10 @@ export default function Sidebar() {
                 /* Logged in: clickable account button */
                 <button
                   onClick={() => setProfileOpen(p => !p)}
-                  aria-label="Account menu"
-                  aria-expanded={profileOpen}
-                  aria-haspopup="menu"
                   className={cn(
                     'flex items-center gap-2.5 w-full px-2.5 py-2 rounded-lg transition-colors',
-                    'hover:bg-secondary border border-transparent hover:border-border/50',
-                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-                    profileOpen && 'bg-secondary border-border/50',
+                    'hover:bg-accent/50 border border-transparent hover:border-border/60',
+                    profileOpen && 'bg-accent/50 border-border/60',
                     collapsed && 'justify-center'
                   )}
                 >
@@ -590,7 +561,7 @@ export default function Sidebar() {
                           <p className="text-[10px] text-muted-foreground/70 truncate">{user?.email}</p>
                         )}
                       </div>
-                      <ChevronUp className={cn('w-3.5 h-3.5 text-muted-foreground flex-shrink-0 transition-transform duration-200', !profileOpen && 'rotate-180')} aria-hidden="true" />
+                      <ChevronUp className={cn('w-3.5 h-3.5 text-muted-foreground flex-shrink-0 transition-transform duration-200', !profileOpen && 'rotate-180')} />
                     </>
                   )}
                 </button>
@@ -600,12 +571,11 @@ export default function Sidebar() {
                   onClick={handleSignIn}
                   className={cn(
                     'flex items-center justify-center gap-2 w-full px-3 py-2 rounded-lg text-sm font-medium transition-all',
-                    'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95',
-                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                    'bg-primary text-primary-foreground elevation-1 hover:bg-primary/90 active:scale-95',
                     collapsed && 'px-2'
                   )}
                 >
-                  <LogIn className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                  <LogIn className="w-4 h-4 flex-shrink-0" />
                   {!collapsed && <span>Sign In</span>}
                 </button>
               )}

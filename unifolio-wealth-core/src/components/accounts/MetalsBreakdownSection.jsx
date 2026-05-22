@@ -48,30 +48,31 @@ export default function MetalsBreakdownSection({ customAssets }) {
 
   return (
     <div className="space-y-4">
+      <h2 className="text-sm font-semibold text-foreground">Precious Metals</h2>
       {/* Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Total Metals</p>
-          <p className="text-2xl font-bold font-mono mt-2">
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <p className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Total Metals</p>
+          <p className="text-2xl font-semibold font-mono tabular-nums mt-1.5">
             {privacyMode ? PM : formatCurrency(totalMetalValue)}
           </p>
-          <p className="text-[10px] text-muted-foreground mt-1">{metalAssets.length} asset{metalAssets.length > 1 ? 's' : ''}</p>
+          <p className="text-[10px] text-muted-foreground/60 mt-1">{metalAssets.length} asset{metalAssets.length > 1 ? 's' : ''}</p>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Total Melt Value</p>
-          <p className="text-2xl font-bold font-mono mt-2">
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <p className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Total Melt Value</p>
+          <p className="text-2xl font-semibold font-mono tabular-nums mt-1.5">
             {privacyMode ? PM : formatCurrency(totalMeltValue)}
           </p>
           {totalMeltValue > 0 && (
-            <p className="text-[10px] text-muted-foreground mt-1">
+            <p className="text-[10px] text-muted-foreground/60 mt-1">
               Spot value: {privacyMode ? PM : `${((totalMetalValue / totalMeltValue - 1) * 100).toFixed(1)}%`}
             </p>
           )}
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">By Metal Type</p>
+        <div className="glass-panel rounded-xl p-4">
+          <p className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">By Metal Type</p>
           <div className="mt-2 space-y-1">
             {Object.entries(metalsByType).map(([type, metals]) => (
               <div key={type} className="flex items-center justify-between text-[11px]">

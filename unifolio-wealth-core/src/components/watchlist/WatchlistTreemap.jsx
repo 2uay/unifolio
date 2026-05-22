@@ -240,8 +240,11 @@ export default function WatchlistTreemap({ items, height = 520 }) {
 
   if (!items.length) {
     return (
-      <div className="flex items-center justify-center h-48 text-muted-foreground text-sm">
-        No securities to display.
+      <div className="glass-panel rounded-2xl flex flex-col items-center justify-center h-48 text-center px-6">
+        <p className="text-sm font-semibold text-foreground">No securities to display</p>
+        <p className="mt-1 text-xs text-muted-foreground max-w-xs leading-relaxed">
+          Add securities to this watchlist, or pick one from Explore below, to see the sector treemap.
+        </p>
       </div>
     );
   }
@@ -249,7 +252,7 @@ export default function WatchlistTreemap({ items, height = 520 }) {
   return (
     <div
       ref={containerRef}
-      className="relative w-full bg-card rounded-xl border border-border overflow-hidden"
+      className="relative w-full glass-panel rounded-2xl overflow-hidden"
       style={{ height: dims.h }}
     >
       {/* Sector header labels */}

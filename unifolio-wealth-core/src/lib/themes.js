@@ -2197,6 +2197,7 @@ export const themes = {
   rainbow: {
     name: "Rainbow",
     description: "Full chromatic spectrum, multi-color wave field",
+    rainbowCycle: true,
     chartColors: ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#8b5cf6', '#ec4899', '#3b82f6'],
     swatches: ['#0a0a0a', '#ef4444', '#22c55e', '#3b82f6'],
     colors: {
@@ -2615,7 +2616,7 @@ export const themes = {
   // These themes use ThemeContext's living animation loop to shift hues over time.
   prismatica: {
     name: 'Prismatica', description: 'Full-spectrum living rainbow — hues cycle through all 360°',
-    isLiving: true, logoEnergy: 'high',
+    isLiving: true, rainbowCycle: true, logoEnergy: 'high',
     living: { primaryBaseHue: 0, shiftSpeed: 18, saturation: 88, lightness: 60, chartHueOffsets: [0,45,90,135,180,225,270,315], chartSat: 85, chartLight: 58 },
     chartColors: ['#f87171','#fb923c','#facc15','#4ade80','#38bdf8','#818cf8','#e879f9','#f9a8d4'],
     swatches: ['#f87171','#4ade80','#38bdf8','#818cf8'],
@@ -2696,7 +2697,7 @@ export const themes = {
   plasmaVortex: {
     name: 'Plasma Vortex',
     description: 'Cyan, magenta, and yellow locked 120° apart — CMY plasma formation rotating at 15°/s',
-    pro: true, isLiving: true, logoEnergy: 'high',
+    pro: true, isLiving: true, rainbowCycle: true, logoEnergy: 'high',
     living: { primaryBaseHue: 180, shiftSpeed: 15, saturation: 96, lightness: 58,
       chartHueOffsets: [0, 15, 345, 120, 135, 240, 255, 330], chartSat: 93, chartLight: 60,
       ringOffset: 120, accentOffset: 240 },
@@ -2718,7 +2719,7 @@ export const themes = {
   hyperChrome: {
     name: 'Hyper Chrome',
     description: 'Steel blue, indigo, and teal — a cool metallic triad that shimmers and modulates',
-    pro: true, isLiving: true, logoEnergy: 'high',
+    pro: true, isLiving: true, rainbowCycle: true, logoEnergy: 'high',
     living: { primaryBaseHue: 215, shiftSpeed: 0.6, saturation: 96, lightness: 58,
       chartHueOffsets: [0, 20, 40, 325, 310, 295, 340, 55], chartSat: 94, chartLight: 60,
       ringOffset: 40, accentOffset: 325, oscillateRange: 22 },
@@ -2795,7 +2796,7 @@ export const themes = {
   prismBreak: {
     name: 'Prism Break',
     description: 'CMY tri-color formation spinning at 25°/s — at every moment exactly three perfect colours, forever',
-    pro: true, isLiving: true, logoEnergy: 'high',
+    pro: true, isLiving: true, rainbowCycle: true, logoEnergy: 'high',
     living: { primaryBaseHue: 180, shiftSpeed: 25, saturation: 100, lightness: 58,
       chartHueOffsets: [0, 15, 345, 120, 135, 240, 255, 105], chartSat: 100, chartLight: 60,
       ringOffset: 120, accentOffset: 240 },
@@ -2892,9 +2893,60 @@ export const themes = {
       "--sidebar-foreground": "45 40% 72%",
     },
   },
+  // ── DEFAULT — Liquid Glass / Hyperclean Finance ────────────────────
+  // A refined graphite-charcoal base with frosted translucent surfaces,
+  // hairline borders and a single calm cobalt accent. Built to read like
+  // an institutional private-wealth dashboard: quiet, deep, trustworthy.
+  // Saturated green/red are reserved strictly for --gain / --loss.
+  liquidglass: {
+    name: "Liquid Glass",
+    description: "The Unifolio default — frosted graphite glass with a calm cobalt accent",
+    tags: ['dark', 'default', 'minimal', 'institutional', 'premium', 'clean', 'glass'],
+    glassSurfaces: true, // hint to renderers: surfaces are translucent/frosted
+    chartColors: ['#6ea8fe', '#7c8aa3', '#5ec8b8', '#c0a36e', '#a78bfa', '#7fb5d6', '#d99a8e', '#9aa7b8'],
+    swatches: ['#101317', '#6ea8fe', '#5ec8b8', '#7c8aa3'],
+    colors: {
+      // Deep refined graphite — near-neutral, a whisper of cool blue.
+      "--background": "222 16% 6%",
+      "--foreground": "215 18% 92%",
+      // Frosted card surfaces: a half-step lighter than the base so panels
+      // float; UI layers can add backdrop-blur on top of these tokens.
+      "--card": "220 14% 9%",
+      "--card-foreground": "215 18% 92%",
+      "--popover": "221 15% 11%",
+      "--popover-foreground": "215 18% 92%",
+      // One calm premium accent — a restrained cobalt, not electric.
+      "--primary": "214 90% 64%",
+      "--primary-foreground": "222 30% 8%",
+      "--secondary": "220 13% 13%",
+      "--secondary-foreground": "215 16% 80%",
+      "--muted": "220 12% 14%",
+      "--muted-foreground": "217 11% 56%",
+      "--accent": "218 14% 17%",
+      "--accent-foreground": "215 18% 94%",
+      "--destructive": "0 62% 52%",
+      "--destructive-foreground": "0 0% 100%",
+      // Soft hairline borders — low-contrast, slightly cool.
+      "--border": "218 13% 17%",
+      "--input": "218 13% 18%",
+      "--ring": "214 90% 64%",
+      // Muted, layered chart palette — desaturated jewel tones that sit
+      // calmly on the graphite base without ever shouting.
+      "--chart-1": "214 90% 68%",
+      "--chart-2": "218 10% 58%",
+      "--chart-3": "169 48% 58%",
+      "--chart-4": "38 44% 60%",
+      "--chart-5": "255 65% 74%",
+      // Reserved saturated semantics — the only loud colors in the theme.
+      "--gain": "152 58% 48%",
+      "--loss": "356 66% 58%",
+      "--sidebar-background": "224 17% 5%",
+      "--sidebar-foreground": "215 15% 78%",
+    },
+  },
   };
 
-export const DEFAULT_THEME = 'royalpurple';
+export const DEFAULT_THEME = 'liquidglass';
 
 // Tags for themes that don't define their own `tags` field
 const THEME_TAGS_MAP = {

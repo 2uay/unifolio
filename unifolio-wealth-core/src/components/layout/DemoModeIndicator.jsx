@@ -11,11 +11,11 @@ export default function DemoModeIndicator({ collapsed }) {
 
   return (
     <div className={cn(
-      'flex items-center gap-2 text-xs text-muted-foreground px-2 py-1.5 rounded',
+      'flex items-center gap-2 text-xs text-muted-foreground px-2 py-1.5 rounded-md',
       collapsed && 'justify-center px-1'
     )}>
-      <div className="w-1.5 h-1.5 rounded-full bg-amber-500/60 flex-shrink-0" />
-      {!collapsed && <span className="text-amber-600">Demo Mode</span>}
+      <div className="w-1.5 h-1.5 rounded-full bg-[hsl(var(--semantic-warning)/0.7)] flex-shrink-0" />
+      {!collapsed && <span className="text-[hsl(var(--semantic-warning))]">Demo Mode</span>}
     </div>
   );
 }

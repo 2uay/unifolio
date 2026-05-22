@@ -169,7 +169,7 @@ export default function TransactionAIAssistant() {
   };
 
   return (
-    <div className="rounded-xl border border-border bg-card/60 overflow-hidden">
+    <div className="glass-panel rounded-2xl overflow-hidden">
       {/* Collapsed header / expand toggle */}
       <button
         type="button"

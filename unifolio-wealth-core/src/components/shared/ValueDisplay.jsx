@@ -89,23 +89,23 @@ export function StatCard({ title, value, subtitle, icon: Icon, trend, trendLabel
   const displayValue = (sensitive && privacyMode) ? <span className="tracking-widest text-muted-foreground/50">{CURRENCY_MASK}</span> : value;
 
   return (
-    <div className="stat-card-hover bg-card rounded-lg border border-border/40 p-3 sm:p-4">
+    <div className="stat-card-hover glass-panel rounded-xl p-3.5 sm:p-4">
       <div className="flex items-start justify-between gap-2">
-        <div className="space-y-0.5 min-w-0">
-          <p className="text-[9px] sm:text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">{title}</p>
-          <p className="text-base sm:text-lg md:text-xl font-semibold font-mono tabular-nums truncate text-foreground">{displayValue}</p>
-          {subtitle && <p className="text-[8px] sm:text-xs text-muted-foreground/60">{subtitle}</p>}
+        <div className="space-y-1 min-w-0">
+          <p className="text-[9px] sm:text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">{title}</p>
+          <p className="text-lg sm:text-xl md:text-2xl font-semibold font-mono tabular-nums truncate text-foreground leading-tight">{displayValue}</p>
+          {subtitle && <p className="text-[9px] sm:text-xs text-muted-foreground/60">{subtitle}</p>}
         </div>
         {Icon && (
-          <div className="p-1 rounded flex-shrink-0 opacity-60">
-            <Icon className="w-3 h-3 sm:w-4 sm:h-4 text-muted-foreground" />
+          <div className="p-1.5 rounded-lg flex-shrink-0 bg-secondary/50 text-muted-foreground/70">
+            <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
         )}
       </div>
       {trend !== undefined && trend !== null && (
-        <div className="mt-1.5 sm:mt-2 flex items-center gap-1">
-          <PnlValue value={trend} isCurrency={false} className="text-[8px] sm:text-xs" />
-          {trendLabel && <span className="text-[8px] sm:text-xs text-muted-foreground/60">{trendLabel}</span>}
+        <div className="mt-2 flex items-center gap-1">
+          <PnlValue value={trend} isCurrency={false} className="text-[9px] sm:text-xs" />
+          {trendLabel && <span className="text-[9px] sm:text-xs text-muted-foreground/60">{trendLabel}</span>}
         </div>
       )}
     </div>

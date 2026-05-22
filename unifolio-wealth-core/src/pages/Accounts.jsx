@@ -343,21 +343,21 @@ export default function Accounts() {
       />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Total Deposited</p>
-          <p className="text-lg font-bold font-mono mt-1">{privacyMode ? PM : formatCurrency(convertedDeposited)}</p>
-          <p className="text-xs text-muted-foreground mt-1">External cash in</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <p className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Total Deposited</p>
+          <p className="text-xl font-semibold font-mono tabular-nums mt-1">{privacyMode ? PM : formatCurrency(convertedDeposited)}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">External cash in</p>
         </div>
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Net Contributions</p>
-          <p className="text-lg font-bold font-mono mt-1">{privacyMode ? PM : formatCurrency(convertedNetContributions)}</p>
-          <p className="text-xs text-muted-foreground mt-1">Deposits minus withdrawals</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <p className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Net Contributions</p>
+          <p className="text-xl font-semibold font-mono tabular-nums mt-1">{privacyMode ? PM : formatCurrency(convertedNetContributions)}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">Deposits minus withdrawals</p>
         </div>
         {Object.entries(typeTotals).slice(0, 2).map(([type, total]) => (
-          <div key={type} className="bg-card rounded-xl border border-border p-4">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{type}</p>
-            <p className="text-lg font-bold font-mono mt-1">{privacyMode ? PM : formatCurrency(total)}</p>
-            <p className="text-xs text-muted-foreground mt-1">{safeAccounts.filter(a => (a.account_type ?? a.type ?? 'Account') === type).length} account(s)</p>
+          <div key={type} className="glass-panel stat-card-hover rounded-xl p-4">
+            <p className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">{type}</p>
+            <p className="text-xl font-semibold font-mono tabular-nums mt-1">{privacyMode ? PM : formatCurrency(total)}</p>
+            <p className="text-xs text-muted-foreground/60 mt-1">{safeAccounts.filter(a => (a.account_type ?? a.type ?? 'Account') === type).length} account(s)</p>
           </div>
         ))}
       </div>
@@ -373,8 +373,8 @@ export default function Accounts() {
           ? 'This connection will expire soon. Reconnect to keep your data syncing.'
           : 'This connection is in an error state and stopped syncing.';
         return (
-          <div key={instId} className="rounded-2xl border border-border bg-card/70 overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 px-4 py-4">
+          <div key={instId} className="glass-panel rounded-2xl overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 hairline-b px-4 py-4">
               <div className="flex items-center gap-3">
                 <InstitutionLogo institution={inst} id={instId} size="lg" />
                 <div>
@@ -512,8 +512,8 @@ export default function Accounts() {
       })}
 
       {customAssets.length > 0 && (
-        <div className="rounded-2xl border border-border bg-card/70 overflow-hidden">
-          <div className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-4">
+        <div className="glass-panel rounded-2xl overflow-hidden">
+          <div className="flex items-center justify-between gap-3 hairline-b px-4 py-4">
             <div>
               <h2 className="font-semibold">Custom Assets</h2>
               <p className="text-xs text-muted-foreground">Manually tracked assets, cards, metals, and private holdings.</p>

@@ -19,21 +19,21 @@ const CURRENT_YEAR = new Date().getFullYear();
 
 function InfoBadge({ children }) {
   return (
-    <div className="flex items-start gap-2 rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2.5">
-      <Info className="h-3.5 w-3.5 mt-0.5 text-blue-400 flex-shrink-0" />
-      <p className="text-[11px] text-blue-400">{children}</p>
+    <div className="flex items-start gap-2 rounded-xl border border-[hsl(var(--semantic-info)/0.28)] bg-[hsl(var(--semantic-info)/0.08)] px-3.5 py-2.5">
+      <Info className="h-3.5 w-3.5 mt-0.5 text-[hsl(var(--semantic-info))] flex-shrink-0" />
+      <p className="text-[11px] text-[hsl(var(--semantic-info))] leading-relaxed">{children}</p>
     </div>
   );
 }
 
 function StatCard({ label, value, sub, color, icon: Icon }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
+    <div className="glass-panel stat-card-hover rounded-xl p-4">
       <div className="flex items-center gap-2 mb-2">
         <Icon className={cn('h-4 w-4', color)} />
-        <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">{label}</span>
+        <span className="text-[11px] text-muted-foreground uppercase tracking-wider font-medium">{label}</span>
       </div>
-      <p className={cn('text-xl font-bold font-mono', color)}>{value}</p>
+      <p className={cn('text-2xl font-bold font-mono tabular-nums', color)}>{value}</p>
       {sub && <p className="text-[11px] text-muted-foreground mt-1">{sub}</p>}
     </div>
   );
@@ -47,8 +47,8 @@ function YearSection({ data, privacyMode, realizedPositions, accounts }) {
   const glColor = data.netTaxableGain >= 0 ? 'text-emerald-400' : 'text-red-400';
 
   return (
-    <div className="rounded-xl border border-border bg-card overflow-hidden">
-      <div className="px-5 py-4 border-b border-border/30 flex flex-wrap items-center gap-4">
+    <div className="glass-panel rounded-2xl overflow-hidden">
+      <div className="px-5 py-4 hairline-b flex flex-wrap items-center gap-4">
         <div className="flex items-center gap-2">
           <span className="text-lg font-bold text-foreground">{data.year}</span>
           {data.year === CURRENT_YEAR && (
@@ -205,7 +205,7 @@ function ACBTable({ privacyMode, holdings, transactions }) {
   const acbData = useMemo(() => Object.values(calcACBByTicker(holdings, transactions)).filter(e => e.totalShares > 0 && e.acb > 0), [holdings, transactions]);
 
   return (
-    <div className="rounded-xl border border-border bg-card overflow-hidden">
+    <div className="glass-panel rounded-2xl overflow-hidden">
       <button
         type="button"
         className="flex w-full items-center gap-2.5 px-5 py-4 text-left hover:bg-secondary/20 transition-colors"
@@ -340,10 +340,14 @@ export default function TaxReport() {
 
       {/* Per-year sections */}
       {taxSummary.length === 0 ? (
-        <div className="rounded-xl border border-border/40 bg-card/50 px-6 py-12 text-center">
-          <FileText className="h-8 w-8 text-muted-foreground/30 mx-auto mb-3" />
-          <p className="text-sm text-muted-foreground">No realized positions found.</p>
-          <p className="text-xs text-muted-foreground/60 mt-1">Import transactions or sell positions to generate a tax report.</p>
+        <div className="glass-panel rounded-2xl px-6 py-12 text-center">
+          <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <FileText className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-semibold text-foreground">No realized positions yet</h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
+            Import transactions or close positions to generate capital gains, dividend, and ACB reporting.
+          </p>
         </div>
       ) : (
         <div className="space-y-3">

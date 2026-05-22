@@ -48,7 +48,7 @@ export default function ProfilePictureSection() {
 
   return (
     <>
-      <div className="bg-card rounded-xl border border-border p-3 sm:p-5 md:p-6 space-y-4">
+      <div className="glass-panel rounded-2xl p-3 sm:p-5 md:p-6 space-y-4">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
           <Upload className="w-3 h-3 sm:w-4 sm:h-4" />
           Profile Picture
