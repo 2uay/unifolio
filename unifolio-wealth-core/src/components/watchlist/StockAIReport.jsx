@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Sparkles, Loader2, RefreshCw, ChevronDown, ChevronUp } from 'lucide-react';
 import { getSavedReport, generateReport } from '@/lib/aiReports';
-import { cn } from '@/lib/utils';
 
 function ReportSection({ title, content, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen);

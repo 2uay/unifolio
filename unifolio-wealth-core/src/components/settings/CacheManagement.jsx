@@ -1,8 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Archive, Download, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import CacheStatusBadge from '@/components/cache/CacheStatusBadge';
-import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 
 export default function CacheManagement() {

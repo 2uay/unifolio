@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Info, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X } from 'lucide-react';
 import { calcTrueExposure, getHeldETFs, buildEtfXRay } from '@/lib/etfOverlapEngine';
 import { calcHealthScore } from '@/lib/healthScore';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
-import { safeNumber, safeDivide } from '@/lib/safeNum';
+import { safeNumber } from '@/lib/safeNum';
 import PageHeader from '@/components/shared/PageHeader';
 import { cn } from '@/lib/utils';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';

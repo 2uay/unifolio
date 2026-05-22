@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, AlertCircle, CheckCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import {
   DEBT_TYPES,
-  LOAN_TYPES,
   PAYMENT_PROVIDERS,
-  CONNECTION_STATUSES,
 } from '@/lib/debtEngine';
 
 const DEBT_TYPE_CONFIG = {

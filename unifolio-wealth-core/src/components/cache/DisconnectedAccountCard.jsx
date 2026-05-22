@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { MoreVertical, Eye, Download, Trash2, Link2, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import CacheStatusBadge from '@/components/cache/CacheStatusBadge';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
-import { cn } from '@/lib/utils';
 import {
   DropdownMenu,
   DropdownMenuContent,
