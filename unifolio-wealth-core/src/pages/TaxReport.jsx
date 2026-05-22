@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  TrendingUp, TrendingDown, AlertTriangle, Download,
+  TrendingUp, AlertTriangle, Download,
   DollarSign, Receipt, FileText, ChevronDown, ChevronUp,
   Shield, Info,
 } from 'lucide-react';
@@ -8,7 +8,7 @@ import PageHeader from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { calcTaxSummary, calcACBByTicker, exportT5008CSV } from '@/lib/taxEngine';
-import { formatCurrency, PnlValue } from '@/components/shared/ValueDisplay';
+import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';

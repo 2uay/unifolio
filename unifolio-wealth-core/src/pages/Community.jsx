@@ -1,5 +1,5 @@
 import React from 'react';
-import { MessageCircle, Users, Megaphone, Bug, Lightbulb, HelpCircle } from 'lucide-react';
+import { Megaphone, Bug, Lightbulb, HelpCircle } from 'lucide-react';
 
 const DISCORD_URL = 'https://discord.gg/K5BzxfbUBT';
 

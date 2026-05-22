@@ -10,7 +10,7 @@ import {
   ResponsiveContainer, CartesianGrid
 } from 'recharts';
 import {
-  generateOHLC, applyIndicators, ALL_INDICATORS
+  generateOHLC
 } from '@/lib/chartEngine.js';
 
 const THEME_COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];

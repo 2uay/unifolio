@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
-import { TrendingUp, TrendingDown, Plus, BarChart3, Calendar, DollarSign, Eye, Lock } from 'lucide-react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import React from 'react';
+import { TrendingUp, TrendingDown, BarChart3, DollarSign, Eye } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import PageHeader from '@/components/shared/PageHeader';
-import { Button } from '@/components/ui/button';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { formatCurrency, PnlValue, StatCard } from '@/components/shared/ValueDisplay';

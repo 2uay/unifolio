@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useTheme } from '@/lib/ThemeContext';
 import { generateMonochromeTheme } from '@/lib/themes';
 import { Button } from '@/components/ui/button';
-import { RotateCcw, Save, Check } from 'lucide-react';
+import { RotateCcw, Save } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const PRESET_COLORS = [

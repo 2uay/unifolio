@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, TrendingDown, AlertCircle, PieChart, Zap } from 'lucide-react';
+import { Plus, AlertCircle, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import PageHeader from '@/components/shared/PageHeader';
 import DebtEntryModal from '@/components/debts/DebtEntryModal';
@@ -13,7 +13,6 @@ import {
   calculateCreditUtilization,
   findHighestInterestDebt,
   findUpcomingPayments,
-  calculateDebtToAssetRatio,
 } from '@/lib/debtEngine';
 
 export default function DebtsAndBalances() {
