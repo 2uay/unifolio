@@ -276,3 +276,24 @@ This is the queue the `/next-task` command works through. Run it on a loop
 - [ ] **T17 — Accessibility pass on sidebar + topbar.**
   Keyboard navigation, visible focus rings, and `aria-label`s on icon-only
   controls in `src/components/layout/`. No visual regressions.
+
+## Tier X — Discovery (self-generates more work)
+
+- [ ] **DX1 — Improvement-discovery audit.**
+  Broad audit — architecture/scalability, performance, product/UX, code
+  quality, cohesion — producing a prioritized `docs/IMPROVEMENTS.md` of 15-30
+  concrete, well-scoped improvement tasks (each with area, why, effort, file
+  refs). Discovery only — no app-code changes. Findings feed back into this
+  backlog.
+
+## Tier INT — Integration & deploy
+
+- [ ] **INT — Integrate completed task branches into one cohesive PR.**
+  Create an integration branch off `main`; merge in each `claude/auto/*` branch
+  that has an open PR — the V1->V2->V3->V4 chain first (already stacked), then
+  the independent task branches — resolving conflicts conservatively. Get
+  `npm run build` and `npm run test` passing on the combined result. Open ONE
+  draft PR titled "[auto] INT: Integrated release" to `main`. Do NOT merge it —
+  it is the owner's one-click production deploy; Vercel preview-deploys the
+  branch for a live look first. If a conflict resolution is genuinely ambiguous,
+  choose the safer option and flag it in the PR body.

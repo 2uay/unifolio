@@ -7,8 +7,18 @@ Complete exactly ONE task from the autonomous backlog, then stop.
 ## Steps
 
 1. **Pick the task.** Read `BACKLOG.md` at the repo root. Find the FIRST task
-   that is unchecked `[ ]` and is NOT marked `🚧 BLOCKED`. If there is none,
-   output `Backlog clear — nothing to do` and STOP. Do not invent work.
+   that is unchecked `[ ]` and is NOT marked `🚧 BLOCKED`.
+   - If one exists, continue to step 2.
+   - If NONE exists, do a **replenish pass** instead, so the loop never idles:
+     review `docs/BUG-AUDIT.md`, `docs/CALC-AUDIT.md`, and `docs/IMPROVEMENTS.md`
+     (if present) for findings not yet turned into tasks, and scan the codebase
+     for genuine, high-value improvements aligned with Unifolio's direction —
+     an institution-grade fintech product: correctness, reliability, security,
+     performance, UX polish, and new user-facing value. Append 4-6 concrete,
+     well-scoped `[ ]` tasks to `BACKLOG.md` (real, specific work — never
+     filler), plus one fresh `INT` integration task at the very end. Commit
+     `BACKLOG.md` to `main`, output `Backlog replenished`, and STOP — the next
+     run executes the new tasks.
 
 2. **Start clean.** `git checkout main && git pull`. Then create a branch named
    `claude/auto/<task-id>-<short-slug>` (e.g. `claude/auto/t01-vitest`).
