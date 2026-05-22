@@ -311,7 +311,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   or ACB calculation logic beyond the rate source.
   **Files:** `src/components/transactions/TaxExportModal.jsx`, `src/lib/exchangeRates.js`
 
-- [ ] **I04 — Clear app localStorage on logout (IMPROVEMENTS I04, security/privacy).**
+- [x] **I04 — Clear app localStorage on logout (IMPROVEMENTS I04, security/privacy).**
   `src/lib/AuthContext.jsx` wipes Supabase auth tokens on sign-out but leaves
   stock notes, cached price data, and user preferences on disk. On a shared device
   the next person can read these via DevTools. Fix: on the `supabase.auth.signOut()`

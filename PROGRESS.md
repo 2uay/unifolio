@@ -298,3 +298,21 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 **Decisions for future runs:**
 - The fallback constant `FX_CAD_USD_FALLBACK = 0.7246` is retained only as a last-resort when the context has not yet loaded rates (e.g., on first render before the async fetch completes). In practice `CurrencyContext` fetches on mount so the fallback is rarely used.
 - Build passes, 0 lint errors, 120/120 tests passing.
+
+---
+
+### 2026-05-22 — I04: Clear app localStorage on logout
+
+**Task:** I04 — Clear app localStorage on logout (IMPROVEMENTS I04, security/privacy)
+
+**Changes:**
+- `src/lib/AuthContext.jsx`:
+  - Added `clearAppLocalStorage()` function that removes all localStorage keys with a `unifolio_` prefix (covers stock notes, price/FX/profile/benchmark/AI-report caches, theme prefs, import history, column config, etc.) plus three non-prefixed app keys (`chartLayout`, `holdings_heatmap_enabled`, `holdings_heatmap_mode`).
+  - Called `clearAppLocalStorage()` in the `logout` function's `finally` block, immediately after `clearSupabaseAuthStorage()`.
+  - Supabase auth tokens are already handled by the existing `clearSupabaseAuthStorage`; the new function targets only app-owned keys.
+
+**Decisions for future runs:**
+- `unifolio_remembered_email` (the "Remember me" email) is cleared. This is correct: on a shared device that key contains the user's email address.
+- Theme prefs (`unifolio_default_theme`, `unifolio_mono_color`) are also cleared. The next user gets the default Liquid Glass theme, which is acceptable.
+- Caches (prices, FX, benchmarks, listings, profiles) are also cleared. They are refetched on next sign-in with no visible impact.
+- Build passes, 0 lint errors, 120/120 tests passing.

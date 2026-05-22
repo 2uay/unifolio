@@ -29,6 +29,24 @@ function clearSupabaseAuthStorage() {
   clearStore(window.sessionStorage);
 }
 
+// On logout, remove all app-owned localStorage entries so a subsequent user
+// on a shared device cannot read stock notes, cached prices, or preferences
+// via DevTools. Supabase auth tokens are handled by clearSupabaseAuthStorage.
+function clearAppLocalStorage() {
+  if (typeof window === 'undefined') return;
+  try {
+    Object.keys(window.localStorage)
+      .filter(key => key.startsWith('unifolio_'))
+      .forEach(key => window.localStorage.removeItem(key));
+    // Non-prefixed keys written by the app
+    ['chartLayout', 'holdings_heatmap_enabled', 'holdings_heatmap_mode'].forEach(key =>
+      window.localStorage.removeItem(key),
+    );
+  } catch {
+    // Best-effort; does not affect sign-out correctness.
+  }
+}
+
 function getSignupRedirectUrl() {
   if (typeof window === 'undefined') return undefined;
   return `${window.location.origin}/?auth_action=signup`;
@@ -376,6 +394,7 @@ export const AuthProvider = ({ children }) => {
       console.warn('[Auth] Sign out did not complete cleanly; clearing local session:', error?.message || error);
     } finally {
       clearSupabaseAuthStorage();
+      clearAppLocalStorage();
       setUser(null);
       setIsAuthenticated(false);
       setIsDemoMode(false);
