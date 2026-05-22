@@ -316,3 +316,21 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - Theme prefs (`unifolio_default_theme`, `unifolio_mono_color`) are also cleared. The next user gets the default Liquid Glass theme, which is acceptable.
 - Caches (prices, FX, benchmarks, listings, profiles) are also cleared. They are refetched on next sign-in with no visible impact.
 - Build passes, 0 lint errors, 120/120 tests passing.
+
+---
+
+### 2026-05-22 — I21: Replace `dangerouslySetInnerHTML` in chart.jsx with CSS custom properties
+
+**Task:** I21 — Replace `dangerouslySetInnerHTML` in chart.jsx with CSS custom properties (IMPROVEMENTS I21, security)
+
+**Changes:**
+- `src/components/ui/chart.jsx`:
+  - Removed the `THEMES` constant (was only used by `ChartStyle`).
+  - Replaced the `ChartStyle` component body (which injected a `<style dangerouslySetInnerHTML>` element) with a no-op `() => null`. Kept the export so external callers don't break.
+  - Removed `<ChartStyle>` render from `ChartContainer`.
+  - Added a `colorVars` `useMemo` in `ChartContainer` that builds a `{ '--color-key': value }` object from the config entries — preferring `itemConfig.color` over `itemConfig.theme?.light`.
+  - Merged `colorVars` and the caller's `style` prop into the container div's `style` attribute (`style={{ ...colorVars, ...style }}`).
+
+**Decisions for future runs:**
+- Dark-mode theme variant (`itemConfig.theme?.dark`) is not applied via this approach because the app uses CSS custom-property-based theming at the root level (not `.dark` class switching), so the dark chart-color variants were never actually applied in the first place.
+- Build passes, 0 lint errors, 120/120 tests passing.

@@ -321,7 +321,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   itself (those are cleared by Supabase). Verify sign-in still works normally after.
   **Files:** `src/lib/AuthContext.jsx`
 
-- [ ] **I21 — Replace `dangerouslySetInnerHTML` in chart.jsx with CSS custom properties (IMPROVEMENTS I21, security).**
+- [x] **I21 — Replace `dangerouslySetInnerHTML` in chart.jsx with CSS custom properties (IMPROVEMENTS I21, security).**
   `src/components/ui/chart.jsx` lines ~61-75 inject chart colour variables via a
   `<style>` element using `dangerouslySetInnerHTML`. While currently safe (colours
   come from hardcoded theme tokens), any future path that allows user-supplied
