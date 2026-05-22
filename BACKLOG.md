@@ -21,7 +21,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier V — Visual Identity Overhaul (HIGHEST PRIORITY)
 
-- [ ] **V1 — New default theme + theme-system overhaul.**
+- [x] **V1 — New default theme + theme-system overhaul.** (PR #23)
   In one coherent PR:
   - In `src/lib/themes.js`, add a new theme `liquidglass` — an "Apple Liquid
     Glass / Hyperclean Finance" aesthetic: refined, institution-grade, premium,
