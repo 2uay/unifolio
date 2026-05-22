@@ -51,7 +51,9 @@
     --sidebar-border: 225 15% 12%;
     --sidebar-ring: 217 91% 60%;
     --font-mono: 'Roboto Mono', 'JetBrains Mono', 'IBM Plex Mono', 'SF Mono', monospace;
-    --font-sans: 'Roboto Mono', 'JetBrains Mono', 'IBM Plex Mono', 'SF Mono', monospace;
+    /* Clean geometric sans for body/UI text — Geist (already imported above).
+       Numbers/tickers still use --font-mono. */
+    --font-sans: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --gain: 142 71% 45%;
     --loss: 0 72% 51%;
     --semantic-success: var(--gain);

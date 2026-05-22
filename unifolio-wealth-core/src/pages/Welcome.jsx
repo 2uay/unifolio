@@ -18,7 +18,7 @@ const REMEMBERED_EMAIL_KEY = 'unifolio_remembered_email';
 export default function Welcome() {
   const navigate = useNavigate();
   const { signIn, signUp, enterDemoMode, authNotice, clearAuthNotice, sendPasswordReset, getAuthenticatorAssuranceLevel } = useAuth();
-  const { setRandomTheme, chartColors } = useTheme();
+  const { chartColors } = useTheme();
 
   const [tab, setTab] = useState('signin'); // 'signin' | 'signup' | 'forgot'
   const [forgotSent, setForgotSent] = useState(false);
@@ -46,7 +46,7 @@ export default function Welcome() {
   }, [authNotice]);
 
   const handleEnterDemo = () => {
-    setRandomTheme();
+    // Demo / guest users get the Liquid Glass default — no random theme.
     clearAuthNotice?.();
     enterDemoMode();
     navigate('/holdings');
