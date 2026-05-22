@@ -62,6 +62,12 @@ This is the queue the `/next-task` command works through. Run it on a loop
   hierarchy, polished empty and loading states, better responsive behavior.
   Use theme variables only. Preserve all functionality and existing flows.
 
+- [ ] **V4 — UI review & polish pass.**
+  After V1-V3, audit the new UI against the hyperclean "Liquid Glass" direction
+  (see `.claude/agents/ui-reviewer.md`): visual hierarchy, consistency, spacing,
+  typography, responsive behavior, empty/loading states. Fix remaining polish
+  gaps. Branch from the latest UI-overhaul branch so it builds on V1-V3.
+
 ## Tier 0 — Correctness: calculations & metrics (do first)
 
 - [x] **T00 — Fix security currency mislabeling (USD securities shown as CAD).** (PR #19)
@@ -95,7 +101,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   security's own native currency, consistent with the T00 fix), remove the wrong
   duplicate, and confirm `npm run build` still passes.
 
-- [ ] **T00c — Close the Wealthsimple currency-map gap.**
+- [x] **T00c — Close the Wealthsimple currency-map gap.** (PR #22)
   Per the PR #19 audit: `src/lib/csvParser.js` line ~229 — the
   `wealthsimple_holdings` column map still lists `'account currency'` as a
   fallback for the security `currency` field, so `deriveSecurityCurrency` can
@@ -128,6 +134,22 @@ This is the queue the `/next-task` command works through. Run it on a loop
   engines against `docs/HOLDINGS_MATH.md` and the code itself. Fix clear,
   unambiguous bugs. For anything ambiguous or risky, write findings in the PR
   body and mark this task `[~]`. Never change a calculation you are unsure of.
+
+## Tier D — Functional QA & debugging
+
+- [ ] **D1 — Full functional debugging sweep.**
+  Following `.claude/agents/debugger.md`, systematically trace the critical
+  flows for bugs: auth & account signup/sign-in/reset, the Plaid integration
+  (`api/plaid/*`), CSV/IBKR import, and the core data-load paths. Fix clear
+  low-risk bugs in scope. For everything else, write a structured report to
+  `docs/BUG-AUDIT.md` (flow, symptom, file:line, severity, suggested fix) so the
+  findings can be triaged into new tasks. Run build/lint/tests.
+
+- [ ] **D2 — Playwright E2E smoke tests.**
+  Playwright is already a dependency. Add a `playwright.config.js`, a `test:e2e`
+  script, and smoke tests for the critical flows: app loads, the Welcome/sign-in
+  page renders, demo-mode entry works, and primary navigation between pages
+  works. Keep it a lightweight, reliable smoke suite — not exhaustive coverage.
 
 ## Tier 1 — Safe hardening (low risk, merge fast)
 
