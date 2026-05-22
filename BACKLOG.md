@@ -29,29 +29,30 @@ This is the queue the `/next-task` command works through. Run it on a loop
 - [ ] **T02 — Add `unifolio-wealth-core/.env.example`.**
   Grep `import.meta.env.VITE_` across `src/` for every env var the app reads.
   List each in `.env.example` with a one-line comment. No real secret values.
+  Exclude any `VITE_BASE44_*` vars — Base44 is being removed (see T12).
 
 - [ ] **T03 — ESLint cleanup.**
   Run `npm run lint`. Fix only mechanical issues (unused imports/vars, etc.).
   Zero behavior change. Goal: a materially cleaner lint run.
 
-- [ ] **T04 — Dead-code sweep.**
-  Remove the dead `base44.functions.invoke` comment in `src/lib/aiReports.js`
-  and any unused imports/exports lint flags. Tightly scoped.
-
-- [ ] **T05 — Console-noise cleanup.**
+- [ ] **T04 — Console-noise cleanup.**
   Remove stray debug `console.log` calls in `src/`. Keep intentional
   `console.warn` / `console.error`.
 
-- [ ] **T06 — Loading & empty states for `src/pages/Performance.jsx`.**
+- [ ] **T05 — Loading & empty states for `src/pages/Performance.jsx`.**
   Ensure a proper loading state and a graceful empty state (no blank flash
   before data resolves). One file only.
+
+- [ ] **T06 — Error boundary coverage.**
+  Confirm `ErrorBoundary` wraps route content so one page crash can't
+  white-screen the app. Add coverage if missing.
 
 ## Tier 2 — Known-issue hardening (medium risk, review carefully)
 
 - [ ] **T07 — Entity-read guards.**
   Audit Supabase/entity reads in `src/lib/*Context.jsx` and pages for access
   that can throw on a null/404 response. Apply a consistent try/catch →
-  safe-default pattern (model it on `DebtsAndBalances.jsx`'s `listEntity`).
+  safe-default pattern.
 
 - [ ] **T08 — Memoize `PortfolioDataContext.jsx`.**
   Ensure the context `value` is wrapped in `useMemo` and expensive derived
@@ -61,40 +62,36 @@ This is the queue the `/next-task` command works through. Run it on a loop
   Find places rendering money without the shared `formatCurrency` helper
   (`src/components/shared/ValueDisplay`). Route them through it.
 
-- [ ] **T10 — Error boundary coverage.**
-  Confirm `ErrorBoundary` wraps route content so one page crash can't
-  white-screen the app. Add coverage if missing.
-
-- [ ] **T11 — Stale realtime refresh — investigate `LiveDataContext`.**
+- [ ] **T10 — Stale realtime refresh — investigate `LiveDataContext`.**
   Investigate the stale-refresh issue. If the fix is clear and contained,
   make it. If it isn't obvious, write up findings in the PR body and mark
   this `[~]` — do not guess at realtime logic.
 
-## Tier 3 — Base44 removal (staged)
+## Tier 3 — Base44 removal
 
-- [ ] **T12 — Confine the Base44 client.**
-  Confirm only `DebtsAndBalances.jsx` and `PredictionMarkets.jsx` import
-  `@/api/base44Client`. Ensure the client isn't loaded app-wide for users
-  who never open those pages (lazy-load if it is).
-
-- 🚧 **BLOCKED — T13 — Debts + Prediction Markets data backend.**
-  Both pages read from dead Base44 entities. Waiting on the owner's decision:
-  migrate to Supabase, or remove the pages. Do not start until this line is
-  edited to remove BLOCKED.
-
-- 🚧 **BLOCKED — T14 — Final Base44 teardown (depends on T13).**
-  Delete `base44Client.js`, `app-params.js`, the `base44/` directory; remove
-  `@base44/sdk` + `@base44/vite-plugin` from `package.json` and `vite.config.js`;
-  drop `VITE_BASE44_*` env usage. Done when `grep -ri base44 src api` is empty
-  and the app still builds.
+- [ ] **T12 — Remove Base44 entirely, including its two dead pages.**
+  Both Base44-backed pages are already unreachable — `DebtsAndBalances`'s
+  `/debts` route is commented out in `src/App.jsx`, and `PredictionMarkets`
+  is not routed at all. Neither is in the sidebar. In one branch/PR:
+  - Delete `src/pages/DebtsAndBalances.jsx`, `src/pages/PredictionMarkets.jsx`,
+    `src/components/debts/`, `src/components/predictionmarkets/`, and
+    `src/lib/debtEngine.js` (verify nothing else imports each first).
+  - Remove the commented-out `/debts` route line in `src/App.jsx`.
+  - Delete `src/api/base44Client.js`, `src/lib/app-params.js`, the `base44/`
+    directory; remove `@base44/sdk` + `@base44/vite-plugin` from `package.json`
+    and `vite.config.js`; remove `VITE_BASE44_*` env usage; fix the stale
+    Base44 comment in `src/lib/aiReports.js`.
+  - Done when `grep -ri base44 src api` is empty and `npm run build` succeeds.
+  This is mostly deletion of unreachable code, but it is a large diff — keep it
+  to a single, reviewable draft PR.
 
 ## Tier 4 — Performance & polish (higher review burden)
 
-- [ ] **T15 — Lazy-load heavy routes.**
+- [ ] **T13 — Lazy-load heavy routes.**
   `three`, `recharts`, `react-quill`, `react-leaflet` are heavy. Code-split the
   routes/widgets that use them with `React.lazy` + `Suspense`. Verify each
   route still works.
 
-- [ ] **T16 — Accessibility pass on sidebar + topbar.**
+- [ ] **T14 — Accessibility pass on sidebar + topbar.**
   Keyboard navigation, visible focus rings, and `aria-label`s on icon-only
   controls in `src/components/layout/`. No visual regressions.
