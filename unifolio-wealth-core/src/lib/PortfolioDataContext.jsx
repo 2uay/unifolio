@@ -868,47 +868,61 @@ export function PortfolioDataProvider({ children }) {
   }, [refreshPortfolioData]);
 
   const helpers = useMemo(() => {
-    const getAccount = (accountId) => bundle.accounts.find(a => a.id === accountId) ?? null;
-    const getInstitution = (institutionId) => bundle.institutions.find(i => i.id === institutionId) ?? null;
+    // O(1) lookups instead of O(n) linear scans on every consumer call.
+    const accountMap = new Map(bundle.accounts.map(a => [a.id, a]));
+    const institutionMap = new Map(bundle.institutions.map(i => [i.id, i]));
+    // Per-account holdings index for fast calcAccountValue lookups.
+    const holdingsByAccount = bundle.holdings.reduce((map, h) => {
+      const key = h.account_id ?? h.accountId;
+      if (key == null) return map;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(h);
+      return map;
+    }, new Map());
+
+    const getAccount = (accountId) => accountMap.get(accountId) ?? null;
+    const getInstitution = (institutionId) => institutionMap.get(institutionId) ?? null;
     const getInstitutionForAccount = (accountId) => {
       const acc = getAccount(accountId);
       return acc ? getInstitution(acc.institution_id ?? acc.institutionId) : null;
     };
     const calcAccountValue = (accountId) => {
-      const acc = getAccount(accountId);
+      const acc = accountMap.get(accountId);
       if (!acc) return 0;
-      const holdingsValue = bundle.holdings
-        .filter(h => (h.account_id ?? h.accountId) === accountId && h.quantity > 0)
+      const acctHoldings = holdingsByAccount.get(accountId) || [];
+      const holdingsValue = acctHoldings
+        .filter(h => h.quantity > 0)
         .reduce((sum, h) => sum + safeNumber(h.market_value), 0);
       return holdingsValue + safeNumber(acc.cash_balance);
     };
-    const calcPortfolioTotals = () => {
-      const holdingsValue = bundle.holdings.filter(h => h.quantity > 0).reduce((sum, h) => sum + safeNumber(h.market_value), 0);
-      const cashTotal = bundle.accounts.reduce((sum, a) => sum + safeNumber(a.cash_balance), 0);
-      const totalValue = holdingsValue + cashTotal;
-      const totalCostBasis = bundle.holdings.reduce((sum, h) => sum + safeNumber(h.cost_basis), 0);
-      const totalUnrealizedGain = bundle.holdings.reduce((sum, h) => sum + safeNumber(h.unrealized_gain_loss_amount), 0);
-      const totalRealizedGain = bundle.holdings.reduce((sum, h) => sum + safeNumber(h.realized_gain_loss_amount), 0);
-      return {
-        total_value: totalValue,
-        totalValue,
-        holdings_value: holdingsValue,
-        holdingsValue,
-        cash_total: cashTotal,
-        cashTotal,
-        total_cost_basis: totalCostBasis,
-        totalCostBasis,
-        total_unrealized_gain: totalUnrealizedGain,
-        totalUnrealizedGain,
-        total_realized_gain: totalRealizedGain,
-        totalRealizedGain,
-        holding_count: bundle.holdings.filter(h => h.quantity > 0).length,
-        holdingCount: bundle.holdings.filter(h => h.quantity > 0).length,
-        account_count: bundle.accounts.length,
-        accountCount: bundle.accounts.length,
-      };
+
+    // Pre-compute totals once per bundle change — avoids recomputing on every consumer call.
+    const activeHoldings = bundle.holdings.filter(h => h.quantity > 0);
+    const holdingsValue = activeHoldings.reduce((sum, h) => sum + safeNumber(h.market_value), 0);
+    const cashTotal = bundle.accounts.reduce((sum, a) => sum + safeNumber(a.cash_balance), 0);
+    const portfolioTotals = {
+      total_value: holdingsValue + cashTotal,
+      totalValue: holdingsValue + cashTotal,
+      holdings_value: holdingsValue,
+      holdingsValue,
+      cash_total: cashTotal,
+      cashTotal,
+      total_cost_basis: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.cost_basis), 0),
+      totalCostBasis: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.cost_basis), 0),
+      total_unrealized_gain: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.unrealized_gain_loss_amount), 0),
+      totalUnrealizedGain: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.unrealized_gain_loss_amount), 0),
+      total_realized_gain: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.realized_gain_loss_amount), 0),
+      totalRealizedGain: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.realized_gain_loss_amount), 0),
+      holding_count: activeHoldings.length,
+      holdingCount: activeHoldings.length,
+      account_count: bundle.accounts.length,
+      accountCount: bundle.accounts.length,
     };
-    const calcContributionTotals = () => calculateContributionTotals(bundle.transactions, bundle.accounts);
+    const calcPortfolioTotals = () => portfolioTotals;
+
+    const contributionTotals = calculateContributionTotals(bundle.transactions, bundle.accounts);
+    const calcContributionTotals = () => contributionTotals;
+
     return { getAccount, getInstitution, getInstitutionForAccount, calcAccountValue, calcPortfolioTotals, calcContributionTotals };
   }, [bundle]);
 

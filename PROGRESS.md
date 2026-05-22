@@ -58,3 +58,21 @@ _Each `/next-task` run appends its entry below, newest last._
 **Decisions for future runs:**
 - The duplicate-key warning in `PortfolioDataContext.jsx` (line 251) is pre-existing; T00b was supposed to fix it but the PR is still unmerged. Once merged to `main` this branch will absorb the fix.
 - Build succeeds, no new lint errors introduced.
+
+---
+
+### 2026-05-22 — T11: Memoize PortfolioDataContext.jsx
+
+**Task:** T11 — Memoize `PortfolioDataContext.jsx`
+
+**Changes:**
+- `unifolio-wealth-core/src/lib/PortfolioDataContext.jsx` — `helpers` useMemo block:
+  - `getAccount` / `getInstitution`: replaced O(n) `Array.find` scans with O(1) `Map` lookups (`accountMap`, `institutionMap` built once per bundle change).
+  - `calcAccountValue`: replaced full-holdings filter with per-account index (`holdingsByAccount` Map built once per bundle change).
+  - `calcPortfolioTotals`: pre-computes all totals once when `bundle` changes; the returned function returns the cached object — no more recomputation on every consumer call.
+  - `calcContributionTotals`: pre-computes contribution totals once per bundle change; same pattern.
+  - The context `value` (outer `useMemo`) and `helpers` (inner `useMemo`) were already in `useMemo` — this run removed the per-call recomputation within those blocks.
+
+**Decisions for future runs:**
+- API shape (function signatures, returned field names) is unchanged — pure performance improvement with no behavior change.
+- Build passes, no new lint errors.

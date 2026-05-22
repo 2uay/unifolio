@@ -230,7 +230,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   that can throw on a null/404 response. Apply a consistent try/catch →
   safe-default pattern.
 
-- [ ] **T11 — Memoize `PortfolioDataContext.jsx`.**
+- [x] **T11 — Memoize `PortfolioDataContext.jsx`.**
   Ensure the context `value` is wrapped in `useMemo` and expensive derived data
   is memoized, to cut re-renders. No behavior change.
 
