@@ -311,6 +311,17 @@ export function calcTaxSummary(realizedPositions, transactions, accounts, fxOpti
 
 // ─── CSV EXPORT ───────────────────────────────────────────────
 
+// Quote a CSV cell when it contains a comma, double-quote, or newline so that
+// security names / notes with embedded commas cannot shift subsequent columns.
+function csvField(v) {
+  if (v == null) return '';
+  const s = String(v);
+  if (/[",\n\r]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
 export function exportT5008CSV(realizedPositions, accounts) {
   const accountMap = {};
   (accounts || []).forEach(a => { accountMap[a.id] = a; });
@@ -329,7 +340,7 @@ export function exportT5008CSV(realizedPositions, accounts) {
         pos.currency ?? '',
         accountType,
         pos.close_date ?? '',
-      ].join(',');
+      ].map(csvField).join(',');
     }),
   ];
 

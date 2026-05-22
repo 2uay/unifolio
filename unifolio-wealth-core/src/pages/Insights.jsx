@@ -136,7 +136,7 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
           )}
           <div className="px-3 py-1.5 border-t border-border/20 bg-secondary/20">
             <p className="text-[10px] text-muted-foreground">
-              Showing top {etf.underlyings.length} holdings · ~{etf.coveragePct.toFixed(0)}% of fund disclosed · Remainder spread across the rest of the index.
+              Showing top {etf.underlyings.length} holdings · ~{etf.coveragePct.toFixed(0)}% of fund disclosed · Remainder spread across the rest of the index. Dollar figures are estimates based on approximate index weights.
             </p>
           </div>
         </div>
