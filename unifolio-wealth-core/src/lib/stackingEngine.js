@@ -18,7 +18,12 @@ export function stackHoldings(holdings, { getAccount, getInstitutionForAccount }
   const order = []; // preserve first-seen order
 
   holdings.forEach(h => {
-    const key = (h.asset_id || h.security_key || h.securityKey || h.ticker || h.name || 'unknown').toLowerCase();
+    // asset_id / security_key already embed currency; the bare ticker/name
+    // fallback does not, so append currency to it to avoid summing the same
+    // symbol held in two currencies into one row without FX conversion.
+    const stableId = h.asset_id || h.security_key || h.securityKey;
+    const fallback = `${h.ticker || h.name || 'unknown'}|${h.currency || 'unknown'}`;
+    const key = String(stableId || fallback).toLowerCase();
     if (!groups.has(key)) {
       groups.set(key, []);
       order.push(key);
