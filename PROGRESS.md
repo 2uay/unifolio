@@ -334,3 +334,23 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 **Decisions for future runs:**
 - Dark-mode theme variant (`itemConfig.theme?.dark`) is not applied via this approach because the app uses CSS custom-property-based theming at the root level (not `.dark` class switching), so the dark chart-color variants were never actually applied in the first place.
 - Build passes, 0 lint errors, 120/120 tests passing.
+
+---
+
+### 2026-05-22 — R5: Fix T5008 CSV field escaping
+
+**Task:** R5 — Fix T5008 CSV field escaping (CALC-AUDIT R5, data integrity MEDIUM)
+
+**Findings:** The `csvField` helper in `taxEngine.js` and the `escapeCSV` helper in `exportEngine.js` were already applied to their respective CSV row builders (done in C3). The remaining work was:
+
+**Changes:**
+- `src/lib/taxEngine.js`: Changed `function csvField` → `export function csvField` so it can be imported in tests.
+- `src/lib/exportEngine.js`: Changed `function escapeCSV` → `export function escapeCSV` (testability); also fixed the `\r` gap — the old check used `s.includes(',') || s.includes('"') || s.includes('\n')` (missing `\r`). Replaced with the same `/[",\n\r]/.test(s)` regex used by `csvField`.
+- `test/taxEngine.test.js`: Added 19 new unit tests across three `describe` blocks:
+  - `csvField` (8 tests): plain value, comma, embedded double-quote (doubled), newline, carriage return, numeric, null, undefined.
+  - `escapeCSV` (8 tests): same coverage for `exportEngine`'s equivalent.
+  - `exportT5008CSV CSV escaping integration` (3 tests): header column count, ticker with comma wrapped in quotes, column count invariant verified via a minimal RFC-4180 CSV parser helper.
+
+**Decisions for future runs:**
+- Tests stub `global.Blob`, `global.URL`, and `global.document` only for the integration tests so `exportT5008CSV` can run in the Node/Vitest environment without a real browser DOM.
+- Build passes, 0 lint errors, 139/139 tests passing.

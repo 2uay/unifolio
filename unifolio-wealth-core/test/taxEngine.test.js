@@ -11,7 +11,10 @@ import {
   calcCapitalGainsByYear,
   calcDividendsByYear,
   calcTaxSummary,
+  csvField,
+  exportT5008CSV,
 } from '@/lib/taxEngine.js';
+import { escapeCSV } from '@/lib/exportEngine.js';
 
 // ─── calcACBByTicker ──────────────────────────────────────────
 
@@ -351,3 +354,146 @@ describe('calcTaxSummary', () => {
     expect(calcTaxSummary([], [], [])).toEqual([]);
   });
 });
+
+// ─── csvField (T5008 CSV escaping) ───────────────────────────
+
+describe('csvField', () => {
+  it('returns a plain value unchanged', () => {
+    expect(csvField('AAPL')).toBe('AAPL');
+  });
+
+  it('wraps a value containing a comma in double quotes', () => {
+    expect(csvField('Berkshire, Inc.')).toBe('"Berkshire, Inc."');
+  });
+
+  it('wraps a value containing a double-quote and doubles the embedded quote', () => {
+    expect(csvField('say "hello"')).toBe('"say ""hello"""');
+  });
+
+  it('wraps a value containing a newline in double quotes', () => {
+    expect(csvField('line1\nline2')).toBe('"line1\nline2"');
+  });
+
+  it('wraps a value containing a carriage return in double quotes', () => {
+    expect(csvField('line1\rline2')).toBe('"line1\rline2"');
+  });
+
+  it('converts a numeric value to its string representation unchanged', () => {
+    expect(csvField(12345.67)).toBe('12345.67');
+  });
+
+  it('returns an empty string for null', () => {
+    expect(csvField(null)).toBe('');
+  });
+
+  it('returns an empty string for undefined', () => {
+    expect(csvField(undefined)).toBe('');
+  });
+});
+
+// ─── escapeCSV (exportEngine CSV escaping) ───────────────────
+
+describe('escapeCSV', () => {
+  it('returns a plain value unchanged', () => {
+    expect(escapeCSV('VOO')).toBe('VOO');
+  });
+
+  it('wraps a value containing a comma in double quotes', () => {
+    expect(escapeCSV('Apple, Inc.')).toBe('"Apple, Inc."');
+  });
+
+  it('wraps a value containing a double-quote and doubles the embedded quote', () => {
+    expect(escapeCSV('the "best" fund')).toBe('"the ""best"" fund"');
+  });
+
+  it('wraps a value containing a newline in double quotes', () => {
+    expect(escapeCSV('a\nb')).toBe('"a\nb"');
+  });
+
+  it('wraps a value containing a carriage return in double quotes', () => {
+    expect(escapeCSV('a\rb')).toBe('"a\rb"');
+  });
+
+  it('converts a numeric value to its string representation unchanged', () => {
+    expect(escapeCSV(9876.54)).toBe('9876.54');
+  });
+
+  it('returns an empty string for null', () => {
+    expect(escapeCSV(null)).toBe('');
+  });
+
+  it('returns an empty string for undefined', () => {
+    expect(escapeCSV(undefined)).toBe('');
+  });
+});
+
+// ─── exportT5008CSV integration (field escaping applied) ──────
+
+describe('exportT5008CSV CSV escaping integration', () => {
+  it('produces a header row with 8 comma-separated columns', () => {
+    const lines = captureT5008CSV([], []);
+    expect(lines[0].split(',')).toHaveLength(8);
+  });
+
+  it('escapes a ticker that contains a comma', () => {
+    const pos = { ticker: 'BRK,B', total_sale_value: 1000, total_cost_basis: 800, realized_gain_loss_amount: 200, quantity: 1, currency: 'USD', close_date: '2024-01-01' };
+    const lines = captureT5008CSV([pos], []);
+    expect(lines[1]).toContain('"BRK,B"');
+  });
+
+  it('does not shift columns when a security name has a comma', () => {
+    const pos = { ticker: 'A,B', total_sale_value: 500, total_cost_basis: 400, realized_gain_loss_amount: 100, quantity: 2, currency: 'CAD', close_date: '2025-06-01', account_id: 'acc1' };
+    const lines = captureT5008CSV([pos], [{ id: 'acc1', account_type: 'Cash' }]);
+    // The row must still have exactly 8 fields when properly parsed
+    expect(parseCSVRow(lines[1])).toHaveLength(8);
+  });
+});
+
+// ─── test helpers ─────────────────────────────────────────────
+
+// Intercept the Blob → anchor click sequence used by exportT5008CSV and
+// return the raw CSV text as an array of lines.
+function captureT5008CSV(positions, accounts) {
+  let captured = '';
+  const origBlob = global.Blob;
+  const origURL = global.URL;
+  const origDocument = global.document;
+
+  // Minimal stubs — only what exportT5008CSV actually touches.
+  global.Blob = class {
+    constructor([text]) { captured = text; }
+  };
+  global.URL = { createObjectURL: () => 'blob:test', revokeObjectURL: () => {} };
+  global.document = {
+    createElement: () => ({ href: '', download: '', click() {} }),
+  };
+
+  exportT5008CSV(positions, accounts);
+
+  global.Blob = origBlob;
+  global.URL = origURL;
+  global.document = origDocument;
+
+  return captured.split('\n');
+}
+
+// Minimal RFC-4180 CSV row parser for test assertions.
+function parseCSVRow(row) {
+  const fields = [];
+  let inQuotes = false;
+  let field = '';
+  for (let i = 0; i < row.length; i++) {
+    const ch = row[i];
+    if (inQuotes) {
+      if (ch === '"' && row[i + 1] === '"') { field += '"'; i++; }
+      else if (ch === '"') { inQuotes = false; }
+      else { field += ch; }
+    } else {
+      if (ch === '"') { inQuotes = true; }
+      else if (ch === ',') { fields.push(field); field = ''; }
+      else { field += ch; }
+    }
+  }
+  fields.push(field);
+  return fields;
+}

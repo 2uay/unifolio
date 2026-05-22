@@ -3,10 +3,10 @@
 // All data export functions — CSV, JSON backup
 // ============================================================
 
-function escapeCSV(val) {
+export function escapeCSV(val) {
   if (val == null) return '';
   const s = String(val);
-  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+  if (/[",\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;

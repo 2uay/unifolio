@@ -333,7 +333,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   need to change. Verify chart colours still render correctly after the change.
   **Files:** `src/components/ui/chart.jsx:60-76`
 
-- [ ] **R5 — Fix T5008 CSV field escaping (CALC-AUDIT R5, data integrity MEDIUM).**
+- [x] **R5 — Fix T5008 CSV field escaping (CALC-AUDIT R5, data integrity MEDIUM).**
   `src/lib/taxEngine.js` — `exportT5008CSV` joins row values with `.join(',')` and
   no quoting/escaping. A security name or note containing a comma, double-quote, or
   newline shifts or corrupts every subsequent column in the generated T5008 file sent
