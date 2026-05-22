@@ -186,7 +186,23 @@ async function exchangeInitialSync({ userId, itemId, accessToken, institutionNam
     institutionLogo = instRes.data.institution?.logo || null;
   } catch { /* logo is optional */ }
 
-  const { institutions, accounts, holdings } = normalizePlaidData({
+  // Investment transactions are optional — some institutions don't support
+  // them — but the initial connect MUST attempt them, otherwise a user's
+  // trade history never imports until the first webhook-triggered re-sync.
+  let plaidTransactions = [];
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const txRes = await plaid.investmentsTransactionsGet({
+      access_token: accessToken,
+      start_date: '2020-01-01',
+      end_date: today,
+    });
+    plaidTransactions = txRes.data.investment_transactions || [];
+  } catch {
+    /* optional — continue without */
+  }
+
+  const { institutions, accounts, holdings, transactions } = normalizePlaidData({
     userId,
     itemId,
     institutionId: holdingsRes.data.item?.institution_id || null,
@@ -195,11 +211,15 @@ async function exchangeInitialSync({ userId, itemId, accessToken, institutionNam
     plaidAccounts: accountsRes.data.accounts,
     plaidHoldings: holdingsRes.data.holdings,
     plaidSecurities: holdingsRes.data.securities,
+    plaidTransactions,
   });
 
   if (institutions.length) await supabase.from('institutions').upsert(institutions, { onConflict: 'id' });
   if (accounts.length) await supabase.from('accounts').upsert(accounts, { onConflict: 'id' });
   if (holdings.length) await supabase.from('holdings').upsert(holdings, { onConflict: 'id' });
+  if (transactions.length) {
+    await supabase.from('transactions').upsert(transactions, { onConflict: 'id', ignoreDuplicates: true });
+  }
 
   const createdAccountIds = accounts.map(a => a.id).filter(Boolean);
   const createdInstitutionIds = [...new Set(institutions.map(i => i.id).filter(Boolean))];
