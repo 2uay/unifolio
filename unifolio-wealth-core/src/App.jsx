@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
@@ -21,30 +21,35 @@ import { PortfolioDataProvider } from '@/lib/PortfolioDataContext';
 import AppLayout from '@/components/layout/AppLayout';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import CustomCursor from '@/components/shared/CustomCursor';
-import Dashboard from '@/pages/Dashboard';
-import Holdings from '@/pages/Holdings';
-import Accounts from '@/pages/Accounts';
-import Performance from '@/pages/Performance';
-import Transactions from '@/pages/Transactions';
-import Insights from '@/pages/Insights';
-// Institutions page removed — connection management lives in Import Center now.
-// import Institutions from '@/pages/Institutions';
-import Instructions from '@/pages/Instructions';
-import PrivacyAndData from '@/pages/PrivacyAndData';
-import ImportCenter from '@/pages/ImportCenter';
-import TaxReport from '@/pages/TaxReport';
-import Settings from '@/pages/Settings';
-import Profile from '@/pages/Profile';
-import ProLanding from '@/pages/ProLanding';
-import Plans from '@/pages/Plans';
-import ResetPassword from '@/pages/ResetPassword';
-import Welcome from '@/pages/Welcome';
-import Community from '@/pages/Community';
-import Learn from '@/pages/Learn';
-import Checkout from '@/pages/Checkout';
+
+const Dashboard = lazy(() => import('@/pages/Dashboard'));
+const Holdings = lazy(() => import('@/pages/Holdings'));
+const Accounts = lazy(() => import('@/pages/Accounts'));
+const Performance = lazy(() => import('@/pages/Performance'));
+const Transactions = lazy(() => import('@/pages/Transactions'));
+const Insights = lazy(() => import('@/pages/Insights'));
+const Instructions = lazy(() => import('@/pages/Instructions'));
+const PrivacyAndData = lazy(() => import('@/pages/PrivacyAndData'));
+const ImportCenter = lazy(() => import('@/pages/ImportCenter'));
+const TaxReport = lazy(() => import('@/pages/TaxReport'));
+const Settings = lazy(() => import('@/pages/Settings'));
+const Profile = lazy(() => import('@/pages/Profile'));
+const ProLanding = lazy(() => import('@/pages/ProLanding'));
+const Plans = lazy(() => import('@/pages/Plans'));
+const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
+const Welcome = lazy(() => import('@/pages/Welcome'));
+const Community = lazy(() => import('@/pages/Community'));
+const Learn = lazy(() => import('@/pages/Learn'));
+const Checkout = lazy(() => import('@/pages/Checkout'));
 
 const isProDomain = typeof window !== 'undefined' &&
   (window.location.hostname === 'unifolio.pro' || window.location.hostname === 'www.unifolio.pro');
+
+const PageSpinner = () => (
+  <div className="fixed inset-0 flex items-center justify-center bg-background">
+    <div className="w-8 h-8 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
+  </div>
+);
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isAuthenticated, isDemoMode } = useAuth();
@@ -53,51 +58,61 @@ const AuthenticatedApp = () => {
   // unifolio.pro shows the Plans/pricing page (or the Checkout flow when
   // the CTA was clicked) regardless of auth state.
   if (isProDomain) {
-    return location.pathname === '/checkout' ? <Checkout /> : <Plans />;
+    return (
+      <Suspense fallback={<PageSpinner />}>
+        {location.pathname === '/checkout' ? <Checkout /> : <Plans />}
+      </Suspense>
+    );
   }
 
   // Password reset link — must be reachable without auth
   if (location.pathname === '/reset-password') {
-    return <ResetPassword />;
+    return (
+      <Suspense fallback={<PageSpinner />}>
+        <ResetPassword />
+      </Suspense>
+    );
   }
 
   if (isLoadingAuth) {
-    return (
-      <div className="fixed inset-0 flex items-center justify-center bg-background">
-        <div className="w-8 h-8 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
-      </div>
-    );
+    return <PageSpinner />;
   }
 
   // Not authenticated and not in demo mode → show Welcome page
   if (!isAuthenticated && !isDemoMode) {
-    return <Welcome />;
+    return (
+      <Suspense fallback={<PageSpinner />}>
+        <Welcome />
+      </Suspense>
+    );
   }
 
   return (
-    <Routes>
-      <Route element={<AppLayout />}>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/holdings" element={<Holdings />} />
-        <Route path="/accounts" element={<Accounts />} />
-        {/* <Route path="/debts" element={<DebtsAndBalances />} /> */}
-        <Route path="/performance" element={<Performance />} />
-        <Route path="/transactions" element={<Transactions />} />
-        <Route path="/insights" element={<Insights />} />
-        {/* /institutions removed — use /import for connection management */}
-        <Route path="/instructions" element={<Instructions />} />
-        <Route path="/privacy" element={<PrivacyAndData />} />
-        <Route path="/community" element={<Community />} />
-        <Route path="/learn" element={<Learn />} />
-        <Route path="/plans" element={<Plans />} />
-        <Route path="/checkout" element={<Checkout />} />
-        <Route path="/import" element={<ImportCenter />} />
-        <Route path="/tax" element={<TaxReport />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route path="/profile" element={<Profile />} />
-      </Route>
-      <Route path="*" element={<PageNotFound />} />
-    </Routes>
+    <Suspense fallback={<PageSpinner />}>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/holdings" element={<Holdings />} />
+          <Route path="/accounts" element={<Accounts />} />
+          {/* <Route path="/debts" element={<DebtsAndBalances />} /> */}
+          <Route path="/performance" element={<Performance />} />
+          <Route path="/transactions" element={<Transactions />} />
+          <Route path="/insights" element={<Insights />} />
+          {/* /institutions removed — use /import for connection management */}
+          <Route path="/instructions" element={<Instructions />} />
+          <Route path="/privacy" element={<PrivacyAndData />} />
+          <Route path="/community" element={<Community />} />
+          <Route path="/learn" element={<Learn />} />
+          <Route path="/plans" element={<Plans />} />
+          <Route path="/checkout" element={<Checkout />} />
+          <Route path="/import" element={<ImportCenter />} />
+          <Route path="/tax" element={<TaxReport />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/profile" element={<Profile />} />
+        </Route>
+        <Route path="*" element={<PageNotFound />} />
+      </Routes>
+    </Suspense>
   );
 };
 

@@ -268,7 +268,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 4 — Performance & polish (higher review burden)
 
-- [ ] **T16 — Lazy-load heavy routes.**
+- [x] **T16 — Lazy-load heavy routes.**
   `three`, `recharts`, `react-quill`, `react-leaflet` are heavy. Code-split the
   routes/widgets that use them with `React.lazy` + `Suspense`. Verify each
   route still works.

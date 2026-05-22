@@ -116,3 +116,23 @@ At component mount, `tickersRef.current` is empty — tickers are loaded asynchr
 **Decisions for future runs:**
 - A secondary issue (race condition: if `portfolioHoldings` changes while a price fetch is in flight, the old promise can overwrite `realPricesRef.current`) is low-severity and not the stale-refresh described in CLAUDE.md — left as-is.
 - Build passes, no new lint errors.
+
+---
+
+### 2026-05-22 — T16: Lazy-load heavy routes
+
+**Task:** T16 — Lazy-load heavy routes
+
+**Changes:**
+- `unifolio-wealth-core/src/App.jsx`: Converted all 20 route-level page imports from static `import X from '...'` to `React.lazy(() => import('...'))`. Added a shared `PageSpinner` fallback component (reusing the existing spinner style). Wrapped all render paths — authenticated routes, Welcome, ResetPassword, Pro-domain pages — in `<Suspense fallback={<PageSpinner />}>`. Replaced `import { useState }` with `import { lazy, Suspense }`.
+- `unifolio-wealth-core/vite.config.js`: Added `build.rollupOptions.output.manualChunks` to split vendor libraries into dedicated cache-friendly chunks: `vendor-charts` (recharts + d3), `vendor-three` (three.js), `vendor-motion` (framer-motion), `vendor-react` (react-dom/react), `vendor-radix` (@radix-ui/*), `vendor-query` (@tanstack/*).
+
+**Results:**
+- Before: 1 monolithic chunk of 1,990 KB (gzip 542 KB)
+- After: main index ~733 KB + vendor-charts 444 KB + vendor-react 143 KB + vendor-radix 123 KB + per-route chunks 1–90 KB each. Routes only load their chunk on navigation.
+- `react-quill` and `react-leaflet` are installed but not imported anywhere — they are tree-shaken out and produce no chunk. `three` is only in `LoginIntroScene3D.jsx` which is not imported by any route, so it too is tree-shaken.
+
+**Decisions for future runs:**
+- The remaining 733 KB main chunk is the app shell: AppLayout, all context providers, framer-motion (shared components), lucide-react icons. Reducing this further would require lazy-loading sub-components within AppLayout, which is a separate effort.
+- `PredictionMarkets.jsx` lint errors are pre-existing (file is not routed). All 52 lint errors are pre-existing in files not touched by this run.
+- Build passes, no new lint errors introduced.
