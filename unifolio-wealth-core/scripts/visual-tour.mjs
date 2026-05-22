@@ -70,6 +70,10 @@ async function run() {
       const u = req.url();
       if (u.startsWith(BASE)) issues.push({ kind: 'requestfailed', text: `${req.failure()?.errorText || 'failed'} ${u}` });
     });
+    page.on('response', (resp) => {
+      const s = resp.status();
+      if (s >= 400) issues.push({ kind: `http-${s}`, text: `${s} ${resp.url()}` });
+    });
 
     // 1. Welcome screen (signed out).
     await safeGoto(page, BASE + '/');

@@ -50,7 +50,9 @@ export async function fetchLiveRates() {
 
   // Network fetch
   try {
-    const res = await fetch('https://api.frankfurter.app/latest?from=USD&to=CAD');
+    // api.frankfurter.app now 301-redirects to the .dev host; the redirect
+    // breaks the browser CORS preflight, so call the .dev /v1 API directly.
+    const res = await fetch('https://api.frankfurter.dev/v1/latest?from=USD&to=CAD');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const usdToCad = data.rates?.CAD;
