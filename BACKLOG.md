@@ -219,7 +219,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 - [ ] **T08 — Loading & empty states for `src/pages/Performance.jsx`.**
   Ensure a proper loading state and a graceful empty state (no blank flash).
 
-- [ ] **T09 — Error boundary coverage.**
+- [x] **T09 — Error boundary coverage.**
   Confirm `ErrorBoundary` wraps route content so one page crash can't
   white-screen the app. Add coverage if missing.
 
