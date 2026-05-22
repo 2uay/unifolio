@@ -76,13 +76,15 @@ function ProfilePopover({ user, onClose, onSignOut, onNavigate, position = 'abov
   return (
     <div
       ref={ref}
+      role="menu"
+      aria-label="Account options"
       className={cn(
         'absolute bg-card border border-border rounded-xl shadow-2xl overflow-hidden z-50 w-56',
         position === 'above' ? 'bottom-full left-0 right-0 mb-2' : 'top-full right-0 mt-2'
       )}
     >
       {/* User info header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-border/50 bg-secondary/30">
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-border/50 bg-secondary/30" aria-hidden="true">
         <Avatar user={user} size="sm" showRing={true} />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-foreground truncate">{displayName}</p>
@@ -95,30 +97,33 @@ function ProfilePopover({ user, onClose, onSignOut, onNavigate, position = 'abov
       {/* Actions */}
       <div className="p-1.5 space-y-0.5">
         <button
+          role="menuitem"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => { onNavigate('/profile'); onClose(); }}
-          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors text-left"
+          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
-          <UserCircle className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+          <UserCircle className="w-4 h-4 text-muted-foreground flex-shrink-0" aria-hidden="true" />
           My Profile
         </button>
         <button
+          role="menuitem"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => { onNavigate('/settings'); onClose(); }}
-          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors text-left"
+          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
-          <Settings className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+          <Settings className="w-4 h-4 text-muted-foreground flex-shrink-0" aria-hidden="true" />
           Settings
         </button>
       </div>
 
       <div className="border-t border-border/50 p-1.5">
         <button
+          role="menuitem"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => { onSignOut(); onClose(); }}
-          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-red-400 hover:bg-red-500/10 transition-colors text-left"
+          className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-red-400 hover:bg-red-500/10 transition-colors text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
-          <LogOut className="w-4 h-4 flex-shrink-0" />
+          <LogOut className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
           Sign Out
         </button>
       </div>
@@ -181,7 +186,10 @@ export default function Sidebar() {
         {/* Left: sidebar toggle + status indicator */}
         <button
           onClick={() => setDesktopOpen(!desktopOpen)}
-          className="group cursor-pointer flex items-center gap-1.5 justify-self-start hover:!translate-y-0 hover:!text-inherit"
+          aria-label={desktopOpen ? 'Close sidebar' : 'Open sidebar'}
+          aria-expanded={desktopOpen}
+          aria-controls="desktop-sidebar"
+          className="group cursor-pointer flex items-center gap-1.5 justify-self-start hover:!translate-y-0 hover:!text-inherit focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-md"
         >
           <UnifolioWheelLogo />
           <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-green-500' : 'text-red-500')} />
@@ -213,8 +221,10 @@ export default function Sidebar() {
               )}
               <button
                 onClick={() => setTopbarProfileOpen(o => !o)}
-                className="rounded-full hover:ring-2 hover:ring-primary/50 transition-all"
-                title="Account"
+                className="rounded-full hover:ring-2 hover:ring-primary/50 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                aria-label="Account menu"
+                aria-expanded={topbarProfileOpen}
+                aria-haspopup="menu"
               >
                 <Avatar user={user} size="xs" showRing={false} />
               </button>
@@ -227,8 +237,10 @@ export default function Sidebar() {
       <div className="lg:hidden fixed top-0 left-0 right-0 z-50 h-14 bg-card border-b border-border/30 flex items-center px-4">
         <button
           onClick={() => setMobileOpen(true)}
-          className="group cursor-pointer flex items-center gap-1.5 p-1.5 rounded-lg icon-hover icon-hover-bg hover:!translate-y-0 hover:!text-inherit"
+          className="group cursor-pointer flex items-center gap-1.5 p-1.5 rounded-lg icon-hover icon-hover-bg hover:!translate-y-0 hover:!text-inherit focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           aria-label="Open navigation"
+          aria-expanded={mobileOpen}
+          aria-controls="mobile-nav-drawer"
         >
           <UnifolioWheelLogo />
           <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-green-500' : 'text-red-500')} />
@@ -250,8 +262,10 @@ export default function Sidebar() {
               )}
               <button
                 onClick={() => setTopbarProfileOpen(o => !o)}
-                className="rounded-full hover:ring-2 hover:ring-primary/50 transition-all"
-                title="Account"
+                className="rounded-full hover:ring-2 hover:ring-primary/50 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                aria-label="Account menu"
+                aria-expanded={topbarProfileOpen}
+                aria-haspopup="menu"
               >
                 <Avatar user={user} size="xs" showRing={false} />
               </button>
@@ -262,21 +276,21 @@ export default function Sidebar() {
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-black/60" onClick={() => setMobileOpen(false)}>
-          <div className="w-64 h-full bg-card border-r border-border/30 flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="lg:hidden fixed inset-0 z-50 bg-black/60" onClick={() => setMobileOpen(false)} aria-hidden="true">
+          <div id="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label="Navigation" className="w-64 h-full bg-card border-r border-border/30 flex flex-col" onClick={e => e.stopPropagation()}>
             {/* Drawer header */}
             <div className="flex items-center justify-between h-14 border-b border-border/30 px-4 flex-shrink-0">
               <Link to="/" onClick={() => setMobileOpen(false)} className="group font-bold text-xl tracking-tight cursor-pointer flex items-center gap-1.5">
                 <UnifolioWheelLogo />
                 <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-green-500' : 'text-red-500')} />
               </Link>
-              <button onClick={() => setMobileOpen(false)} className="p-1 icon-hover icon-hover-bg rounded">
-                <X className="w-5 h-5" />
+              <button onClick={() => setMobileOpen(false)} aria-label="Close navigation" className="p-1 icon-hover icon-hover-bg rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
             {/* Navigation */}
-            <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
+            <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto" aria-label="Main navigation">
               {navItems.map(item => {
                 const isActive = location.pathname === item.path;
                 return (
@@ -284,12 +298,14 @@ export default function Sidebar() {
                     key={item.path}
                     to={item.path}
                     onClick={() => setMobileOpen(false)}
+                    aria-current={isActive ? 'page' : undefined}
                     className={cn(
                       'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150',
+                      'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                       isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
                     )}
                   >
-                    <item.icon className="w-4 h-4 flex-shrink-0" />
+                    <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                     {item.label}
                   </Link>
                 );
@@ -303,6 +319,7 @@ export default function Sidebar() {
                 const isPlans = item.path === '/plans';
                 const cls = cn(
                   'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150',
+                  'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                   isActive
                     ? 'bg-primary/10 text-primary'
                     : isPlans
@@ -318,7 +335,7 @@ export default function Sidebar() {
                     onClick={() => setMobileOpen(false)}
                     className={cls}
                   >
-                    <item.icon className="w-4 h-4 flex-shrink-0" />
+                    <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                     {item.label}
                   </a>
                 ) : (
@@ -326,9 +343,10 @@ export default function Sidebar() {
                     key={item.path}
                     to={item.path}
                     onClick={() => setMobileOpen(false)}
+                    aria-current={isActive ? 'page' : undefined}
                     className={cls}
                   >
-                    <item.icon className="w-4 h-4 flex-shrink-0" />
+                    <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                     {item.label}
                   </Link>
                 );
@@ -352,12 +370,14 @@ export default function Sidebar() {
               <Link
                 to="/settings"
                 onClick={() => setMobileOpen(false)}
+                aria-current={location.pathname === '/settings' ? 'page' : undefined}
                 className={cn(
                   'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium w-full transition-all duration-150',
+                  'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                   location.pathname === '/settings' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
                 )}
               >
-                <Settings className="w-4 h-4 flex-shrink-0" />
+                <Settings className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                 Settings
               </Link>
 
@@ -366,7 +386,8 @@ export default function Sidebar() {
                 <div className="rounded-lg border border-border/50 overflow-hidden">
                   <button
                     onClick={() => { navigate('/profile'); setMobileOpen(false); }}
-                    className="flex items-center gap-3 px-3 py-2.5 w-full hover:bg-secondary transition-colors text-left"
+                    aria-label="Go to my profile"
+                    className="flex items-center gap-3 px-3 py-2.5 w-full hover:bg-secondary transition-colors text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   >
                     <Avatar user={user} size="xs" showRing={false} />
                     <div className="flex-1 min-w-0">
@@ -377,14 +398,14 @@ export default function Sidebar() {
                         <p className="text-[10px] text-muted-foreground truncate">{user?.email}</p>
                       )}
                     </div>
-                    <UserCircle className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
+                    <UserCircle className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" aria-hidden="true" />
                   </button>
                   <div className="border-t border-border/50">
                     <button
                       onClick={() => { handleSignOut(); setMobileOpen(false); }}
-                      className="flex items-center gap-3 px-3 py-2.5 w-full text-sm text-red-400 hover:bg-red-500/10 transition-colors"
+                      className="flex items-center gap-3 px-3 py-2.5 w-full text-sm text-red-400 hover:bg-red-500/10 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     >
-                      <LogOut className="w-4 h-4 flex-shrink-0" />
+                      <LogOut className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                       Sign Out
                     </button>
                   </div>
@@ -393,9 +414,9 @@ export default function Sidebar() {
                 /* Logged out: sign in button */
                 <button
                   onClick={() => { handleSignIn(); setMobileOpen(false); }}
-                  className="flex items-center justify-center gap-2 px-3 py-2.5 w-full rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all active:scale-95"
+                  className="flex items-center justify-center gap-2 px-3 py-2.5 w-full rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
-                  <LogIn className="w-4 h-4" />
+                  <LogIn className="w-4 h-4" aria-hidden="true" />
                   Sign In / Create Account
                 </button>
               )}
@@ -406,7 +427,7 @@ export default function Sidebar() {
 
       {/* Desktop sidebar */}
       {desktopOpen && (
-        <div className="hidden lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:w-56 lg:flex lg:flex-col bg-card border-r border-border/30 z-40"
+        <div id="desktop-sidebar" className="hidden lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:w-56 lg:flex lg:flex-col bg-card border-r border-border/30 z-40"
           style={{ transition: 'width 300ms cubic-bezier(0.4, 0, 0.2, 1)' }}>
 
           {/* Sidebar header */}
@@ -416,16 +437,16 @@ export default function Sidebar() {
               {user && <Avatar user={user} size="xs" showRing={false} />}
               <button
                 onClick={() => setDesktopOpen(false)}
-                className="p-1.5 icon-hover icon-hover-bg rounded-lg text-muted-foreground transition-all duration-150"
-                title="Close sidebar"
+                className="p-1.5 icon-hover icon-hover-bg rounded-lg text-muted-foreground transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                aria-label="Close sidebar"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
 
           {/* Navigation */}
-          <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto min-h-0 overscroll-contain">
+          <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto min-h-0 overscroll-contain" aria-label="Main navigation">
             {navItems.map(item => {
               const isActive = location.pathname === item.path;
               return (
@@ -433,16 +454,17 @@ export default function Sidebar() {
                   key={item.path}
                   to={item.path}
                   title={collapsed ? item.label : undefined}
+                  aria-current={isActive ? 'page' : undefined}
                   className={cn(
                     'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200',
-                    'relative overflow-hidden',
+                    'relative overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                     collapsed && 'justify-center px-2',
                     isActive
                       ? 'bg-primary/10 text-primary'
                       : 'text-muted-foreground hover:text-foreground hover:bg-secondary hover:translate-x-1 hover:shadow-lg hover:glow-pulse'
                   )}
                 >
-                  <item.icon className="w-4 h-4 flex-shrink-0" />
+                  <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                   {!collapsed && <span>{item.label}</span>}
                 </Link>
               );
@@ -456,6 +478,7 @@ export default function Sidebar() {
               const isPlans = item.path === '/plans';
               const cls = cn(
                 'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200',
+                'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                 collapsed && 'justify-center px-2',
                 isActive
                   ? 'bg-primary/10 text-primary'
@@ -472,7 +495,7 @@ export default function Sidebar() {
                   title={collapsed ? item.label : undefined}
                   className={cls}
                 >
-                  <item.icon className="w-4 h-4 flex-shrink-0" />
+                  <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                   {!collapsed && <span>{item.label}</span>}
                 </a>
               ) : (
@@ -480,9 +503,10 @@ export default function Sidebar() {
                   key={item.path}
                   to={item.path}
                   title={collapsed ? item.label : undefined}
+                  aria-current={isActive ? 'page' : undefined}
                   className={cls}
                 >
-                  <item.icon className="w-4 h-4 flex-shrink-0" />
+                  <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                   {!collapsed && <span>{item.label}</span>}
                 </Link>
               );
@@ -526,14 +550,16 @@ export default function Sidebar() {
                 <Link
                   to="/settings"
                   title={collapsed ? 'Settings' : undefined}
+                  aria-current={location.pathname === '/settings' ? 'page' : undefined}
                   className={cn(
                     'flex items-center justify-center gap-2.5 w-full px-2.5 py-2 rounded-lg text-sm font-medium transition-colors mb-1',
+                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                     location.pathname === '/settings'
                       ? 'bg-primary/10 text-primary'
                       : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
                   )}
                 >
-                  <Settings className="w-4 h-4 flex-shrink-0" />
+                  <Settings className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                   {!collapsed && <span>Settings</span>}
                 </Link>
               )}
@@ -542,9 +568,13 @@ export default function Sidebar() {
                 /* Logged in: clickable account button */
                 <button
                   onClick={() => setProfileOpen(p => !p)}
+                  aria-label="Account menu"
+                  aria-expanded={profileOpen}
+                  aria-haspopup="menu"
                   className={cn(
                     'flex items-center gap-2.5 w-full px-2.5 py-2 rounded-lg transition-colors',
                     'hover:bg-secondary border border-transparent hover:border-border/50',
+                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                     profileOpen && 'bg-secondary border-border/50',
                     collapsed && 'justify-center'
                   )}
@@ -560,7 +590,7 @@ export default function Sidebar() {
                           <p className="text-[10px] text-muted-foreground/70 truncate">{user?.email}</p>
                         )}
                       </div>
-                      <ChevronUp className={cn('w-3.5 h-3.5 text-muted-foreground flex-shrink-0 transition-transform duration-200', !profileOpen && 'rotate-180')} />
+                      <ChevronUp className={cn('w-3.5 h-3.5 text-muted-foreground flex-shrink-0 transition-transform duration-200', !profileOpen && 'rotate-180')} aria-hidden="true" />
                     </>
                   )}
                 </button>
@@ -571,10 +601,11 @@ export default function Sidebar() {
                   className={cn(
                     'flex items-center justify-center gap-2 w-full px-3 py-2 rounded-lg text-sm font-medium transition-all',
                     'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95',
+                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                     collapsed && 'px-2'
                   )}
                 >
-                  <LogIn className="w-4 h-4 flex-shrink-0" />
+                  <LogIn className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                   {!collapsed && <span>Sign In</span>}
                 </button>
               )}

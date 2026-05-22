@@ -24,9 +24,16 @@ export default function CurrencySelector({ collapsed = false, openUpward = false
         setOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
     if (open) {
       document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+        document.removeEventListener('keydown', handleKeyDown);
+      };
     }
   }, [open]);
 
@@ -45,8 +52,12 @@ export default function CurrencySelector({ collapsed = false, openUpward = false
       <button
         onClick={() => setOpen(o => !o)}
         title={collapsed ? `Currency: ${displayCurrency}` : undefined}
+        aria-label={`Display currency: ${isNativeMode ? 'Native' : displayCurrency}`}
+        aria-expanded={open}
+        aria-haspopup="listbox"
         className={cn(
           'flex items-center gap-1 rounded-lg border border-border bg-secondary text-xs font-mono font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-secondary/80',
+          'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
           collapsed ? 'p-2 justify-center w-full' : 'px-2.5 py-1.5'
         )}
       >
@@ -55,10 +66,14 @@ export default function CurrencySelector({ collapsed = false, openUpward = false
       </button>
 
       {open && (
-        <div className={cn(
-          'absolute z-[9999] bg-card border border-border rounded-xl shadow-2xl overflow-hidden w-52',
-          collapsed ? 'left-full ml-2 bottom-0' : openUpward ? 'bottom-full mb-2 left-0' : 'top-full mt-2 right-0'
-        )}>
+        <div
+          role="listbox"
+          aria-label="Display currency"
+          className={cn(
+            'absolute z-[9999] bg-card border border-border rounded-xl shadow-2xl overflow-hidden w-52',
+            collapsed ? 'left-full ml-2 bottom-0' : openUpward ? 'bottom-full mb-2 left-0' : 'top-full mt-2 right-0'
+          )}
+        >
           <div className="px-3 py-2 border-b border-border/50">
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-medium">Display Currency</p>
           </div>
@@ -90,10 +105,13 @@ export default function CurrencySelector({ collapsed = false, openUpward = false
               return (
                 <button
                   key={c.code}
+                  role="option"
+                  aria-selected={isActive}
                   onClick={() => handleSelect(c.code)}
                   disabled={!available}
                   className={cn(
                     'w-full flex items-center gap-3 px-3 py-2 text-left transition-colors',
+                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                     available ? 'hover:bg-secondary cursor-pointer' : 'opacity-40 cursor-not-allowed',
                     isActive && 'bg-primary/10'
                   )}

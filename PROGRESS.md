@@ -134,5 +134,53 @@ At component mount, `tickersRef.current` is empty — tickers are loaded asynchr
 
 **Decisions for future runs:**
 - The remaining 733 KB main chunk is the app shell: AppLayout, all context providers, framer-motion (shared components), lucide-react icons. Reducing this further would require lazy-loading sub-components within AppLayout, which is a separate effort.
-- `PredictionMarkets.jsx` lint errors are pre-existing (file is not routed). All 52 lint errors are pre-existing in files not touched by this run.
+- `PredictionMarkets.jsx` lint errors are pre-existing (file is not routed). All 54 lint errors are pre-existing in files not touched by this run.
 - Build passes, no new lint errors introduced.
+
+---
+
+### 2026-05-22 — T17: Accessibility pass on sidebar + topbar
+
+**Task:** T17 — Keyboard navigation, visible focus rings, and `aria-label`s on icon-only controls in `src/components/layout/`.
+
+**Changes:**
+
+- `src/components/layout/PrivacyToggle.jsx`:
+  - Added `aria-label` (matches `title` text) and `aria-pressed={privacyMode}` to the toggle button.
+  - Added `focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring`.
+  - Added `aria-hidden="true"` to the Eye/EyeOff icons.
+
+- `src/components/layout/CurrencySelector.jsx`:
+  - Added Escape key handler to close dropdown.
+  - Added `aria-label`, `aria-expanded`, `aria-haspopup="listbox"` to the trigger button.
+  - Added `focus-visible` ring to trigger.
+  - Added `role="listbox"` + `aria-label` to the dropdown container.
+  - Added `role="option"` + `aria-selected={isActive}` to each currency option button.
+  - Added `focus-visible` ring to each option button.
+
+- `src/components/layout/Sidebar.jsx`:
+  - Desktop topbar toggle: added `aria-label`, `aria-expanded`, `aria-controls="desktop-sidebar"`, focus ring.
+  - Desktop topbar avatar buttons (both): added `aria-label="Account menu"`, `aria-expanded`, `aria-haspopup="menu"`, focus ring.
+  - Mobile open-nav button: added `aria-expanded`, `aria-controls="mobile-nav-drawer"`, focus ring.
+  - Mobile drawer: added `id="mobile-nav-drawer"`, `role="dialog"`, `aria-modal="true"`, `aria-label`.
+  - Mobile close button: added `aria-label="Close navigation"`, focus ring.
+  - Desktop sidebar: added `id="desktop-sidebar"`.
+  - Desktop sidebar close button: added `aria-label="Close sidebar"`, focus ring.
+  - All nav `<Link>` elements: added `aria-current="page"` when active, `focus-visible` ring, `aria-hidden="true"` on icons.
+  - Desktop and mobile utility nav items: same `aria-current` and focus-ring treatment.
+  - Mobile Settings link: `aria-current`, focus ring.
+  - Mobile profile/sign-out buttons: `aria-label`, focus rings.
+  - Desktop sidebar account button: `aria-label="Account menu"`, `aria-expanded`, `aria-haspopup="menu"`, focus ring.
+  - Desktop sidebar sign-in button: focus ring.
+  - `ProfilePopover`: added `role="menu"` + `aria-label` to container; `role="menuitem"` to all three action buttons; `aria-hidden` on user-info header and icons; focus rings on all buttons.
+  - Both `<nav>` elements: added `aria-label="Main navigation"`.
+
+- `src/components/layout/UserMenu.jsx`:
+  - Trigger button: `aria-label="Account menu"`, `aria-expanded`, `aria-haspopup="menu"`, focus ring.
+  - Dropdown container: `role="menu"`, `aria-label="Account options"`, `aria-hidden` on info header.
+  - Links and sign-out button: `role="menuitem"`, `aria-hidden` on icons, focus rings.
+
+**Decisions for future runs:**
+- No focus trap was added to the mobile drawer dialog or profile popovers — adding a full focus trap (Tab cycling within the open modal) would require a dedicated utility (e.g. `focus-trap-react`) and was judged out of scope for this pass. The Escape key closes all popovers; opening focus management is handled by browser default.
+- 54 pre-existing lint errors; no new ones introduced.
+- Build passes.

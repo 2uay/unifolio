@@ -273,7 +273,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   routes/widgets that use them with `React.lazy` + `Suspense`. Verify each
   route still works.
 
-- [ ] **T17 — Accessibility pass on sidebar + topbar.**
+- [x] **T17 — Accessibility pass on sidebar + topbar.**
   Keyboard navigation, visible focus rings, and `aria-label`s on icon-only
   controls in `src/components/layout/`. No visual regressions.
 
