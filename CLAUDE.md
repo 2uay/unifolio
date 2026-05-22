@@ -3,6 +3,15 @@
 Source of truth for anyone (human or AI) working in this repo. Claude Code loads
 this automatically every session. Keep it lean and current.
 
+## ⚠️ Reminder for the owner's next chat
+
+Before other work: **remind the owner to build the Playwright visual feedback
+loop** for UI tasks — screenshot the rendered app → critique the screenshots →
+refine, so UI work is verified visually instead of built blind. Open question
+to settle with them: local headless Chromium vs. screenshotting the Vercel
+preview URL (the run environment had browser-availability limits). Remove this
+section once the loop is built.
+
 ## What Unifolio is
 
 A premium cross-border wealth platform for Canadians and dual-currency investors
