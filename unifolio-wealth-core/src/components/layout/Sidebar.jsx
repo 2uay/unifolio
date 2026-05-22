@@ -184,7 +184,7 @@ export default function Sidebar() {
           className="group cursor-pointer flex items-center gap-1.5 justify-self-start hover:!translate-y-0 hover:!text-inherit"
         >
           <UnifolioWheelLogo />
-          <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-green-500' : 'text-red-500')} />
+          <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-[hsl(var(--semantic-success))]' : 'text-[hsl(var(--semantic-danger))]')} />
         </button>
 
         {/* Center: Unifolio wordmark (togglable) */}
@@ -231,7 +231,7 @@ export default function Sidebar() {
           aria-label="Open navigation"
         >
           <UnifolioWheelLogo />
-          <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-green-500' : 'text-red-500')} />
+          <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-[hsl(var(--semantic-success))]' : 'text-[hsl(var(--semantic-danger))]')} />
         </button>
         <div className="flex items-center gap-1.5 ml-auto">
           <PrivacyToggle />
@@ -268,7 +268,7 @@ export default function Sidebar() {
             <div className="flex items-center justify-between h-14 hairline-b px-4 flex-shrink-0">
               <Link to="/" onClick={() => setMobileOpen(false)} className="group font-bold text-xl tracking-tight cursor-pointer flex items-center gap-1.5">
                 <UnifolioWheelLogo />
-                <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-green-500' : 'text-red-500')} />
+                <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-[hsl(var(--semantic-success))]' : 'text-[hsl(var(--semantic-danger))]')} />
               </Link>
               <button onClick={() => setMobileOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors">
                 <X className="w-5 h-5" />

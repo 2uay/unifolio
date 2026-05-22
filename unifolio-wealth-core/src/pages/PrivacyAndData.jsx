@@ -183,7 +183,7 @@ export default function PrivacyAndData() {
       {/* Formal policy callout — links to the canonical, version-controlled
           policies on GitHub. The summaries below are the user-friendly view
           of the same commitments. */}
-      <div className="rounded-xl border border-border bg-card p-4 flex flex-col sm:flex-row items-start sm:items-center gap-3">
+      <div className="glass-panel rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center gap-3">
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-foreground">Official Privacy Policy</p>
           <p className="text-xs text-muted-foreground mt-0.5">

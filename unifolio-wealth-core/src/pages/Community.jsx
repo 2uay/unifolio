@@ -79,7 +79,7 @@ export default function Community() {
       {/* Channel preview */}
       <div className="space-y-3">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Channels</h2>
-        <div className="rounded-xl border border-border overflow-hidden bg-card divide-y divide-border/60">
+        <div className="glass-panel rounded-2xl overflow-hidden divide-y divide-border/60">
           {channels.map(({ emoji, name, desc }) => (
             <a
               key={name}

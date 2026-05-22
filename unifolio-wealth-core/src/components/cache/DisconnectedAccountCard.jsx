@@ -23,9 +23,9 @@ export default function DisconnectedAccountCard({ account, lastSnapshot }) {
   const daysSinceSnapshot = snapshotDate ? Math.floor((Date.now() - snapshotDate) / (1000 * 60 * 60 * 24)) : null;
 
   return (
-    <div className="bg-card rounded-xl border border-border/50 p-5 space-y-4 relative overflow-hidden">
+    <div className="glass-panel rounded-2xl p-5 space-y-4 relative overflow-hidden">
       {/* Disconnected indicator */}
-      <div className="absolute top-0 right-0 w-1 h-full bg-gradient-to-b from-amber-500 to-transparent opacity-30" />
+      <div className="absolute top-0 right-0 w-1 h-full bg-gradient-to-b from-[hsl(var(--semantic-warning))] to-transparent opacity-30" />
 
       <div className="flex items-start justify-between">
         <div className="flex-1">
