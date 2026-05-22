@@ -300,7 +300,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 5 — Correctness, Security & Reliability (next batch)
 
-- [ ] **I01 — Fix hardcoded FX rate in tax export (IMPROVEMENTS I01, money-correctness HIGH).**
+- [x] **I01 — Fix hardcoded FX rate in tax export (IMPROVEMENTS I01, money-correctness HIGH).**
   `src/components/transactions/TaxExportModal.jsx` line ~59 hardcodes
   `FX_CAD_USD = 0.7246` for ACB calculations in T5008 exports. This stale rate
   produces wrong adjusted cost bases whenever the real rate moves. Fix: pull the

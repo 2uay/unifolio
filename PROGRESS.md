@@ -279,3 +279,22 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
   where missing now that V4 is the canonical version.
 - All individual `claude/auto/*` PRs (#15–#42) can be closed — their work is fully absorbed
   into PR #39 via this integration commit chain.
+
+---
+
+### 2026-05-22 — I01: Fix hardcoded FX rate in tax export
+
+**Task:** I01 — Fix hardcoded FX rate in tax export (IMPROVEMENTS I01, money-correctness HIGH)
+
+**Changes:**
+- `src/components/transactions/TaxExportModal.jsx`:
+  - Removed hardcoded `FX_CAD_USD = 0.7246` from `buildRows`; kept it as module-level `FX_CAD_USD_FALLBACK` for the fallback path.
+  - Added `cadToUsd` parameter to `buildRows`, `TaxSummary`, `exportCSV`, and `exportPDF`.
+  - In `TaxExportModal`: destructured `fxRates` from `useCurrency()` (already imported); computed `cadToUsd = fxRates?.cadToUsd ?? FX_CAD_USD_FALLBACK` and `fxIsLive = fxRates?.isLive ?? false`.
+  - Added a visible amber warning banner in the modal UI ("Using estimated FX rate — live rate unavailable") shown when `!fxIsLive`.
+  - Passed `cadToUsd` to `TaxSummary`, `exportCSV`, `exportPDF`.
+  - CAD/USD equivalents in both CSV and PDF exports now use the live rate fetched by `CurrencyContext` (Bank of Canada via Frankfurter.app, cached 1 hour).
+
+**Decisions for future runs:**
+- The fallback constant `FX_CAD_USD_FALLBACK = 0.7246` is retained only as a last-resort when the context has not yet loaded rates (e.g., on first render before the async fetch completes). In practice `CurrencyContext` fetches on mount so the fallback is rarely used.
+- Build passes, 0 lint errors, 120/120 tests passing.

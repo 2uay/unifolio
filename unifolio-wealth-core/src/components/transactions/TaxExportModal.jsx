@@ -54,9 +54,11 @@ function filterTransactions(dateRange, customStart, customEnd, accountIds, trans
   });
 }
 
-function buildRows(txns, helpers, isImported) {
+const FX_CAD_USD_FALLBACK = 0.7246;
+
+function buildRows(txns, helpers, isImported, cadToUsd) {
   const { getAccount, getInstitutionForAccount } = helpers;
-  const FX_CAD_USD = 0.7246;
+  const rate = cadToUsd ?? FX_CAD_USD_FALLBACK;
   return txns.map(t => {
     const acc = getAccount(t.account_id);
     const inst = getInstitutionForAccount(t.account_id);
@@ -64,9 +66,8 @@ function buildRows(txns, helpers, isImported) {
     const gross = t.total_amount ?? 0;
     const net = gross - feeAmt;
     const cur = t.currency || 'USD';
-    const fxRate = cur === 'CAD' ? 1 / FX_CAD_USD : FX_CAD_USD;
-    const cadEq = cur === 'CAD' ? gross : gross / FX_CAD_USD;
-    const usdEq = cur === 'USD' ? gross : gross * FX_CAD_USD;
+    const cadEq = cur === 'CAD' ? gross : gross / rate;
+    const usdEq = cur === 'USD' ? gross : gross * rate;
     const type = t.transaction_type ?? '';
     const isSell = type.toLowerCase() === 'sell';
     const realizedGL = isSell ? gross - (t.cost_basis ?? 0) : null;
@@ -87,7 +88,7 @@ function buildRows(txns, helpers, isImported) {
       fees: feeAmt,
       net_amount: net,
       currency: cur,
-      exchange_rate: cur === 'CAD' ? FX_CAD_USD : (1 / FX_CAD_USD).toFixed(4),
+      exchange_rate: cur === 'CAD' ? rate : (1 / rate).toFixed(4),
       cad_equivalent: cadEq,
       usd_equivalent: usdEq,
       cost_basis: t.cost_basis ?? '—',
@@ -105,8 +106,8 @@ function buildRows(txns, helpers, isImported) {
 
 // ─── Summary ─────────────────────────────────────────────────────────────────
 
-function TaxSummary({ txns, accountIds, dateRange, customStart, customEnd, accounts, helpers, isImported }) {
-  const rows = useMemo(() => buildRows(txns, helpers, isImported), [txns, helpers, isImported]);
+function TaxSummary({ txns, accountIds, dateRange, customStart, customEnd, accounts, helpers, isImported, cadToUsd }) {
+  const rows = useMemo(() => buildRows(txns, helpers, isImported, cadToUsd), [txns, helpers, isImported, cadToUsd]);
   const totalProceeds    = rows.filter(r => r.type.toLowerCase() === 'sell').reduce((s, r) => s + r.gross_amount, 0);
   const totalCostBasis   = rows.filter(r => r.type.toLowerCase() === 'sell').reduce((s, r) => s + (typeof r.cost_basis === 'number' ? r.cost_basis : 0), 0);
   const totalDividends   = rows.filter(r => r.type.toLowerCase() === 'dividend').reduce((s, r) => s + r.gross_amount, 0);
@@ -167,8 +168,8 @@ function TaxSummary({ txns, accountIds, dateRange, customStart, customEnd, accou
 
 // ─── Exports ─────────────────────────────────────────────────────────────────
 
-function exportCSV(txns, dateLabel, userEmail, helpers, isImported) {
-  const rows = buildRows(txns, helpers, isImported);
+function exportCSV(txns, dateLabel, userEmail, helpers, isImported, cadToUsd) {
+  const rows = buildRows(txns, helpers, isImported, cadToUsd);
   if (rows.length === 0) return;
 
   const headers = [
@@ -210,8 +211,8 @@ function exportCSV(txns, dateLabel, userEmail, helpers, isImported) {
   URL.revokeObjectURL(url);
 }
 
-function exportPDF(txns, dateLabel, userEmail, displayCurrency, helpers, isImported) {
-  const rows = buildRows(txns, helpers, isImported);
+function exportPDF(txns, dateLabel, userEmail, displayCurrency, helpers, isImported, cadToUsd) {
+  const rows = buildRows(txns, helpers, isImported, cadToUsd);
   const now = new Date().toLocaleString();
 
   const totalProceeds  = rows.filter(r => r.type.toLowerCase() === 'sell').reduce((s, r) => s + r.gross_amount, 0);
@@ -309,7 +310,9 @@ function exportPDF(txns, dateLabel, userEmail, displayCurrency, helpers, isImpor
 // ─── Main Modal ───────────────────────────────────────────────────────────────
 
 export default function TaxExportModal({ onClose }) {
-  const { displayCurrency } = useCurrency();
+  const { displayCurrency, fxRates } = useCurrency();
+  const cadToUsd = fxRates?.cadToUsd ?? FX_CAD_USD_FALLBACK;
+  const fxIsLive = fxRates?.isLive ?? false;
   const { user } = useAuth();
   const { transactions, accounts, institutions, getAccount, getInstitutionForAccount, isImported } = usePortfolioData();
   const helpers = useMemo(() => ({ getAccount, getInstitutionForAccount }), [getAccount, getInstitutionForAccount]);
@@ -465,6 +468,14 @@ export default function TaxExportModal({ onClose }) {
             </div>
           </div>
 
+          {/* FX rate warning */}
+          {!fxIsLive && (
+            <div className="flex items-center gap-1.5 text-[10px] text-amber-400 rounded-lg bg-amber-400/10 border border-amber-400/20 px-3 py-2">
+              <AlertTriangle className="w-3 h-3 flex-shrink-0" />
+              Using estimated FX rate — live rate unavailable. CAD/USD equivalent values may not be accurate.
+            </div>
+          )}
+
           {/* Summary Preview */}
           <TaxSummary
             txns={filteredTxns}
@@ -475,6 +486,7 @@ export default function TaxExportModal({ onClose }) {
             accounts={accounts}
             helpers={helpers}
             isImported={isImported}
+            cadToUsd={cadToUsd}
           />
 
           {/* Disclaimer */}
@@ -498,7 +510,7 @@ export default function TaxExportModal({ onClose }) {
             variant="outline"
             size="sm"
             disabled={!canExport}
-            onClick={() => exportCSV(filteredTxns, dateLabel, user?.email, helpers, isImported)}
+            onClick={() => exportCSV(filteredTxns, dateLabel, user?.email, helpers, isImported, cadToUsd)}
             className="gap-1.5"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -507,7 +519,7 @@ export default function TaxExportModal({ onClose }) {
           <Button
             size="sm"
             disabled={!canExport}
-            onClick={() => exportPDF(filteredTxns, dateLabel, user?.email, displayCurrency, helpers, isImported)}
+            onClick={() => exportPDF(filteredTxns, dateLabel, user?.email, displayCurrency, helpers, isImported, cadToUsd)}
             className="gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
