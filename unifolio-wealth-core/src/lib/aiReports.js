@@ -51,7 +51,7 @@ export function saveReport(ticker, report) {
 }
 
 export async function generateReport(ticker, name) {
-  // Simulate async call — replace with: await base44.functions.invoke('generateStockReport', { ticker, name })
+  // Simulate async call — replace with a real Supabase function invocation
   await new Promise(r => setTimeout(r, 1800));
   const report = getPlaceholderReport(ticker, name);
   saveReport(ticker, report);
