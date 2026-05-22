@@ -248,7 +248,6 @@ function withAliases(holding, accountMap = {}) {
     dailyPnl: safeNumber(holding.daily_pnl_amount ?? holding.dailyPnl),
     daily_pnl_percent: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
     dailyPct: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
-    currency: holding.currency ?? account?.base_currency ?? 'USD',
     asset_class: holding.asset_class ?? holding.assetClass ?? 'Stock',
     assetClass: holding.asset_class ?? holding.assetClass ?? 'Stock',
     sector: holding.sector ?? 'Unknown',
