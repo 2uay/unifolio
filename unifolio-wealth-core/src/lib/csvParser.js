@@ -532,7 +532,7 @@ function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}
       sector: 'Unknown',
       country: sec.IssuerCountryCode || '',
       exchange: sec.ListingExchange || '',
-      currency: trade.currency || account.currency || 'USD',
+      currency: trade.currency || getSecurityCurrency(ticker),
       quantity: quantityClosed,
       // avg_buy_price and avg_sell_price both use actualSellQty as the
       // denominator so the displayed per-share prices match what the user
@@ -1158,7 +1158,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         dailyPnl: 0,
         daily_pnl_percent: 0,
         dailyPct: 0,
-        currency: row.CurrencyPrimary || security.CurrencyPrimary || account.currency || 'USD',
+        currency: row.CurrencyPrimary || security.CurrencyPrimary || getSecurityCurrency(security.Symbol || row.Symbol),
         account: row.ClientAccountID || account.clientAccountId,
         account_id: row.ClientAccountID || account.clientAccountId,
         accountId: row.ClientAccountID || account.clientAccountId,

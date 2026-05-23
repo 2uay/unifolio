@@ -15,6 +15,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
 import { safeNumber, safeDivide } from '@/lib/safeNum';
 import { IMPORT_PORTFOLIO_KEY } from '@/lib/importPersistence';
+import { getSecurityCurrency } from '@/lib/securityCurrency';
 import { fetchValidatedPrices, fetchHistoricalPricesForTickers, fetchManyProfiles } from '@/lib/stockApi';
 import { getLocallyDeletedAccountIds, isLocalDeleteAllPending } from '@/lib/dataDeletion';
 import { displayTicker, securityKey } from '@/lib/securityIdentity';
@@ -249,7 +250,13 @@ function withAliases(holding, accountMap = {}) {
     dailyPnl: safeNumber(holding.daily_pnl_amount ?? holding.dailyPnl),
     daily_pnl_percent: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
     dailyPct: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
-    currency: holding.currency ?? account?.base_currency ?? 'USD',
+    // CHOKE POINT for currency correctness. h.currency from legacy imports is
+    // unreliable (csvParser fallbacks polluted it with account.currency). Always
+    // override with the ticker-derived security currency — that is the
+    // authoritative source. Fixes the entire chain of downstream consumers
+    // (totals, %-of-NAV, stacked children, realized rows, tax engine, exports)
+    // in one place.
+    currency: getSecurityCurrency(holding),
     asset_class: holding.asset_class ?? holding.assetClass ?? 'Stock',
     assetClass: holding.asset_class ?? holding.assetClass ?? 'Stock',
     sector: holding.sector ?? 'Unknown',

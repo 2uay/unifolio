@@ -17,7 +17,7 @@
 // they become one, extend this map rather than re-trusting h.currency.
 // ============================================================
 
-const CA_SUFFIXES = ['.TO', '.NE', '.V', '.CN'];
+const CA_SUFFIXES = ['.TO', '.NE', '.V', '.CN', '.TSX', '.CSE', '.AQ'];
 
 export function getSecurityCurrency(holdingOrTicker) {
   const t = String(
