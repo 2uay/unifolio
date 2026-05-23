@@ -116,12 +116,22 @@ export default function Accounts() {
     if (!pendingDeleteAcc) return;
     setDeletingAcc(true);
     try {
+      // deleteImportedAccountData does the local tombstone synchronously,
+      // fires the server-side cleanup as void-async, AND dispatches a
+      // 'unifolio:portfolio-imported' event that PortfolioDataContext is
+      // already subscribed to (it triggers refreshPortfolioData in the
+      // background). So this whole call resolves in ~10ms and the refresh
+      // happens automatically — no need to await it here. Previously we
+      // awaited refreshPortfolioData (5 Supabase queries + market-data
+      // enrichment, 5-15s) which kept the modal spinner up the whole time
+      // and looked like an infinite hang.
       await deleteImportedAccountData(pendingDeleteAcc.id, user?.id);
-      await refreshPortfolioData?.();
     } catch (err) {
       console.error('[Accounts] delete failed:', err);
       alert(err?.message || 'Account deletion failed. Please try again.');
     } finally {
+      // Always clear modal state — even on error — so the spinner can't get
+      // stuck. The page already shows an alert with the failure reason.
       setDeletingAcc(false);
       setPendingDeleteAcc(null);
     }
