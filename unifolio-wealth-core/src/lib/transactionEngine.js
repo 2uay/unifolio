@@ -164,6 +164,8 @@ export function buildHoldingsFromTransactions({
     let realizedNative = 0;
     let dividendsNative = 0;
     let dividendsBase = 0;
+    let interestNative = 0;
+    let interestBase = 0;
     let feesNative = 0;
     let buyCostBase = 0;            // for total_return_pct denominator
     const txIds = [];
@@ -182,14 +184,19 @@ export function buildHoldingsFromTransactions({
 
       if (type === TX_BUY) {
         // New lot. Cost includes commissions so AVG matches broker accounting.
-        const lotPrice = qty > 0 ? (Math.abs(totalCash) / qty) : price;
+        // Prefer totalCash/qty (it bakes in fees on most brokers); fall back to
+        // the broker's per-share price when totalCash is missing — without this
+        // fallback a row with no cash field silently produces a zero-cost lot.
+        const derivedFromCash = qty > 0 && totalCash ? Math.abs(totalCash) / qty : 0;
+        const lotPrice = derivedFromCash > 0 ? derivedFromCash : price;
         lots.push({ qty: Math.abs(qty), price: lotPrice, clean_price: price, date, fees, fx_to_base: fxToBase });
         feesNative += fees;
         buyCostBase += Math.abs(qty) * lotPrice * fxToBase;
       } else if (type === TX_SELL) {
         // Consume oldest lots FIFO; realized = sale_proceeds − cost_of_consumed_lot
         let toConsume = Math.abs(qty);
-        const proceedsPerShare = qty !== 0 ? Math.abs(totalCash) / Math.abs(qty) : price;
+        const derivedProceeds = qty !== 0 && totalCash ? Math.abs(totalCash) / Math.abs(qty) : 0;
+        const proceedsPerShare = derivedProceeds > 0 ? derivedProceeds : price;
         while (toConsume > 0 && lots.length > 0) {
           const lot = lots[0];
           const consumed = Math.min(lot.qty, toConsume);
@@ -249,6 +256,11 @@ export function buildHoldingsFromTransactions({
           transfer_date: date, // when it landed in this account
           pricing_source: pricingSource,
         });
+        // Without this, a position held entirely through a transfer-in (e.g.
+        // an ACATS in from another broker) has buyCostBase=0, and the
+        // total_return_pct denominator divides by zero — UI shows 0% even
+        // though the holding has real unrealized P/L.
+        if (lotPrice > 0) buyCostBase += Math.abs(qty) * lotPrice * fxToBase;
       } else if (type === TX_TRANSFER_OUT) {
         // Shares delivered out — consume FIFO without realizing P/L (cost
         // basis travels with the security to the receiving account)
@@ -266,6 +278,14 @@ export function buildHoldingsFromTransactions({
         dividendsBase += cash * fxToBase;
       } else if (type === TX_FEE) {
         feesNative += Math.abs(totalCash);
+      } else if (type === TX_INTEREST) {
+        // Interest income on T-bills, money-market funds, GIC stubs reported
+        // as security-positioned interest. Without a handler this was being
+        // silently dropped — never showed in total return, never appeared in
+        // dividends/income columns.
+        const cash = Math.abs(safeNumber(totalCash || qty * price));
+        interestNative += cash;
+        interestBase += cash * fxToBase;
       } else if (type === TX_SPLIT) {
         // qty = ratio (e.g. 2 for 2:1 split). Multiply existing lots' qty,
         // divide their price, so cost basis stays constant.
@@ -296,8 +316,8 @@ export function buildHoldingsFromTransactions({
     const fxToBaseToday = resolveFx(fxRates, asOf, nativeCurrency, baseCurrency);
     const marketValueBase = marketValue * fxToBaseToday;
     const costBasisBase = lots.reduce((s, l) => s + l.qty * l.price * (l.fx_to_base ?? fxToBaseToday), 0);
-    const totalReturnNative = unrealizedPnl + realizedNative + dividendsNative;
-    const totalReturnBase = (unrealizedPnl * fxToBaseToday) + (realizedNative * fxToBaseToday) + dividendsBase;
+    const totalReturnNative = unrealizedPnl + realizedNative + dividendsNative + interestNative;
+    const totalReturnBase = (unrealizedPnl * fxToBaseToday) + (realizedNative * fxToBaseToday) + dividendsBase + interestBase;
 
     holdings.push({
       security_key: sample.security_key || k.split('::')[1],
@@ -319,6 +339,8 @@ export function buildHoldingsFromTransactions({
       realized_gain_loss_amount: realizedNative,
       dividends_native: dividendsNative,
       dividends_base: dividendsBase,
+      interest_native: interestNative,
+      interest_base: interestBase,
       fees: feesNative,
       total_return: totalReturnNative,
       total_return_base: totalReturnBase,

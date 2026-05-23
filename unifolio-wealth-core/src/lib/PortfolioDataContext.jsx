@@ -282,8 +282,13 @@ function normalizeTransaction(row) {
     qty: safeNumber(row.quantity),
     quantity: safeNumber(row.quantity),
     price: safeNumber(row.price),
-    total: safeNumber(row.total_amount ?? row.total),
-    total_amount: safeNumber(row.total_amount ?? row.total),
+    // csvParser writes netAmount / proceeds / costBasis / grossAmount instead
+    // of total_amount. Without this fallback, every CSV-imported transaction
+    // ends up with total_amount=0, which makes transactionEngine compute
+    // lotPrice=0 (buys) and proceedsPerShare=0 (sells) — every closed lot
+    // looks like a 100% loss.
+    total: safeNumber(row.total_amount ?? row.total ?? row.netAmount ?? row.proceeds ?? row.costBasis ?? row.grossAmount),
+    total_amount: safeNumber(row.total_amount ?? row.total ?? row.netAmount ?? row.proceeds ?? row.costBasis ?? row.grossAmount),
     fees: safeNumber(row.fees),
     currency: correctedCurrency,
     transfer_direction: row.transfer_direction ?? row.transferDirection ?? '',
