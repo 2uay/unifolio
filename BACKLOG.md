@@ -418,7 +418,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/pages/Holdings.jsx` (identify all expensive derived values near the
   top of the component and wrap with `useMemo`)
 
-- [ ] **I19 — Remove unused npm dependencies (IMPROVEMENTS I19, code quality).**
+- [x] **I19 — Remove unused npm dependencies (IMPROVEMENTS I19, code quality).**
   `unifolio-wealth-core/package.json` lists packages that are not imported anywhere in
   `src/` or `api/`: `moment`, `lodash`, `discord.js`. These add install time, npm audit
   surface, and (for `moment`) risk being accidentally imported and bloating the bundle.

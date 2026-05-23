@@ -470,3 +470,19 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 **Decisions for future runs:**
 - `totals = calcPortfolioTotals()` and `contributionTotals = calcContributionTotals()` (lines 237-238) are not wrapped in useMemo because T11 already made those functions return a pre-computed cached object O(1) — wrapping would be redundant.
 - Build passes, 0 lint errors, 139/139 tests passing.
+
+---
+
+### 2026-05-23 — I19: Remove unused npm dependencies
+
+**Task:** I19 — Remove unused npm dependencies (IMPROVEMENTS I19, code quality)
+
+**Verification:** `grep -r "import.*from ['\"]moment\|lodash\|discord" src/ api/` returned zero results. `discord.js` only appears as a URL string (`DISCORD_URL`) in Community.jsx, not as a package import. `moment`/`lodash` appear only in text strings (e.g. "momentum", "in a moment").
+
+**Changes:**
+- `unifolio-wealth-core/package.json`: Removed `moment@^2.30.1`, `lodash@^4.17.21`, and `discord.js@^14.26.4`.
+- `unifolio-wealth-core/package-lock.json`: Updated automatically by `npm uninstall` (20 packages removed).
+
+**Decisions for future runs:**
+- All three packages confirmed to have zero imports in `src/` and `api/`.
+- Build passes, 0 lint errors, 139/139 tests passing.
