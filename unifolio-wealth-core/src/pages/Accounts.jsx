@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Clock, Plus, Upload, Trash2, Loader2, Pencil, AlertTriangle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { formatCurrency, PnlValue } from '@/components/shared/ValueDisplay';
 import PageHeader from '@/components/shared/PageHeader';
 import { useCurrency } from '@/lib/CurrencyContext';
@@ -14,7 +14,7 @@ import NetValueSummary from '@/components/accounts/NetValueSummary';
 import { useLiveData } from '@/lib/LiveDataContext';
 import { safeNumber } from '@/lib/safeNum';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PlaidConnectButton from '@/components/plaid/PlaidConnectButton';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
 import { useAuth } from '@/lib/AuthContext';
@@ -312,7 +312,21 @@ export default function Accounts() {
     return (
       <div className="space-y-6">
         <PageHeader title="Accounts" description="Connected accounts and custom assets" />
-        <EmptyPortfolioState />
+        <div className="glass-panel rounded-2xl p-12 text-center">
+          <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <Plus className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-semibold text-foreground">No accounts yet</h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
+            Connect a brokerage via Plaid for automatic syncing, or import a CSV export manually.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <PlaidConnectButton onSuccess={refreshPortfolioData} />
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link to="/import"><Upload className="h-3.5 w-3.5" /> Import CSV</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }

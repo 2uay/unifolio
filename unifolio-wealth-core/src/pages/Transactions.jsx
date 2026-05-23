@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, DollarSign, RefreshCw, ArrowLeftRight, Receipt, Repeat, FileText, Pencil, Check, X, ChevronDown, ChevronRight } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, DollarSign, RefreshCw, ArrowLeftRight, Receipt, Repeat, FileText, Pencil, Check, X, ChevronDown, ChevronRight, Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
@@ -9,7 +10,6 @@ import { cn } from '@/lib/utils';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
 import SecurityHistoryPanel from '@/components/transactions/SecurityHistoryPanel';
@@ -260,7 +260,23 @@ export default function Transactions() {
     return (
       <div className="space-y-4">
         <PageHeader title="Transactions" description="All activity across your accounts" />
-        <EmptyPortfolioState />
+        <div className="glass-panel rounded-2xl p-12 text-center">
+          <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <Receipt className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-semibold text-foreground">No transactions yet</h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
+            Import a broker CSV or connect via Plaid to see your transaction history here.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <Button asChild size="sm" className="gap-1.5">
+              <Link to="/import"><Upload className="h-3.5 w-3.5" /> Import CSV</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link to="/import?tab=plaid"><Upload className="h-3.5 w-3.5" /> Connect Plaid</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }

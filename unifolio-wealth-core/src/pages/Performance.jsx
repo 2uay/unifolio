@@ -8,7 +8,6 @@ import { TrendingUp, BarChart3, Calendar } from 'lucide-react';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import { Skeleton } from '@/components/ui/skeleton';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 
@@ -85,7 +84,15 @@ export default function Performance() {
     return (
       <div className="space-y-6">
         <PageHeader title="Performance" description="Track your portfolio returns over time" />
-        <EmptyPortfolioState />
+        <div className="glass-panel rounded-2xl p-12 text-center">
+          <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <BarChart3 className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-semibold text-foreground">No closed positions yet</h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
+            Realized P&amp;L and performance metrics appear once you have sell transactions recorded.
+          </p>
+        </div>
       </div>
     );
   }

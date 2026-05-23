@@ -381,7 +381,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   No behavior change — the stub still returns a no-op Supabase client.
   **Files:** `src/lib/supabaseClient.js:16-19`
 
-- [ ] **I07 — Page-specific empty states (IMPROVEMENTS I07, UX).**
+- [x] **I07 — Page-specific empty states (IMPROVEMENTS I07, UX).**
   Every page with no data falls back to the same generic `EmptyPortfolioState`
   component regardless of context. Fix:
   - Transactions page: show "No transactions yet — import a CSV or connect Plaid" with

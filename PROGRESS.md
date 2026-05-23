@@ -411,3 +411,27 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 **Decisions for future runs:**
 - Only the `signUp` stub had the leaky message; the other auth stubs (`signInWithPassword`, `exchangeCodeForSession`, `verifyOtp`) already used generic messages.
 - Build passes, 0 lint errors, 139/139 tests passing.
+
+---
+
+### 2026-05-23 — I07: Page-specific empty states
+
+**Task:** I07 — Page-specific empty states (IMPROVEMENTS I07, UX)
+
+**Changes:**
+- `src/pages/Transactions.jsx`:
+  - Removed generic `EmptyPortfolioState` import.
+  - Added `Upload` to the lucide-react import and `Link` from `react-router-dom`.
+  - Replaced `<EmptyPortfolioState />` in the `isEmptyPortfolio` branch with an inline glass-panel empty state: "No transactions yet" heading, descriptive subtitle, two CTA buttons ("Import CSV" → `/import`, "Connect Plaid" → `/import?tab=plaid`).
+- `src/pages/Performance.jsx`:
+  - Removed generic `EmptyPortfolioState` import.
+  - Replaced `<EmptyPortfolioState />` in the `isEmptyPortfolio` branch with an inline glass-panel empty state: "No closed positions yet" heading and "Realized P&L and performance metrics appear once you have sell transactions recorded." subtitle. No CTA (user cannot create sells from this page).
+- `src/pages/Accounts.jsx`:
+  - Removed generic `EmptyPortfolioState` import; added `PlaidConnectButton` from `@/components/plaid/PlaidConnectButton` and `Link` to the existing `react-router-dom` import.
+  - Replaced `<EmptyPortfolioState />` in the `isEmptyPortfolio` branch with an inline glass-panel empty state: "No accounts yet" heading, descriptive subtitle, two CTAs: `<PlaidConnectButton onSuccess={refreshPortfolioData} />` (self-contained) and "Import CSV" → `/import`.
+- `EmptyPortfolioState` is still used on Dashboard and Holdings where it remains correct; the import was only removed from the three pages above.
+
+**Decisions for future runs:**
+- Performance page empty state has no CTA because there is no user action that creates sell transactions from that page — the right nudge is just the description.
+- The Plaid "Connect Plaid" CTA on Transactions uses a Link to `/import?tab=plaid` (not the full PlaidConnectButton component) to keep the Transactions empty state lightweight; users land on ImportCenter which handles Plaid flow.
+- Build passes, 0 lint errors, 139/139 tests passing.
