@@ -183,20 +183,42 @@ export function buildHoldingsFromTransactions({
       txIds.push(tx.id || tx.tradeId || tx.transaction_id);
 
       if (type === TX_BUY) {
-        // New lot. Cost includes commissions so AVG matches broker accounting.
-        // Prefer totalCash/qty (it bakes in fees on most brokers); fall back to
-        // the broker's per-share price when totalCash is missing — without this
-        // fallback a row with no cash field silently produces a zero-cost lot.
-        const derivedFromCash = qty > 0 && totalCash ? Math.abs(totalCash) / qty : 0;
-        const lotPrice = derivedFromCash > 0 ? derivedFromCash : price;
-        lots.push({ qty: Math.abs(qty), price: lotPrice, clean_price: price, date, fees, fx_to_base: fxToBase });
+        // New lot. Cost should include commissions so AVG matches broker
+        // accounting — totalCash/qty bakes those in. BUT totalCash is also
+        // the field most likely to be in the wrong currency: brokers like
+        // IBKR sometimes report `NetCashInBase` (account base currency)
+        // when the trade was actually in a different currency, and the
+        // CSV parser falls back to that when NetCash is missing. Using
+        // CAD totalCash on a USD trade gives a lot price ≈ price/FX_rate
+        // — looks plausible but is wrong by the FX factor, which then
+        // poisons every downstream cost-basis calc.
+        //
+        // Sanity check against the broker's per-share `price`. If
+        // totalCash/qty deviates by more than 20% from price, treat it
+        // as suspect (currency mismatch most likely) and fall back to
+        // price. Otherwise prefer the cash-derived value so fees stay
+        // in the cost basis.
+        const cashImpliedPrice = qty > 0 && totalCash ? Math.abs(totalCash) / qty : 0;
+        const brokerPrice = safeNumber(price);
+        const cashLooksReliable = cashImpliedPrice > 0
+          && (!brokerPrice
+              || Math.abs(cashImpliedPrice - brokerPrice) / brokerPrice <= 0.20);
+        const lotPrice = cashLooksReliable ? cashImpliedPrice : (brokerPrice || cashImpliedPrice);
+        lots.push({ qty: Math.abs(qty), price: lotPrice, clean_price: brokerPrice || lotPrice, date, fees, fx_to_base: fxToBase });
         feesNative += fees;
         buyCostBase += Math.abs(qty) * lotPrice * fxToBase;
       } else if (type === TX_SELL) {
         // Consume oldest lots FIFO; realized = sale_proceeds − cost_of_consumed_lot
+        // Same sanity check as the buy branch — totalCash for sells is also
+        // currency-prone (NetCashInBase vs NetCash); prefer the broker's
+        // per-share `price` when they disagree.
         let toConsume = Math.abs(qty);
-        const derivedProceeds = qty !== 0 && totalCash ? Math.abs(totalCash) / Math.abs(qty) : 0;
-        const proceedsPerShare = derivedProceeds > 0 ? derivedProceeds : price;
+        const cashImpliedProceeds = qty !== 0 && totalCash ? Math.abs(totalCash) / Math.abs(qty) : 0;
+        const brokerSellPrice = safeNumber(price);
+        const cashLooksReliable = cashImpliedProceeds > 0
+          && (!brokerSellPrice
+              || Math.abs(cashImpliedProceeds - brokerSellPrice) / brokerSellPrice <= 0.20);
+        const proceedsPerShare = cashLooksReliable ? cashImpliedProceeds : (brokerSellPrice || cashImpliedProceeds);
         while (toConsume > 0 && lots.length > 0) {
           const lot = lots[0];
           const consumed = Math.min(lot.qty, toConsume);
