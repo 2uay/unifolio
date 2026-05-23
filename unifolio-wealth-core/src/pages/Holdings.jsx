@@ -206,6 +206,16 @@ export default function Holdings() {
   const [stackCDRs, setStackCDRs] = useState(() => {
     return localStorage.getItem('unifolio_stack_cdrs') === 'true';
   });
+  // When toggled on, expanding a holding row also renders its stock chart
+  // inside the expansion. Off by default — fetching candles for every
+  // expanded row is expensive and the user often just wants the numeric
+  // breakdown. Persisted to localStorage so the choice survives reload.
+  const [chartsInRows, setChartsInRows] = useState(() => {
+    return localStorage.getItem('unifolio_charts_in_rows') === 'true';
+  });
+  useEffect(() => {
+    localStorage.setItem('unifolio_charts_in_rows', String(chartsInRows));
+  }, [chartsInRows]);
   const { isOpen: extractedOpen, setIsOpen: setExtractedOpen,
           pos: extractedPos, setPos: setExtractedPos,
           size: extractedSize, setSize: setExtractedSize } = useFloatingHoldings();
@@ -1069,6 +1079,23 @@ export default function Holdings() {
             Show Lots
           </label>
         </div>
+        <div className="flex items-center gap-2">
+          <ThemedSwitch
+            id="charts-in-rows"
+            checked={chartsInRows}
+            onCheckedChange={setChartsInRows}
+            className="scale-90"
+          />
+          <label htmlFor="charts-in-rows" className="text-xs text-muted-foreground cursor-pointer select-none">
+            Charts
+          </label>
+          <span
+            title="When on, clicking a holding expands to include its stock chart inline below the row. Off keeps the dense numeric breakdown only."
+            className="text-muted-foreground/50 hover:text-muted-foreground cursor-help transition-colors"
+          >
+            <Info className="w-3 h-3" />
+          </span>
+        </div>
         {stackAssets && (
           <div className="flex items-center gap-2">
             <ThemedSwitch
@@ -1262,11 +1289,11 @@ export default function Holdings() {
                         </tr>
                       );
                       if (isChildExpanded) {
-                        rows.push(<RowErrorBoundary key={`child-detail-${child.id}`}><HoldingDetailRow holding={child} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} /></RowErrorBoundary>);
+                        rows.push(<RowErrorBoundary key={`child-detail-${child.id}`}><HoldingDetailRow holding={child} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} showChart={chartsInRows} /></RowErrorBoundary>);
                       }
                     });
                   } else if (isExpanded) {
-                    rows.push(<RowErrorBoundary key={`detail-${h.id}`}><HoldingDetailRow holding={h} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} /></RowErrorBoundary>);
+                    rows.push(<RowErrorBoundary key={`detail-${h.id}`}><HoldingDetailRow holding={h} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} showChart={chartsInRows} /></RowErrorBoundary>);
                   }
 
                   // Add nested realized rows for this active holding

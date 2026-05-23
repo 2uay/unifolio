@@ -9,8 +9,9 @@ import { calcTrueExposure } from '@/lib/etfOverlapEngine';
 import { normalizeTicker } from '@/lib/etfHoldings';
 import { supabase } from '@/lib/supabaseClient';
 import { cn } from '@/lib/utils';
+import StockChart from '@/components/charts/StockChart';
 
-export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal }) {
+export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal, showChart = false }) {
   const { privacyMode } = usePrivacy();
   const { convert } = useCurrency();
   const { getAccount, getInstitutionForAccount } = usePortfolioData();
@@ -297,6 +298,33 @@ export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal 
               </div>
             );
           })()}
+
+          {/* Stock chart — only rendered when the user has the "Charts"
+              toggle on (controlled from Holdings.jsx). Off by default
+              because fetching candles for every expanded row is expensive
+              and not always wanted. The user's avg-cost line is drawn as
+              a horizontal reference so they can immediately see whether
+              the current price is above or below their basis. */}
+          {showChart && (holding.quote_symbol || holding.ticker) && (
+            <div className="mt-1 rounded-md border border-border/40 bg-card/40 overflow-hidden">
+              <StockChart
+                ticker={holding.quote_symbol || holding.ticker}
+                name={holding.asset_name || holding.name || holding.ticker}
+                lastPrice={currentPrice}
+                compact
+                nativeCurrency={nativeCurrency}
+                referenceLines={
+                  safeNumber(holding.average_price ?? holding.avgPrice) > 0
+                    ? [{
+                        value: safeNumber(holding.average_price ?? holding.avgPrice),
+                        label: 'Avg cost',
+                        color: 'hsl(var(--muted-foreground))',
+                      }]
+                    : []
+                }
+              />
+            </div>
+          )}
 
           {/* ETF True Exposure */}
           {overlapRow && (
