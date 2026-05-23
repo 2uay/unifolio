@@ -9,23 +9,25 @@
 // number but the column header says CAD.
 //
 // The ticker is the authoritative signal:
-//   .TO / .NE / .V / .CN  → Canadian listing → CAD
-//   anything else         → US listing       → USD
+//   .TO / .NE / .NEO / .V / .CN / .TSX / .CSE / .AQ → CAD
+//   anything else                                    → USD
 //
-// This handles the 99% case the app targets (Canadian investors holding
-// US + Canadian equities). Non-NA listings are not yet a concern; when
-// they become one, extend this map rather than re-trusting h.currency.
+// SCOPE: US + Canadian listings only (the app's target audience is
+// Canadian/US retail investors). Non-NA assets are out of scope —
+// they'll be tagged USD, which is wrong but acceptable; do not extend
+// this map until the user explicitly wants non-NA coverage.
 // ============================================================
 
-const CA_SUFFIXES = ['.TO', '.NE', '.V', '.CN', '.TSX', '.CSE', '.AQ'];
+const CA_SUFFIXES = ['.TO', '.NEO', '.NE', '.V', '.CN', '.TSX', '.CSE', '.AQ'];
 
 export function getSecurityCurrency(holdingOrTicker) {
   const t = String(
     typeof holdingOrTicker === 'string'
       ? holdingOrTicker
       : holdingOrTicker?.ticker || holdingOrTicker?.display_ticker || ''
-  ).toUpperCase();
+  ).toUpperCase().trim();
   if (!t) return 'USD';
+  // Longest-suffix-first match so `.NEO` beats `.NE`, `.TSX` beats `.T`.
   for (const suf of CA_SUFFIXES) {
     if (t.endsWith(suf)) return 'CAD';
   }

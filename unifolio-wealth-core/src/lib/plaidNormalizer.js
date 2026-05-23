@@ -3,6 +3,18 @@
  * Used by both api/plaid/exchange.js and api/plaid/sync.js.
  */
 
+// Trade-off: Plaid's iso_currency_code is the broker's settlement currency,
+// which is right for most cases (USD-account stocks, EUR-account stocks, etc.)
+// but wrong for Canadian dual-listed names that get held cross-border —
+// SHOP.TO in a US account comes back as USD even though the listing is CAD.
+// A ticker suffix is the most reliable Canadian signal; for everything else
+// we trust Plaid (it knows about non-NA listings, we don't).
+const CA_TICKER_SUFFIX = /\.(TO|NE|NEO|V|CN|TSX|CSE|AQ)$/i;
+function pickNativeCurrency(ticker, plaidCurrency) {
+  if (CA_TICKER_SUFFIX.test(String(ticker || ''))) return 'CAD';
+  return plaidCurrency || 'USD';
+}
+
 export function normalizePlaidData({
   userId,
   itemId,
@@ -54,6 +66,8 @@ export function normalizePlaidData({
     const unrealized = costBasis != null && marketValue != null ? marketValue - costBasis : null;
     const unrealizedPct = costBasis != null && costBasis > 0 && unrealized != null ? (unrealized / costBasis) * 100 : null;
 
+    const nativeCurrency = pickNativeCurrency(ticker, sec.iso_currency_code);
+
     return {
       id: `plaid_${userId}_${h.account_id}_${h.security_id}`,
       user_id: userId,
@@ -70,7 +84,8 @@ export function normalizePlaidData({
       cost_basis: costBasis,
       unrealized_gain_loss_amount: unrealized,
       unrealized_gain_loss_percent: unrealizedPct,
-      currency: sec.iso_currency_code || 'USD',
+      currency: nativeCurrency,
+      listing_currency: nativeCurrency,
       import_batch_id: syncBatchId,
       updated_at: now,
     };
@@ -79,6 +94,7 @@ export function normalizePlaidData({
   const transactions = plaidTransactions.map(tx => {
     const sec = securityMap[tx.security_id] || {};
     const ticker = sec.ticker_symbol || sec.name || tx.name || 'UNKNOWN';
+    const nativeCurrency = pickNativeCurrency(ticker, tx.iso_currency_code);
     return {
       id: `plaid_${userId}_tx_${tx.investment_transaction_id}`,
       user_id: userId,
@@ -93,7 +109,7 @@ export function normalizePlaidData({
       price: tx.price ?? 0,
       total_amount: Math.abs(tx.amount ?? 0),
       fees: tx.fees ?? 0,
-      currency: tx.iso_currency_code || 'USD',
+      currency: nativeCurrency,
       import_batch_id: syncBatchId,
     };
   });

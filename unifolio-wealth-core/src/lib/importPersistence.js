@@ -2,6 +2,25 @@ import { supabase } from '@/lib/supabaseClient';
 import { clearLocalDeleteTombstones } from '@/lib/dataDeletion';
 import { displayTicker, securityKey } from '@/lib/securityIdentity';
 
+// CHOKE POINT for the WRITE side. Mirrors the runtime override in
+// PortfolioDataContext.withAliases. The reason it matters: csvParser falls
+// back to `account.currency` when a row's own currency column is empty, so
+// a USD stock in a CAD-base IBKR account ends up parsed as CAD, and (until
+// now) was being PERSISTED to Supabase as CAD. The runtime fix in
+// withAliases corrects the in-memory view on reload, but anything that
+// reads the raw Supabase row (engines, exports, future code) sees CAD.
+//
+// The Canadian listing suffix is the only signal we trust unconditionally
+// — for everything else (USD, EUR, GBP listings) we trust the row's own
+// `currency` field over the account's base, since csvParser tries to read
+// the security's actual market-price currency before falling back.
+const CA_TICKER_SUFFIX = /\.(TO|NE|NEO|V|CN|TSX|CSE|AQ)$/i;
+function resolveStoredCurrency(row, accountFallback = 'USD') {
+  const ticker = row?.ticker || row?.display_ticker || row?.symbol;
+  if (CA_TICKER_SUFFIX.test(String(ticker || ''))) return 'CAD';
+  return row?.currency || row?.listing_currency || accountFallback;
+}
+
 const IMPORT_HISTORY_KEY = 'unifolio_import_history';
 export const IMPORT_PORTFOLIO_KEY = 'unifolio_latest_imported_portfolio';
 
@@ -351,7 +370,7 @@ export async function saveParsedImport(parsed) {
       daily_pnl_amount: Number(row.daily_pnl_amount || row.dailyPnl || 0),
       daily_pnl_percent: Number(row.daily_pnl_percent || row.dailyPct || 0),
       realized_gain_loss_amount: Number(row.realizedGL || 0),
-      currency: row.currency || account.currency || 'USD',
+      currency: resolveStoredCurrency(row, account.currency || 'USD'),
       exchange: row.exchange || row.listingExchange || null,
       country: row.country || null,
       sector: row.sector || 'Unknown',
@@ -366,7 +385,7 @@ export async function saveParsedImport(parsed) {
       display_ticker: displayTicker(row) || row.ticker,
       quote_symbol: row.quote_symbol || displayTicker(row) || row.ticker,
       listing_exchange: row.listing_exchange || row.exchange || row.listingExchange || null,
-      listing_currency: row.listing_currency || row.currency || account.currency || 'USD',
+      listing_currency: resolveStoredCurrency(row, account.currency || 'USD'),
       security_identity: row.security_identity || null,
       identity_confidence: row.identity_confidence || null,
       underlying_ticker: row.underlying_ticker || row.raw_ticker || row.ticker,
@@ -388,7 +407,7 @@ export async function saveParsedImport(parsed) {
       sector: row.sector || 'Unknown',
       country: row.country || null,
       exchange: row.exchange || null,
-      currency: row.currency || account.currency || 'USD',
+      currency: resolveStoredCurrency(row, account.currency || 'USD'),
       quantity: Number(row.quantity || 0),
       average_buy_price: Number(row.average_buy_price || 0),
       average_sell_price: Number(row.average_sell_price || 0),
@@ -407,7 +426,7 @@ export async function saveParsedImport(parsed) {
       display_ticker: displayTicker(row) || row.ticker,
       quote_symbol: row.quote_symbol || displayTicker(row) || row.ticker,
       listing_exchange: row.listing_exchange || row.exchange || null,
-      listing_currency: row.listing_currency || row.currency || account.currency || 'USD',
+      listing_currency: resolveStoredCurrency(row, account.currency || 'USD'),
       security_identity: row.security_identity || null,
       identity_confidence: row.identity_confidence || null,
       underlying_ticker: row.underlying_ticker || row.raw_ticker || row.ticker,
@@ -430,7 +449,7 @@ export async function saveParsedImport(parsed) {
       price: Number(row.price || 0),
       total_amount: Number(row.netAmount || row.grossAmount || 0),
       fees: Number(row.fees || 0),
-      currency: row.currency || account.currency || 'USD',
+      currency: resolveStoredCurrency(row, account.currency || 'USD'),
       settlement_date: row.settlementDate || null,
       asset_name: row.name || null,
       asset_class: row.assetClass || row.asset_class || null,
@@ -445,7 +464,7 @@ export async function saveParsedImport(parsed) {
       display_ticker: displayTicker(row) || row.ticker || null,
       quote_symbol: row.quote_symbol || displayTicker(row) || row.ticker || null,
       listing_exchange: row.listing_exchange || row.exchange || null,
-      listing_currency: row.listing_currency || row.currency || account.currency || 'USD',
+      listing_currency: resolveStoredCurrency(row, account.currency || 'USD'),
       security_identity: row.security_identity || null,
       identity_confidence: row.identity_confidence || null,
       underlying_ticker: row.underlying_ticker || row.raw_ticker || row.ticker || null,

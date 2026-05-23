@@ -50,9 +50,13 @@
     --sidebar-accent-foreground: 210 20% 92%;
     --sidebar-border: 225 15% 12%;
     --sidebar-ring: 217 91% 60%;
-    --font-mono: 'Roboto Mono', 'JetBrains Mono', 'IBM Plex Mono', 'SF Mono', monospace;
-    /* Clean geometric sans for body/UI text — Geist (already imported above).
-       Numbers/tickers still use --font-mono. */
+    /* Numbers/tickers used to render in Roboto Mono for column alignment, but
+       the visual mismatch with Geist made the app feel like two designs. We
+       now use Geist for numbers too, with tabular-figures + lining-figures
+       turned on so columns of digits still line up vertically. Any element
+       that previously relied on `font-mono` (Tailwind class) gets Geist
+       through this variable without further changes. */
+    --font-mono: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-sans: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --gain: 142 71% 45%;
     --loss: 0 72% 51%;
@@ -117,6 +121,12 @@
   }
   button, input, select, textarea {
     @apply font-sans;
+  }
+  /* Keep numeric columns aligned even though we're using a proportional
+     font (Geist) for numbers. Tabular figures make every digit the same
+     width without resorting to a monospace face. */
+  .font-mono, [class*="tabular"], .tabular-nums {
+    font-variant-numeric: tabular-nums lining-nums;
   }
 }
 
