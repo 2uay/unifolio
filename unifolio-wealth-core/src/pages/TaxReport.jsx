@@ -281,7 +281,12 @@ export default function TaxReport() {
   const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio } = usePortfolioData();
   const PM = '••••••';
 
-  const taxSummary = useMemo(() => calcTaxSummary(realizedPositions, transactions, accounts), [realizedPositions, transactions, accounts]);
+  // Pass the user's currency converter so cross-currency positions (USD + CAD)
+  // are translated to the display currency before annual totals are summed.
+  const taxSummary = useMemo(
+    () => calcTaxSummary(realizedPositions, transactions, accounts, { fx: convert, baseCurrency: displayCurrency }),
+    [realizedPositions, transactions, accounts, convert, displayCurrency],
+  );
   const currentYear = taxSummary.find(d => d.year === CURRENT_YEAR);
 
   const totalNetGL = taxSummary.reduce((s, d) => s + d.netTaxableGain, 0);

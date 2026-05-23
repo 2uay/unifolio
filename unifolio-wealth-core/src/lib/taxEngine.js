@@ -16,9 +16,31 @@ function daysBetween(d1, d2) {
 
 const REGISTERED_ACCOUNT_TYPES = ['TFSA', 'RRSP', 'FHSA', 'LIRA'];
 
+// ─── CROSS-CURRENCY FX ────────────────────────────────────────
+// Annual capital-gains and dividend totals MUST be expressed in one currency.
+// Summing a USD gain with a CAD gain without conversion produces a meaningless
+// mixed-currency number. The functions below accept an optional fx converter;
+// when omitted they fall back to identity (legacy single-currency behaviour).
+
+const IDENTITY_FX = (amount) => amount;
+
+function normalizeFxOptions(opts) {
+  if (typeof opts === 'function') return { fx: opts, baseCurrency: 'CAD' };
+  const { fx, baseCurrency = 'CAD' } = opts || {};
+  return { fx: typeof fx === 'function' ? fx : IDENTITY_FX, baseCurrency };
+}
+
+function toBase(fx, amount, fromCurrency) {
+  const n = amount ?? 0;
+  if (!Number.isFinite(n) || n === 0) return 0;
+  const converted = fx(n, fromCurrency || 'CAD');
+  return Number.isFinite(converted) ? converted : n;
+}
+
 // ─── CAPITAL GAINS ────────────────────────────────────────────
 
-export function calcCapitalGainsByYear(realizedPositions, accounts) {
+export function calcCapitalGainsByYear(realizedPositions, accounts, fxOptions) {
+  const { fx, baseCurrency } = normalizeFxOptions(fxOptions);
   const accountMap = {};
   (accounts || []).forEach(a => { accountMap[a.id] = a; });
 
@@ -32,9 +54,15 @@ export function calcCapitalGainsByYear(realizedPositions, accounts) {
     const accountType = acc?.account_type ?? acc?.type ?? '';
     const isRegistered = REGISTERED_ACCOUNT_TYPES.includes(accountType);
 
-    if (!byYear[year]) byYear[year] = { year, gains: [], losses: [], dividends: [], taxableGain: 0, sheltered: 0 };
+    if (!byYear[year]) byYear[year] = { year, gains: [], losses: [], dividends: [], taxableGain: 0, sheltered: 0, baseCurrency };
 
+    const currency = pos.currency ?? 'USD';
     const gl = pos.realized_gain_loss_amount ?? (pos.total_sale_value - pos.total_cost_basis);
+    const glNative = gl ?? 0;
+    // Convert to the reporting currency before summing — a mixed-currency
+    // portfolio's annual gain is otherwise meaningless. Per-row detail keeps
+    // the native figures so the breakdown table is still readable.
+    const glBase = toBase(fx, glNative, currency);
     const entry = {
       id: pos.id,
       ticker: pos.ticker,
@@ -44,8 +72,12 @@ export function calcCapitalGainsByYear(realizedPositions, accounts) {
       closeDate: pos.close_date,
       costBasis: pos.total_cost_basis ?? 0,
       proceeds: pos.total_sale_value ?? 0,
-      realizedGL: gl ?? 0,
-      currency: pos.currency ?? 'USD',
+      costBasisBase: toBase(fx, pos.total_cost_basis ?? 0, currency),
+      proceedsBase: toBase(fx, pos.total_sale_value ?? 0, currency),
+      realizedGL: glNative,
+      realizedGLBase: glBase,
+      currency,
+      baseCurrency,
       accountType,
       isRegistered,
       holdingDays: pos.holding_period_days ?? (pos.open_date && pos.close_date ? daysBetween(pos.open_date, pos.close_date) : null),
@@ -53,15 +85,13 @@ export function calcCapitalGainsByYear(realizedPositions, accounts) {
     };
 
     if (isRegistered) {
-      byYear[year].sheltered += Math.abs(gl ?? 0);
+      byYear[year].sheltered += Math.abs(glBase);
+    } else if (glBase >= 0) {
+      byYear[year].gains.push(entry);
+      byYear[year].taxableGain += glBase;
     } else {
-      if ((gl ?? 0) >= 0) {
-        byYear[year].gains.push(entry);
-        byYear[year].taxableGain += gl ?? 0;
-      } else {
-        byYear[year].losses.push(entry);
-        byYear[year].taxableGain += gl ?? 0;
-      }
+      byYear[year].losses.push(entry);
+      byYear[year].taxableGain += glBase;
     }
   });
 
@@ -70,7 +100,8 @@ export function calcCapitalGainsByYear(realizedPositions, accounts) {
 
 // ─── DIVIDEND INCOME ──────────────────────────────────────────
 
-export function calcDividendsByYear(transactions, accounts) {
+export function calcDividendsByYear(transactions, accounts, fxOptions) {
+  const { fx, baseCurrency } = normalizeFxOptions(fxOptions);
   const accountMap = {};
   (accounts || []).forEach(a => { accountMap[a.id] = a; });
 
@@ -84,22 +115,26 @@ export function calcDividendsByYear(transactions, accounts) {
     const accountType = acc?.account_type ?? '';
     const isRegistered = REGISTERED_ACCOUNT_TYPES.includes(accountType);
 
-    if (!byYear[year]) byYear[year] = { year, entries: [], total: 0, taxable: 0, sheltered: 0 };
+    if (!byYear[year]) byYear[year] = { year, entries: [], total: 0, taxable: 0, sheltered: 0, baseCurrency };
 
-    const amount = t.total_amount ?? 0;
+    const currency = t.currency ?? 'USD';
+    const amountNative = t.total_amount ?? 0;
+    const amountBase = toBase(fx, amountNative, currency);
     byYear[year].entries.push({
       date: t.date,
       ticker: t.ticker || '',
       type: t.transaction_type,
-      amount,
-      currency: t.currency ?? 'USD',
+      amount: amountNative,
+      amountBase,
+      currency,
+      baseCurrency,
       accountType,
       isRegistered,
       notes: t.notes ?? '',
     });
-    byYear[year].total += amount;
-    if (isRegistered) byYear[year].sheltered += amount;
-    else byYear[year].taxable += amount;
+    byYear[year].total += amountBase;
+    if (isRegistered) byYear[year].sheltered += amountBase;
+    else byYear[year].taxable += amountBase;
   });
 
   return byYear;
@@ -197,9 +232,11 @@ export function calcACBByTicker(holdings, transactions) {
 
 // ─── ANNUAL SUMMARY ───────────────────────────────────────────
 
-export function calcTaxSummary(realizedPositions, transactions, accounts) {
-  const gainsByYear = calcCapitalGainsByYear(realizedPositions, accounts);
-  const dividendsByYear = calcDividendsByYear(transactions, accounts);
+export function calcTaxSummary(realizedPositions, transactions, accounts, fxOptions) {
+  const { fx, baseCurrency } = normalizeFxOptions(fxOptions);
+  const fxOpts = { fx, baseCurrency };
+  const gainsByYear = calcCapitalGainsByYear(realizedPositions, accounts, fxOpts);
+  const dividendsByYear = calcDividendsByYear(transactions, accounts, fxOpts);
   const superficialWarnings = detectSuperficialLosses(realizedPositions, transactions);
 
   // Get union of all years
@@ -213,6 +250,7 @@ export function calcTaxSummary(realizedPositions, transactions, accounts) {
 
     return {
       year,
+      baseCurrency,
       netTaxableGain,
       taxableInclusion,
       taxableGains: gains.gains,
