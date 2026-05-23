@@ -27,7 +27,29 @@ import { ChevronDown, ChevronUp, ArrowUpDown, Info, Columns3, X, Download, Exter
 import { getSecurityCurrency } from '@/lib/securityCurrency';
 import { exportFilteredHoldingsCSV } from '@/lib/exportEngine';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import ThemedSwitch from '@/components/ui/switch-themed';
+
+// Small reusable helper: the (i) icon next to a toggle, with a Radix
+// tooltip on hover. We render a self-contained TooltipProvider per
+// instance so we don't need a global one at the app root — these are
+// the only tooltips on the page that matter.
+function ToggleHelp({ text }) {
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="text-muted-foreground/50 hover:text-muted-foreground cursor-help transition-colors inline-flex">
+            <Info className="w-3 h-3" />
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-xs text-[11px] leading-relaxed">
+          {text}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 import { Button } from '@/components/ui/button';
 import { formatCurrency, PnlValue, MiniSparkline } from '@/components/shared/ValueDisplay';
 import { safeNumber, safeDivide } from '@/lib/safeNum';
@@ -1060,6 +1082,7 @@ export default function Holdings() {
           <label htmlFor="show-realized" className="text-xs text-muted-foreground cursor-pointer select-none">
             Show realized positions
           </label>
+          <ToggleHelp text="Adds your closed (sold-off) positions into the table below the open positions. Useful when you want to see realized gains alongside current holdings." />
         </div>
         <div className="flex items-center gap-2">
           <ThemedSwitch
@@ -1071,6 +1094,7 @@ export default function Holdings() {
           <label htmlFor="stack-assets" className="text-xs text-muted-foreground cursor-pointer select-none">
             Stack Assets
           </label>
+          <ToggleHelp text="Groups the same ticker held across multiple accounts (e.g. AAPL in TFSA + Margin) into a single row. Per-account breakdowns are reachable by expanding the row." />
         </div>
         <div className="flex items-center gap-2">
           <ThemedSwitch
@@ -1082,12 +1106,7 @@ export default function Holdings() {
           <label htmlFor="show-lots" className="text-xs text-muted-foreground cursor-pointer select-none">
             Lots
           </label>
-          <span
-            title="When on, expanding a holding shows its lot-level purchase history (per-buy date, qty, price) below the dense stat row. When off, opening a row keeps just the summary."
-            className="text-muted-foreground/50 hover:text-muted-foreground cursor-help transition-colors"
-          >
-            <Info className="w-3 h-3" />
-          </span>
+          <ToggleHelp text="When on, expanding a holding shows its lot-level purchase history (per-buy date, qty, price) below the dense stat row. When off, opening a row keeps just the summary." />
         </div>
         <div className="flex items-center gap-2">
           <ThemedSwitch
@@ -1099,12 +1118,7 @@ export default function Holdings() {
           <label htmlFor="charts-in-rows" className="text-xs text-muted-foreground cursor-pointer select-none">
             Charts
           </label>
-          <span
-            title="When on, clicking a holding expands to include its stock chart inline below the row. Off keeps the dense numeric breakdown only."
-            className="text-muted-foreground/50 hover:text-muted-foreground cursor-help transition-colors"
-          >
-            <Info className="w-3 h-3" />
-          </span>
+          <ToggleHelp text="When on, clicking a holding expands to include its stock chart inline below the row. Off keeps the dense numeric breakdown only." />
         </div>
         {stackAssets && (
           <div className="flex items-center gap-2">
@@ -1117,12 +1131,7 @@ export default function Holdings() {
             <label htmlFor="stack-cdrs" className="text-xs text-muted-foreground cursor-pointer select-none">
               Stack ETF CDRs
             </label>
-            <span
-              title="Groups ETFs that track the same index across markets (e.g. VOO USD + VFV.TO CAD → S&P 500). Values converted to your display currency."
-              className="text-muted-foreground/50 hover:text-muted-foreground cursor-help transition-colors"
-            >
-              <Info className="w-3 h-3" />
-            </span>
+            <ToggleHelp text="Groups ETFs that track the same index across markets (e.g. VOO USD + VFV.TO CAD → S&P 500). Values are converted to your display currency before summing." />
           </div>
         )}
       </div>
