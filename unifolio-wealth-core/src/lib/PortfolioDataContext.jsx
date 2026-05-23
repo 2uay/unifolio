@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import {
   accounts as sampleAccounts,
   holdings as sampleHoldings,
@@ -864,6 +865,9 @@ export function PortfolioDataProvider({ children }) {
   const { isAuthenticated, isDemoMode, isLoadingAuth, user } = useAuth();
   const [bundle, setBundle] = useState(emptyBundle);
   const [isLoadingPortfolio, setIsLoadingPortfolio] = useState(false);
+  // `loadError` lets consuming pages distinguish "no portfolio yet" from
+  // "Supabase load failed" and offer a retry — see D5 in the audit notes.
+  const [loadError, setLoadError] = useState(null);
 
   const refreshPortfolioData = useCallback(async () => {
     // Don't flicker sample data while auth is still resolving — caused the
@@ -883,6 +887,7 @@ export function PortfolioDataProvider({ children }) {
 
     const localImportedBundle = loadLocalImportedBundle();
     setIsLoadingPortfolio(true);
+    setLoadError(null);
     // Only swap to the local-imported bundle if we actually have one. Previously
     // we stomped to emptyBundle() on every refresh, which produced a visible
     // empty-state flash on first sign-in (chart with disconnected dots, blank
@@ -961,7 +966,11 @@ export function PortfolioDataProvider({ children }) {
         accountTypes: accountTypes.length ? accountTypes : sampleAccountTypes,
       });
     } catch (error) {
+      // Surface the failure instead of silently rendering as "empty portfolio".
+      // Pages can read `loadError` to show a retry banner; calling
+      // `refreshPortfolioData()` runs the same path again.
       console.warn('[PortfolioData] Falling back after data load issue:', error?.message || error);
+      setLoadError(error?.message || 'Failed to load portfolio data — check your connection and try again.');
       setBundle(localImportedBundle ? await enrichImportedBundle(localImportedBundle) : emptyBundle());
     } finally {
       setIsLoadingPortfolio(false);
@@ -1101,14 +1110,25 @@ export function PortfolioDataProvider({ children }) {
     await refreshPortfolioData();
   }, [refreshPortfolioData, user?.id]);
 
+  // Surface a load failure to the user with an inline retry — replaces the
+  // old silent "looks empty" behaviour. The toast persists until acted on.
+  useEffect(() => {
+    if (!loadError) return;
+    toast.error(loadError, {
+      duration: 10000,
+      action: { label: 'Retry', onClick: () => refreshPortfolioData() },
+    });
+  }, [loadError, refreshPortfolioData]);
+
   const value = useMemo(() => ({
     ...bundle,
     ...helpers,
     isLoadingPortfolio,
+    loadError,
     refreshPortfolioData,
     updateTransferTransaction,
     createTransaction,
-  }), [bundle, helpers, isLoadingPortfolio, refreshPortfolioData, updateTransferTransaction, createTransaction]);
+  }), [bundle, helpers, isLoadingPortfolio, loadError, refreshPortfolioData, updateTransferTransaction, createTransaction]);
 
   return <PortfolioDataContext.Provider value={value}>{children}</PortfolioDataContext.Provider>;
 }
