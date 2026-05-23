@@ -204,7 +204,17 @@ function withAliases(holding, accountMap = {}) {
   // The ticker is the authoritative signal; override both fields here so
   // every downstream consumer (totals, %-of-NAV, stacked children, realized
   // rows, tax engine, exports) sees the right unit.
-  const nativeCurrency = getSecurityCurrency(holding);
+  //
+  // EXCEPTION: when the user has explicitly confirmed the security identity
+  // via the "Edit security" inline editor (identity_confidence='confirmed'),
+  // we trust their saved currency. Otherwise the editor "doesn't actually
+  // change anything" — they pick CAD, we save it to Supabase, then on the
+  // next reload this override silently flips it back to whatever
+  // getSecurityCurrency returns for the ticker.
+  const isConfirmed = (holding.identity_confidence ?? holding.identityConfidence) === 'confirmed';
+  const nativeCurrency = isConfirmed
+    ? (holding.listing_currency || holding.currency || getSecurityCurrency(holding))
+    : getSecurityCurrency(holding);
   return {
     ...holding,
     id: holding.id,

@@ -216,6 +216,17 @@ export default function Holdings() {
   useEffect(() => {
     localStorage.setItem('unifolio_charts_in_rows', String(chartsInRows));
   }, [chartsInRows]);
+  // Same pattern: a per-row gate, not an open-all toggle. When on, an
+  // expanded row INCLUDES the lots/purchase-history pills section. When
+  // off, opening a row still shows the dense stat header / ETF exposure /
+  // chart (if enabled) but skips the lots breakdown. Default off — most
+  // users don't want lot-level detail every time they open a row.
+  const [lotsInRows, setLotsInRows] = useState(() => {
+    return localStorage.getItem('unifolio_lots_in_rows') === 'true';
+  });
+  useEffect(() => {
+    localStorage.setItem('unifolio_lots_in_rows', String(lotsInRows));
+  }, [lotsInRows]);
   const { isOpen: extractedOpen, setIsOpen: setExtractedOpen,
           pos: extractedPos, setPos: setExtractedPos,
           size: extractedSize, setSize: setExtractedSize } = useFloatingHoldings();
@@ -1064,20 +1075,19 @@ export default function Holdings() {
         <div className="flex items-center gap-2">
           <ThemedSwitch
             id="show-lots"
-            checked={expandedIds.size > 0}
-            onCheckedChange={(open) => {
-              if (open) {
-                setExpandedIds(new Set(displayHoldings.map(h => h.id).filter(Boolean)));
-              } else {
-                setExpandedIds(new Set());
-                setExpandedChildIds(new Set());
-              }
-            }}
+            checked={lotsInRows}
+            onCheckedChange={setLotsInRows}
             className="scale-90"
           />
           <label htmlFor="show-lots" className="text-xs text-muted-foreground cursor-pointer select-none">
-            Show Lots
+            Lots
           </label>
+          <span
+            title="When on, expanding a holding shows its lot-level purchase history (per-buy date, qty, price) below the dense stat row. When off, opening a row keeps just the summary."
+            className="text-muted-foreground/50 hover:text-muted-foreground cursor-help transition-colors"
+          >
+            <Info className="w-3 h-3" />
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <ThemedSwitch
@@ -1289,11 +1299,11 @@ export default function Holdings() {
                         </tr>
                       );
                       if (isChildExpanded) {
-                        rows.push(<RowErrorBoundary key={`child-detail-${child.id}`}><HoldingDetailRow holding={child} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} showChart={chartsInRows} /></RowErrorBoundary>);
+                        rows.push(<RowErrorBoundary key={`child-detail-${child.id}`}><HoldingDetailRow holding={child} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} showChart={chartsInRows} showLots={lotsInRows} /></RowErrorBoundary>);
                       }
                     });
                   } else if (isExpanded) {
-                    rows.push(<RowErrorBoundary key={`detail-${h.id}`}><HoldingDetailRow holding={h} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} showChart={chartsInRows} /></RowErrorBoundary>);
+                    rows.push(<RowErrorBoundary key={`detail-${h.id}`}><HoldingDetailRow holding={h} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} showChart={chartsInRows} showLots={lotsInRows} /></RowErrorBoundary>);
                   }
 
                   // Add nested realized rows for this active holding

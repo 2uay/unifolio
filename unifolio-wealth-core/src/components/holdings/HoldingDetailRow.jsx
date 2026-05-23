@@ -11,7 +11,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { cn } from '@/lib/utils';
 import StockChart from '@/components/charts/StockChart';
 
-export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal, showChart = false }) {
+export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal, showChart = false, showLots = false }) {
   const { privacyMode } = usePrivacy();
   const { convert } = useCurrency();
   const { getAccount, getInstitutionForAccount } = usePortfolioData();
@@ -33,25 +33,61 @@ export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal,
     setSavingIdentity(true);
     try {
       const isCdr = identityDraft.security_identity === 'cdr';
-      const baseTicker = String(holding.underlying_ticker || holding.ticker || '').toUpperCase().replace(/\.(NE|NEO|TO|TSX)$/i, '').replace(/\s+CDR$/i, '');
-      const quoteSymbol = isCdr ? `${baseTicker}.NE` : baseTicker;
-      const display = isCdr ? `${baseTicker} CDR` : baseTicker;
-      const { error } = await supabase
+      const isTsx = identityDraft.security_identity === 'tsx';
+      // Strip any existing market suffix / CDR qualifier so we have a clean
+      // base symbol to re-attach the right suffix to.
+      const baseTicker = String(holding.underlying_ticker || holding.ticker || '')
+        .toUpperCase()
+        .replace(/\.(NE|NEO|TO|TSX)$/i, '')
+        .replace(/\s+CDR$/i, '')
+        .trim();
+
+      // Compute symbols per identity. Yahoo needs the suffix on quote_symbol
+      // to return the right listing; display can drop it for readability
+      // except in the CDR case where the "CDR" qualifier is meaningful.
+      let quoteSymbol;
+      let display;
+      if (isCdr) {
+        quoteSymbol = `${baseTicker}.NE`;
+        display = `${baseTicker} CDR`;
+      } else if (isTsx) {
+        quoteSymbol = `${baseTicker}.TO`;
+        display = `${baseTicker}.TO`;
+      } else {
+        // 'us' — bare ticker on Yahoo, bare display.
+        quoteSymbol = baseTicker;
+        display = baseTicker;
+      }
+
+      // Update the holding row. We also update `currency` (not just
+      // `listing_currency`) so the immediate-read path picks up the change
+      // without waiting for the choke-point override.
+      // identity_confidence='confirmed' makes withAliases respect the
+      // user's saved currency on the next reload instead of ticker-deriving.
+      const updatePayload = {
+        listing_exchange: identityDraft.listing_exchange,
+        listing_currency: identityDraft.listing_currency,
+        currency: identityDraft.listing_currency,
+        security_identity: identityDraft.security_identity,
+        quote_symbol: quoteSymbol,
+        display_ticker: display,
+        ticker: display,
+        underlying_ticker: baseTicker,
+        security_key: `${baseTicker}@${identityDraft.listing_exchange || 'UNKNOWN'}:${identityDraft.listing_currency}`,
+        identity_confidence: 'confirmed',
+        updated_at: new Date().toISOString(),
+      };
+      const { data, error } = await supabase
         .from('holdings')
-        .update({
-          listing_exchange: identityDraft.listing_exchange,
-          listing_currency: identityDraft.listing_currency,
-          security_identity: identityDraft.security_identity,
-          quote_symbol: quoteSymbol,
-          display_ticker: display,
-          ticker: display,
-          security_key: `${baseTicker}@${identityDraft.listing_exchange || 'UNKNOWN'}:${identityDraft.listing_currency}`,
-          identity_confidence: 'confirmed',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', holding.id);
+        .update(updatePayload)
+        .eq('id', holding.id)
+        .select()
+        .single();
       if (error) throw error;
-      // Reload-on-event so the breakdown/holdings table picks up the change
+      // .select().single() returning no row means RLS silently dropped the
+      // update — surface that explicitly rather than pretending it worked.
+      if (!data) throw new Error('Update applied but no row returned — likely an RLS policy or stale session. Try signing out and back in.');
+      // Reload-on-event so the breakdown/holdings table picks up the change.
       window.dispatchEvent(new CustomEvent('unifolio:portfolio-imported'));
       setEditingIdentity(false);
     } catch (err) {
@@ -176,11 +212,11 @@ export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal,
             )}
           </div>
 
-          {/* Purchase lots — horizontal pills. Renders for EVERY holding
-              with a position, even when purchase_history is empty (e.g.
-              shares received via security transfer). All prices convert to
-              the user's selected display currency (top-left selector). */}
-          {(() => {
+          {/* Purchase lots — horizontal pills. Gated by the page-level
+              "Lots" toggle so users who don't want lot-level detail when
+              expanding a row can hide it; the toggle is a setting, not an
+              open-all-rows control. */}
+          {showLots && (() => {
             const totalQty = safeNumber(holding.quantity ?? holding.position);
             if (totalQty <= 0) return null;
 
