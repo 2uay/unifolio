@@ -419,7 +419,8 @@ export default function Holdings() {
       const previousClose = safeNumber(liveData?.previousClose ?? liveData?.previous_close, oldPrice);
       const priceChange = livePrice - previousClose;
       const newDailyPnl = priceChange * quantity;
-      const newDailyPnlPercent = safeDivide(newDailyPnl, costBasis) * 100;
+      // Daily % denominator is yesterday's market value (HOLDINGS_MATH §10), not cost basis.
+      const newDailyPnlPercent = safeDivide(newDailyPnl, quantity * previousClose) * 100;
 
       return {
         ...holding,

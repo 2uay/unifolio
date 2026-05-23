@@ -435,3 +435,18 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - Performance page empty state has no CTA because there is no user action that creates sell transactions from that page — the right nudge is just the description.
 - The Plaid "Connect Plaid" CTA on Transactions uses a Link to `/import?tab=plaid` (not the full PlaidConnectButton component) to keep the Transactions empty state lightweight; users land on ImportCenter which handles Plaid flow.
 - Build passes, 0 lint errors, 139/139 tests passing.
+
+---
+
+### 2026-05-23 — R10: Fix daily-P/L percent denominator
+
+**Task:** R10 — Fix daily-P/L percent denominator (CALC-AUDIT R10, money-correctness MEDIUM)
+
+**Findings:** The `PortfolioDataContext.jsx` fix was already applied in C3 (commit 44146eb). However, the same bug existed in `Holdings.jsx` in the live-data update path (`liveUpdatedBaseHoldings` useMemo).
+
+**Changes:**
+- `src/pages/Holdings.jsx` line 422: changed `safeDivide(newDailyPnl, costBasis) * 100` to `safeDivide(newDailyPnl, quantity * previousClose) * 100`. The denominator is now yesterday's market value (HOLDINGS_MATH §10), not original cost basis. `previousClose` was already in scope from the line above.
+
+**Decisions for future runs:**
+- Both locations (PortfolioDataContext.jsx and Holdings.jsx) now use `qty × previousClose` as the daily-P/L % denominator consistently.
+- Build passes, 0 lint errors, 139/139 tests passing.

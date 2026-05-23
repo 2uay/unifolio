@@ -396,7 +396,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/pages/Transactions.jsx`, `src/pages/Performance.jsx`,
   `src/pages/Accounts.jsx`
 
-- [ ] **R10 — Fix daily-P/L percent denominator (CALC-AUDIT R10, money-correctness MEDIUM).**
+- [x] **R10 — Fix daily-P/L percent denominator (CALC-AUDIT R10, money-correctness MEDIUM).**
   `src/lib/PortfolioDataContext.jsx` — `enrichHoldingsWithMarketData` computes
   `daily_pnl_percent = safeDivide(dailyPnl, costBasis) * 100`. Per `HOLDINGS_MATH.md`
   §10, daily P/L % must be `daily_pnl / (qty × price_yesterday)` — relative to
