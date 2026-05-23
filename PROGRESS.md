@@ -450,3 +450,23 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 **Decisions for future runs:**
 - Both locations (PortfolioDataContext.jsx and Holdings.jsx) now use `qty × previousClose` as the daily-P/L % denominator consistently.
 - Build passes, 0 lint errors, 139/139 tests passing.
+
+---
+
+### 2026-05-23 — I08: Memoize expensive Holdings.jsx calculations
+
+**Task:** I08 — Memoize expensive Holdings.jsx calculations (IMPROVEMENTS I08, performance)
+
+**Findings:** Most expensive derived values were already wrapped in `useMemo` (from the INT integration of T11/V4 work). The actual bugs were four incorrect or empty dependency arrays that prevented derived values from recomputing when their inputs changed:
+
+1. `accountValueMap` (line 373): `[]` → `[accounts, calcAccountValue]` — never recomputed when accounts loaded after initial render.
+2. `convertedPortfolioTotal` (line 380): `[convert, displayCurrency]` → `[holdings, accounts, convert, displayCurrency]` — stale total when holdings/accounts changed.
+3. `accountTotals` (line 387): `[convert, displayCurrency]` → `[holdings, accounts, convert, displayCurrency]` — same gap.
+4. `baseHoldings` (line 401): `[dateFilter]` → `[holdings, dateFilter]` — filtered holdings never updated when holdings data loaded/refreshed.
+
+**Changes:**
+- `src/pages/Holdings.jsx`: Fixed 4 `useMemo` dependency arrays as above. No behavior change for correct data; for all four, the fix causes a recompute on first load (when holdings/accounts arrive) which was previously skipped due to stale closure.
+
+**Decisions for future runs:**
+- `totals = calcPortfolioTotals()` and `contributionTotals = calcContributionTotals()` (lines 237-238) are not wrapped in useMemo because T11 already made those functions return a pre-computed cached object O(1) — wrapping would be redundant.
+- Build passes, 0 lint errors, 139/139 tests passing.

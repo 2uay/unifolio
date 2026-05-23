@@ -374,14 +374,14 @@ export default function Holdings() {
     const map = {};
     accounts.forEach(acc => { map[acc.id] = calcAccountValue(acc.id); });
     return map;
-  }, []);
+  }, [accounts, calcAccountValue]);
 
   // Total portfolio value in display currency for allocation %
   const convertedPortfolioTotal = useMemo(() => {
     return holdings.filter(h => h.quantity > 0).reduce((sum, h) => {
       return sum + convert(h.market_value ?? 0, h.currency || 'USD');
     }, 0) + accounts.reduce((sum, acc) => sum + convert(acc.cash_balance ?? 0, acc.base_currency || 'CAD'), 0);
-  }, [convert, displayCurrency]);
+  }, [holdings, accounts, convert, displayCurrency]);
 
   // Calculate account totals for account weight heatmap
   const accountTotals = useMemo(() => {
@@ -395,10 +395,10 @@ export default function Holdings() {
       totals[accId] = (totals[accId] || 0) + convert(a.cash_balance ?? 0, a.base_currency || 'CAD');
     });
     return totals;
-  }, [convert, displayCurrency]);
+  }, [holdings, accounts, convert, displayCurrency]);
 
   // ── Live-updated holdings ────────────────────────────────────
-  const baseHoldings = useMemo(() => filterHoldingsByDate(holdings, dateFilter), [dateFilter]);
+  const baseHoldings = useMemo(() => filterHoldingsByDate(holdings, dateFilter), [holdings, dateFilter]);
   const liveUpdatedBaseHoldings = useMemo(() => {
     return baseHoldings.map(holding => {
       const ticker = holding.quote_symbol || holding.ticker;

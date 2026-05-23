@@ -408,7 +408,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/lib/PortfolioDataContext.jsx` (find the `daily_pnl_percent` line in
   `enrichHoldingsWithMarketData`)
 
-- [ ] **I08 — Memoize expensive Holdings.jsx calculations (IMPROVEMENTS I08, performance).**
+- [x] **I08 — Memoize expensive Holdings.jsx calculations (IMPROVEMENTS I08, performance).**
   `src/pages/Holdings.jsx` calls `filterHoldingsByDate()`, `buildRealizedTickerGroups()`,
   and `enrichHoldingsForHeatmap()` on every render without `useMemo`. With 500+ holdings
   these are O(n log n) or worse on each re-render. Fix: wrap each derived value in
