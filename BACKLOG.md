@@ -369,3 +369,69 @@ This is the queue the `/next-task` command works through. Run it on a loop
   handled. Update `.env.example` with `APP_ORIGIN=https://your-app.vercel.app`.
   **Files:** `api/yquote.js`, `api/chart.js`, `api/plaid/_client.js`,
   `unifolio-wealth-core/.env.example`
+
+## Tier 6 — Correctness, UX, Performance & Reliability (next batch)
+
+- [ ] **I22 — Redact env-var names from client-facing error message (IMPROVEMENTS I22, security).**
+  `src/lib/supabaseClient.js` lines 16-19 print `"Add VITE_SUPABASE_URL and
+  VITE_SUPABASE_ANON_KEY to .env.local"` — leaking internal env-var names to anyone
+  who triggers this error (e.g. a misconfigured Vercel preview). Fix: replace the
+  message with a generic `"Supabase is not configured. See the README for setup."`.
+  Move env-var documentation to README / `.env.example` only (already there from T05).
+  No behavior change — the stub still returns a no-op Supabase client.
+  **Files:** `src/lib/supabaseClient.js:16-19`
+
+- [ ] **I07 — Page-specific empty states (IMPROVEMENTS I07, UX).**
+  Every page with no data falls back to the same generic `EmptyPortfolioState`
+  component regardless of context. Fix:
+  - Transactions page: show "No transactions yet — import a CSV or connect Plaid" with
+    a direct link to ImportCenter.
+  - Performance page: show "No closed positions yet — realized P&L appears once you
+    have sells recorded."
+  - Accounts page: show "No accounts yet — connect Plaid or import manually" with
+    Plaid connect and import CTAs.
+  Create lightweight inline empty-state JSX inside each page (not shared components —
+  they are page-specific). Remove the `<EmptyPortfolioState>` fallback from these three
+  pages (keep it on Dashboard and Holdings where it is correct).
+  **Files:** `src/pages/Transactions.jsx`, `src/pages/Performance.jsx`,
+  `src/pages/Accounts.jsx`
+
+- [ ] **R10 — Fix daily-P/L percent denominator (CALC-AUDIT R10, money-correctness MEDIUM).**
+  `src/lib/PortfolioDataContext.jsx` — `enrichHoldingsWithMarketData` computes
+  `daily_pnl_percent = safeDivide(dailyPnl, costBasis) * 100`. Per `HOLDINGS_MATH.md`
+  §10, daily P/L % must be `daily_pnl / (qty × price_yesterday)` — relative to
+  yesterday's market value, not original cost basis. For a position far in the money,
+  using cost basis understates the day's %. Fix: compute `prevDayValue = qty *
+  previousClose` (both already in scope) and use that as the denominator.
+  `previousClose` already falls back to `brokerPrice || currentPrice` so no new
+  null-guard is needed. This is a visible number on every holding row — money math.
+  **Files:** `src/lib/PortfolioDataContext.jsx` (find the `daily_pnl_percent` line in
+  `enrichHoldingsWithMarketData`)
+
+- [ ] **I08 — Memoize expensive Holdings.jsx calculations (IMPROVEMENTS I08, performance).**
+  `src/pages/Holdings.jsx` calls `filterHoldingsByDate()`, `buildRealizedTickerGroups()`,
+  and `enrichHoldingsForHeatmap()` on every render without `useMemo`. With 500+ holdings
+  these are O(n log n) or worse on each re-render. Fix: wrap each derived value in
+  `useMemo` with correct dependency arrays (holdings, date-range, sort key). Also wrap
+  the filtered/sorted display list in `useMemo`. No behavior change — pure performance
+  improvement.
+  **Files:** `src/pages/Holdings.jsx` (identify all expensive derived values near the
+  top of the component and wrap with `useMemo`)
+
+- [ ] **I19 — Remove unused npm dependencies (IMPROVEMENTS I19, code quality).**
+  `unifolio-wealth-core/package.json` lists packages that are not imported anywhere in
+  `src/` or `api/`: `moment`, `lodash`, `discord.js`. These add install time, npm audit
+  surface, and (for `moment`) risk being accidentally imported and bloating the bundle.
+  Fix: confirm zero imports via `grep -r "moment\|lodash\|discord" src/ api/`, then
+  remove each confirmed-unused package with `npm uninstall`. Run `npm run build` and
+  `npm run test` after removal to ensure nothing breaks.
+  **Files:** `unifolio-wealth-core/package.json`
+
+- [ ] **I23 — Add per-page error boundaries (IMPROVEMENTS I23, reliability).**
+  A runtime error in any single page currently propagates to the root `ErrorBoundary`
+  in `App.jsx` and white-screens the whole app. Fix: create a lightweight
+  `PageErrorBoundary` class component that catches errors, renders a
+  "Something went wrong on this page" panel with a Reload button, and leaves the
+  sidebar and topbar intact. Wrap each `<Route element={...}>` (or each page's top-level
+  return) in `<PageErrorBoundary>`. The root `ErrorBoundary` stays as a last resort.
+  **Files:** new `src/components/shared/PageErrorBoundary.jsx`, `src/App.jsx`
