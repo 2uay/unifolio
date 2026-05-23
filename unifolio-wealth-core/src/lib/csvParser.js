@@ -274,6 +274,17 @@ function parseNum(s) {
   return isNegative ? -n : n;
 }
 
+// JavaScript's Date constructor silently rolls over invalid dates
+// (`new Date(2024, 1, 31)` becomes March 2nd, not "invalid"), so a CSV
+// row with a typo like "31/02/2024" would otherwise be accepted and
+// corrupt downstream FIFO ordering. Reject when the constructed date
+// doesn't match the input components.
+function buildLocalDate(year, monthIdx, day) {
+  const d = new Date(year, monthIdx, day);
+  if (d.getFullYear() !== year || d.getMonth() !== monthIdx || d.getDate() !== day) return null;
+  return d;
+}
+
 function parseDate(s) {
   if (!s) return null;
   // Try ISO first
@@ -283,8 +294,14 @@ function parseDate(s) {
   const parts = s.split(/[\/\-\.]/);
   if (parts.length === 3) {
     const [a, b, c] = parts.map(Number);
-    if (c > 1000) return new Date(c, b - 1, a).toISOString().slice(0, 10);
-    if (a > 1000) return new Date(a, b - 1, c).toISOString().slice(0, 10);
+    if (c > 1000) {
+      const built = buildLocalDate(c, b - 1, a);
+      if (built) return built.toISOString().slice(0, 10);
+    }
+    if (a > 1000) {
+      const built = buildLocalDate(a, b - 1, c);
+      if (built) return built.toISOString().slice(0, 10);
+    }
   }
   return null;
 }
@@ -764,8 +781,13 @@ function parseWealthsimpleActivityReport(dataRows, headers, filename) {
 
     if (row.type === 'Position Transfer' && row.transferDirection === 'out' && row.quantity > 0) {
       consumeLots(key, row.quantity);
+      // Wealthsimple supports fractional shares down to ~1e-6, so we have to
+      // distinguish "rounding noise left after a clean transfer-out" from
+      // "legitimate fractional remainder still in the account." 1/100th of a
+      // share was too generous and would silently delete real positions held
+      // by fractional-share users. Match the same epsilon consumeLots() uses.
       const remainingQuantity = lotsByKey[key].reduce((sum, lot) => sum + lot.quantity, 0);
-      if (remainingQuantity > 0 && remainingQuantity <= 0.01) {
+      if (remainingQuantity > 0 && remainingQuantity <= 0.000001) {
         lotsByKey[key] = [];
       }
       return;
