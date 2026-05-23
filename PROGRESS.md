@@ -398,3 +398,16 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - The `cors()` helper in `_client.js` is used by all Plaid routes, `audit/write.js`, and `account/delete-all.js` — all now inherit the restricted origin via a single change.
 - `yquote.js` and `chart.js` set the header inline (not via `cors()`) because they are GET-only endpoints and only need the single `Allow-Origin` header on responses; the full `cors()` method/headers set is unnecessary.
 - Build passes, 0 lint errors, 139/139 tests passing.
+
+---
+
+### 2026-05-23 — I22: Redact env-var names from client-facing error message
+
+**Task:** I22 — Redact env-var names from client-facing error message (IMPROVEMENTS I22, security)
+
+**Changes:**
+- `src/lib/supabaseClient.js` line 16: replaced `'Supabase not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.local'` with `'Supabase is not configured. See the README for setup.'` — the env-var names are now only in README and `.env.example`, not in any client-visible error message.
+
+**Decisions for future runs:**
+- Only the `signUp` stub had the leaky message; the other auth stubs (`signInWithPassword`, `exchangeCodeForSession`, `verifyOtp`) already used generic messages.
+- Build passes, 0 lint errors, 139/139 tests passing.

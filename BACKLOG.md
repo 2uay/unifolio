@@ -372,7 +372,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 6 — Correctness, UX, Performance & Reliability (next batch)
 
-- [ ] **I22 — Redact env-var names from client-facing error message (IMPROVEMENTS I22, security).**
+- [x] **I22 — Redact env-var names from client-facing error message (IMPROVEMENTS I22, security).**
   `src/lib/supabaseClient.js` lines 16-19 print `"Add VITE_SUPABASE_URL and
   VITE_SUPABASE_ANON_KEY to .env.local"` — leaking internal env-var names to anyone
   who triggers this error (e.g. a misconfigured Vercel preview). Fix: replace the
