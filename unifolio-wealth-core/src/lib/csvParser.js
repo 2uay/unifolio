@@ -5,6 +5,7 @@
 // ============================================================
 
 import { buildSecurityAmbiguities, resolveSecurityIdentity, securityKey, verifyIdentities } from '@/lib/securityIdentity';
+import { getSecurityCurrency } from '@/lib/securityCurrency';
 
 // ─── RAW CSV PARSING ──────────────────────────────────────────
 
@@ -518,7 +519,10 @@ function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}
       display_ticker: trade.display_ticker || ticker,
       quote_symbol: trade.quote_symbol || ticker,
       listing_exchange: trade.listing_exchange || sec.ListingExchange || '',
-      listing_currency: trade.listing_currency || trade.currency || account.currency || 'USD',
+      // A security's native currency must NEVER inherit the account's base
+      // currency — a USD stock in a CAD account is still USD. Fall back to
+      // ticker-derived currency before any account-level default.
+      listing_currency: trade.listing_currency || trade.currency || getSecurityCurrency(ticker),
       security_identity: trade.security_identity || '',
       identity_confidence: trade.identity_confidence || '',
       underlying_ticker: trade.underlying_ticker || ticker,
@@ -833,7 +837,7 @@ function parseWealthsimpleActivityReport(dataRows, headers, filename) {
         display_ticker: source.display_ticker || source.ticker || securityKeyValue,
         quote_symbol: source.quote_symbol || source.ticker || securityKeyValue,
         listing_exchange: source.listing_exchange || '',
-        listing_currency: source.listing_currency || source.currency || 'CAD',
+        listing_currency: source.listing_currency || source.currency || getSecurityCurrency(source.ticker || securityKeyValue),
         security_identity: source.security_identity || '',
         identity_confidence: source.identity_confidence || '',
         underlying_ticker: source.underlying_ticker || source.ticker || '',

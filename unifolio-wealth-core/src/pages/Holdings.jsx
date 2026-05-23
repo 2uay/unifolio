@@ -24,6 +24,7 @@ class RowErrorBoundary extends Component {
 }
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronUp, ArrowUpDown, Info, Columns3, X, Download, ExternalLink } from 'lucide-react';
+import { getSecurityCurrency } from '@/lib/securityCurrency';
 import { exportFilteredHoldingsCSV } from '@/lib/exportEngine';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import ThemedSwitch from '@/components/ui/switch-themed';
@@ -1160,7 +1161,11 @@ export default function Holdings() {
                 {displayHoldings.flatMap((h, hIdx) => {
                   const acc = getAccount(h.account_id ?? h.accountId);
                   const inst = getInstitutionForAccount(h.account_id ?? h.accountId);
-                  const nativeCurrency = h.currency || 'USD';
+                  // Derive native currency from the ticker (authoritative) —
+                  // NOT h.currency, which legacy imports polluted with the
+                  // account's base currency, causing every per-column FX
+                  // conversion in this row to silently no-op.
+                  const nativeCurrency = getSecurityCurrency(h);
                   const marketValue = safeNumber(h.market_value ?? h.marketValue);
                   const convertedMarketValue = convert(marketValue, nativeCurrency);
                   const acctId = h.account_id ?? h.accountId;
@@ -1383,7 +1388,7 @@ export default function Holdings() {
                     {closedOpen && realizedUnmatchedGroups.flatMap(r => {
                       const acc = getAccount(r.account_id);
                       const inst = getInstitutionForAccount(r.account_id);
-                      const nativeCurrency = r.currency || 'USD';
+                      const nativeCurrency = getSecurityCurrency(r);
                       const acctType = acc?.account_type ?? acc?.type;
                       const closedRealizedKey = `closed:${r.id}`;
                       const isTickerExpanded = isRealizedExpanded(closedRealizedKey);
