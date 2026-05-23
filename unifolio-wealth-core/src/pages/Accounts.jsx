@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Clock, Plus, Upload, Trash2, Loader2, Pencil, AlertTriangle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Clock, Plus, Upload, Trash2, Loader2, Pencil, AlertTriangle, Building2, FileUp } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import ImportCenter from '@/pages/ImportCenter';
 import { formatCurrency, PnlValue } from '@/components/shared/ValueDisplay';
 import PageHeader from '@/components/shared/PageHeader';
 import { useCurrency } from '@/lib/CurrencyContext';
@@ -59,6 +60,20 @@ const DEFAULT_CUSTOM_ASSET_ORDER = ['asset', 'type', 'gross', 'liability', 'net'
 
 export default function Accounts() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // 'connected' = the existing accounts/custom-assets dashboard.
+  // 'add'       = the merged Import Center flow (Plaid + CSV upload).
+  // Persisted in the URL query so /import can redirect deep-link users
+  // straight into the upload step without losing the page identity.
+  const initialTab = searchParams.get('tab') === 'add' ? 'add' : 'connected';
+  const [view, setView] = useState(initialTab);
+  // Keep URL state and local state in sync when the user changes tabs.
+  const switchView = (next) => {
+    setView(next);
+    const params = new URLSearchParams(searchParams);
+    if (next === 'add') params.set('tab', 'add'); else params.delete('tab');
+    setSearchParams(params, { replace: true });
+  };
   const { convert, displayCurrency } = useCurrency();
   const { privacyMode } = usePrivacy();
   const PM = '••••••';
@@ -333,19 +348,59 @@ export default function Accounts() {
     <div className="space-y-6">
       <PageHeader
         title="Accounts"
-        description="Connected accounts and custom assets"
+        description="Connect brokers, upload CSV, and manage custom assets — all in one place."
         actions={
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => navigate('/import')} className="gap-1.5">
-              <Upload className="w-3.5 h-3.5" /> Import CSV
-            </Button>
-            <Button size="sm" onClick={() => { setEditingAsset(null); setShowModal(true); }} className="gap-1.5">
-              <Plus className="w-3.5 h-3.5" /> Add Custom Asset
-            </Button>
+            {view === 'connected' ? (
+              <>
+                <Button size="sm" variant="outline" onClick={() => switchView('add')} className="gap-1.5">
+                  <Plus className="w-3.5 h-3.5" /> Add accounts
+                </Button>
+                <Button size="sm" onClick={() => { setEditingAsset(null); setShowModal(true); }} className="gap-1.5">
+                  <Plus className="w-3.5 h-3.5" /> Add Custom Asset
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => switchView('connected')} className="gap-1.5">
+                ← Back to accounts
+              </Button>
+            )}
           </div>
         }
       />
 
+      {/* Sub-nav between the two halves of the page. Render even when only
+          one tab is meaningful so the user always knows where they are. */}
+      <div className="flex items-center gap-2 border-b border-border/40">
+        <button
+          type="button"
+          onClick={() => switchView('connected')}
+          className={cn(
+            'inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors',
+            view === 'connected'
+              ? 'border-primary text-foreground'
+              : 'border-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          <Building2 className="w-3.5 h-3.5" /> Connected
+        </button>
+        <button
+          type="button"
+          onClick={() => switchView('add')}
+          className={cn(
+            'inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors',
+            view === 'add'
+              ? 'border-primary text-foreground'
+              : 'border-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          <FileUp className="w-3.5 h-3.5" /> Add accounts
+        </button>
+      </div>
+
+      {view === 'add' && <ImportCenter embedded />}
+
+      {view === 'connected' && <>
       <NetValueSummary
         investmentTotal={investmentTotal}
         customAssetsGross={customAssetsGross}
@@ -597,6 +652,7 @@ export default function Accounts() {
       )}
 
       <MetalsBreakdownSection customAssets={customAssets} />
+      </>}
 
       {showModal && (
         <AssetAppraisalModal

@@ -1223,7 +1223,7 @@ function ImportHistory({ onNewImport }) {
 
 // ─── MAIN PAGE ───────────────────────────────────────────────
 
-export default function ImportCenter() {
+export default function ImportCenter({ embedded = false } = {}) {
   const [step, setStep] = useState(null); // null = show history
   const [parsed, setParsed] = useState(null);
   const [importQueue, setImportQueue] = useState([]);
@@ -1293,26 +1293,41 @@ export default function ImportCenter() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Import Center"
-        description="Upload CSV exports from your broker to bring holdings and transactions into Unifolio."
-        actions={(
-          step !== null && (
-            <Button variant="outline" size="sm" onClick={cancelImport}>
-              <X className="h-3.5 w-3.5 mr-1.5" />Cancel import
-            </Button>
-          )
-        )}
-      />
+      {/* When embedded inside the Accounts page we skip our own PageHeader —
+          the parent already has its title and section structure, and a
+          duplicate header looks broken. The Cancel-import button stays
+          available inline via the StepIndicator panel below. */}
+      {!embedded && (
+        <PageHeader
+          title="Import Center"
+          description="Upload CSV exports from your broker to bring holdings and transactions into Unifolio."
+          actions={(
+            step !== null && (
+              <Button variant="outline" size="sm" onClick={cancelImport}>
+                <X className="h-3.5 w-3.5 mr-1.5" />Cancel import
+              </Button>
+            )
+          )}
+        />
+      )}
 
       {step !== null && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/30 bg-card/40 px-4 py-3">
           <StepIndicator step={step} hasTransfers={hasTransfers} />
-          {importQueue.length > 1 && (
-            <span className="text-[11px] text-muted-foreground">
-              Group {queueIndex + 1} of {importQueue.length}
-            </span>
-          )}
+          <div className="flex items-center gap-3">
+            {importQueue.length > 1 && (
+              <span className="text-[11px] text-muted-foreground">
+                Group {queueIndex + 1} of {importQueue.length}
+              </span>
+            )}
+            {/* When embedded, the PageHeader Cancel button isn't rendered —
+                surface it here so the user can always back out. */}
+            {embedded && (
+              <Button variant="outline" size="sm" onClick={cancelImport}>
+                <X className="h-3.5 w-3.5 mr-1.5" />Cancel
+              </Button>
+            )}
+          </div>
         </div>
       )}
 

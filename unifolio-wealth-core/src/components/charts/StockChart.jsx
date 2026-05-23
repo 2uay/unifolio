@@ -13,7 +13,7 @@ import { CustomStockTooltip } from '@/lib/chartTooltip';
 import FullscreenChart from '@/components/charts/FullscreenChart';
 import IndicatorPanel from '@/components/charts/IndicatorPanel';
 import {
-  generateOHLC, applyIndicators, toHeikinAshi,
+  applyIndicators, toHeikinAshi,
   CHART_TYPES, TIME_RANGES, RANGE_DAYS, ALL_INDICATORS, DEFAULT_LAYOUT, loadChartLayout, saveChartLayout
 } from '@/lib/chartEngine.js';
 import { fetchStockCandles } from '@/lib/stockApi';
@@ -63,16 +63,20 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
   }, []);
 
   const days = RANGE_DAYS[range] || 90;
-  const baseData = useMemo(() => {
-    if (realCandles && realCandles.length >= 5) return realCandles;
-    return generateOHLC(lastPrice || 100, seedVal, Math.min(days, 500));
-  }, [realCandles, lastPrice, seedVal, days]);
+  // REAL DATA ONLY. If the fetch returned null (Yahoo + Stooq both
+  // failed, or symbol unknown), we render an explicit empty state below
+  // — we no longer fall back to generateOHLC(), since simulated bars
+  // for a real ticker are worse than no bars at all (looks like the
+  // chart "works" but the user is reading fiction).
+  const hasRealData = Array.isArray(realCandles) && realCandles.length >= 2;
+  const baseData = hasRealData ? realCandles : [];
 
   const chartData = useMemo(() => {
+    if (!hasRealData) return [];
     let d = applyIndicators(baseData, activeIndicators);
     if (chartType === 'heikin') d = toHeikinAshi(d);
     return d;
-  }, [baseData, activeIndicators, chartType]);
+  }, [baseData, hasRealData, activeIndicators, chartType]);
 
   const firstClose = chartData[0]?.close || 1;
   const lastClose = chartData[chartData.length - 1]?.close || 1;
@@ -305,7 +309,26 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
         </div>
       )}
 
-      {/* Main chart */}
+      {/* Main chart — empty state when no real bars are available. We
+          intentionally do NOT render anything price-looking when there's
+          no data (no synthetic fallback): the user wants real prices or
+          a clear "couldn't load" message, never plausible-looking
+          fiction. */}
+      {!hasRealData && (
+        <div style={{ height: `clamp(160px, ${compact ? '40vh' : '60vh'}, ${compact ? '180px' : '380px'})` }} className="relative w-full flex items-center justify-center text-center px-6">
+          {candlesLoading ? (
+            <div className="text-xs text-muted-foreground italic">Loading {ticker} price history…</div>
+          ) : (
+            <div className="space-y-1">
+              <p className="text-xs text-foreground/80">No chart data available for <span className="font-mono">{ticker}</span>.</p>
+              <p className="text-[11px] text-muted-foreground">
+                Yahoo + Stooq both returned empty. Likely an unrecognized symbol, a delisted ticker, or a temporary rate-limit. Try a different range or check the symbol format.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+      {hasRealData && (
       <div style={{ height: `clamp(160px, ${compact ? '40vh' : '60vh'}, ${compact ? '180px' : '380px'})` }} className="relative group/chart w-full">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={chartData} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
@@ -379,6 +402,7 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
           </div>
         )}
       </div>
+      )}
 
       {/* Sub panels */}
       {hasSubPanel && (

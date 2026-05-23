@@ -440,7 +440,7 @@ export default function Learn() {
       <div className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/10 via-card to-card p-6 sm:p-8 relative overflow-hidden">
         <GraduationCap className="h-32 w-32 text-primary/5 absolute right-4 top-4" />
         <div className="relative space-y-3 max-w-2xl">
-          <h2 className="text-xl sm:text-2xl font-bold text-foreground">Why does any of this matter for $20/month?</h2>
+          <h2 className="text-xl sm:text-2xl font-bold text-foreground">Why does any of this matter for $6/month?</h2>
           <p className="text-sm text-foreground/85 leading-relaxed">
             The difference between a portfolio that returns 5% per year and one that returns 8% per year compounds to <strong className="text-foreground">~2.4x more money over 30 years</strong>. That gap doesn’t come from picking better stocks — it comes from avoiding fee leaks, tax drag, accidental concentration, and currency conversion costs.
           </p>
