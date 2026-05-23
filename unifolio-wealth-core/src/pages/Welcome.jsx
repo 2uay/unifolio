@@ -18,7 +18,11 @@ const REMEMBERED_EMAIL_KEY = 'unifolio_remembered_email';
 export default function Welcome() {
   const navigate = useNavigate();
   const { signIn, signUp, enterDemoMode, authNotice, clearAuthNotice, sendPasswordReset, getAuthenticatorAssuranceLevel } = useAuth();
-  const { chartColors } = useTheme();
+  const { chartColors, selectedTheme } = useTheme();
+  // Decorative dark backgrounds (iridescent wash, ribbon wave) were designed
+  // for the old dark themes — on Liquid Glass they grey out the page. Skip
+  // them on the white default; non-default themes keep the dramatic intro.
+  const useDecorativeBg = selectedTheme !== 'liquidglass';
 
   const [tab, setTab] = useState('signin'); // 'signin' | 'signup' | 'forgot'
   const [forgotSent, setForgotSent] = useState(false);
@@ -139,10 +143,12 @@ export default function Welcome() {
       className="min-h-screen bg-background text-foreground flex flex-col items-center justify-start sm:justify-center p-4 sm:p-6 pt-8 sm:pt-6 relative overflow-x-hidden overflow-y-auto"
       style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
     >
-      <LoginIridescentBackground lineColors={chartColors} />
-      <div className="absolute inset-0 z-0" style={{ opacity: 0.3, pointerEvents: 'none' }}>
-        <ThemedWaveBackground variant="ribbon" />
-      </div>
+      {useDecorativeBg && <LoginIridescentBackground lineColors={chartColors} />}
+      {useDecorativeBg && (
+        <div className="absolute inset-0 z-0" style={{ opacity: 0.3, pointerEvents: 'none' }}>
+          <ThemedWaveBackground variant="ribbon" />
+        </div>
+      )}
       <div className="hidden md:block"><LoginBackgroundWheel hovered={logoHovered} /></div>
       <LoginBrandReveal hovered={logoHovered} flung={logoFlung} />
 
