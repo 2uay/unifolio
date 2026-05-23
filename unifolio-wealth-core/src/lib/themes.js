@@ -3013,6 +3013,9 @@ export function applyTheme(themeId) {
   });
   applyThemePaletteVariables(theme, themeId);
   root.style.setProperty('--logo-hue-base', `${theme.logoHue || 0}deg`);
+  // Expose the active theme id so CSS can opt into per-theme treatments
+  // (e.g. real Apple-style Liquid Glass surfaces). See index.css.
+  root.setAttribute('data-theme', themeId);
 }
 
 export function getThemeById(themeId) {

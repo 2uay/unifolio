@@ -565,6 +565,34 @@ a:hover:not([class*="btn"]):not([class*="button"]) {
   will-change: transform;
 }
 
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+/* LIQUID GLASS — real Apple-style frosted surfaces                  */
+/* Only activates on the Liquid Glass theme (white default). Other   */
+/* themes keep their solid popover treatment.                        */
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+html[data-theme="liquidglass"] .liquid-glass-content {
+  /* See-through tint, not a solid panel — content underneath shows. */
+  background-color: hsl(0 0% 100% / 0.42) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(190%) brightness(1.05);
+  backdrop-filter: blur(40px) saturate(190%) brightness(1.05);
+  border: 1px solid hsl(0 0% 100% / 0.55) !important;
+  /* Specular highlight on the top edge + soft outer drop = the look. */
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.75),
+    inset 0 0 0 1px hsl(0 0% 100% / 0.15),
+    0 14px 40px -8px hsl(220 40% 16% / 0.18),
+    0 4px 12px -2px hsl(220 40% 16% / 0.08) !important;
+}
+
+/* Browsers without backdrop-filter (rare on modern macOS/iOS) fall  */
+/* back to a more opaque white so text stays legible.                */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-theme="liquidglass"] .liquid-glass-content {
+    background-color: hsl(0 0% 100% / 0.92) !important;
+  }
+}
+
 /* ── Low-movement mode ──────────────────────────────────────────────
    Toggled via Settings (see MotionContext). Collapses every CSS
    animation + transition so the app stays smooth on weak machines.

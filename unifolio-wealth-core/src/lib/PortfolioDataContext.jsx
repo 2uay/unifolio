@@ -197,19 +197,14 @@ function withAliases(holding, accountMap = {}) {
   const costBasis = safeNumber(holding.cost_basis ?? holding.costBasis ?? qty * avg);
   const unrealized = safeNumber(holding.unrealized_gain_loss_amount ?? holding.unrealizedAmt ?? marketValue - costBasis);
   const account = accountMap[holding.account_id ?? holding.accountId];
-  // Defence-in-depth currency override for already-persisted rows. The
-  // broker's row-level currency tag is often the account base currency
-  // (CAD for the user's CAD-base IBKR account), not the security's actual
-  // listing currency. We use every reliable signal we have to override.
   const exchHint = holding.listing_exchange ?? holding.listingExchange ?? holding.exchange ?? '';
-  const rawCurrency = holding.listing_currency ?? holding.listingCurrency ?? holding.currency ?? account?.base_currency ?? 'USD';
-  const correctedCurrency = inferCanonicalCurrency({
-    exchange: exchHint,
-    country: holding.country ?? holding.issuerCountry ?? holding.issuer_country_code ?? '',
-    ticker: holding.ticker ?? holding.symbol ?? '',
-    identity: holding.security_identity ?? holding.securityIdentity ?? '',
-    fallback: rawCurrency,
-  });
+  // CHOKE POINT for currency correctness. `holding.currency` from legacy
+  // imports is unreliable — csvParser fallbacks polluted it with
+  // `account.currency`, so a USD stock in a CAD account ends up tagged CAD.
+  // The ticker is the authoritative signal; override both fields here so
+  // every downstream consumer (totals, %-of-NAV, stacked children, realized
+  // rows, tax engine, exports) sees the right unit.
+  const nativeCurrency = getSecurityCurrency(holding);
   return {
     ...holding,
     id: holding.id,
@@ -221,11 +216,8 @@ function withAliases(holding, accountMap = {}) {
     display_ticker: displayTicker(holding) || holding.ticker,
     quote_symbol: holding.quote_symbol ?? holding.quoteSymbol ?? holding.ticker,
     listing_exchange: exchHint,
-    // Force corrected currency on both the trade-currency field and the
-    // listing-currency field so downstream `convert(..., holding.currency)`
-    // and FX summary calls see the right unit.
-    currency: correctedCurrency,
-    listing_currency: correctedCurrency,
+    currency: nativeCurrency,
+    listing_currency: nativeCurrency,
     security_identity: holding.security_identity ?? holding.securityIdentity ?? '',
     identity_confidence: holding.identity_confidence ?? holding.identityConfidence ?? '',
     underlying_ticker: holding.underlying_ticker ?? holding.underlyingTicker ?? holding.ticker,
@@ -250,13 +242,6 @@ function withAliases(holding, accountMap = {}) {
     dailyPnl: safeNumber(holding.daily_pnl_amount ?? holding.dailyPnl),
     daily_pnl_percent: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
     dailyPct: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
-    // CHOKE POINT for currency correctness. h.currency from legacy imports is
-    // unreliable (csvParser fallbacks polluted it with account.currency). Always
-    // override with the ticker-derived security currency — that is the
-    // authoritative source. Fixes the entire chain of downstream consumers
-    // (totals, %-of-NAV, stacked children, realized rows, tax engine, exports)
-    // in one place.
-    currency: getSecurityCurrency(holding),
     asset_class: holding.asset_class ?? holding.assetClass ?? 'Stock',
     assetClass: holding.asset_class ?? holding.assetClass ?? 'Stock',
     sector: holding.sector ?? 'Unknown',

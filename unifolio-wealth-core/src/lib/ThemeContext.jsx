@@ -45,6 +45,7 @@ export function ThemeProvider({ children }) {
     });
     applyThemePaletteVariables(monoTheme, 'custom-monochrome');
     root.style.setProperty('--logo-hue-base', '0deg');
+    root.setAttribute('data-theme', 'custom-monochrome');
   };
 
   const applyById = (themeId, monoColor, { commit = true } = {}) => {
