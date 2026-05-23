@@ -84,9 +84,14 @@ async function stripeCheckoutCompleted(supabase, session) {
     return;
   }
   const extraAccounts = Math.max(0, parseInt(session.metadata?.extra_accounts || '0', 10));
+  // Annual-billing users get +1 brokerage account included free (see
+  // ANNUAL_BONUS_ACCOUNTS in api/_lib/planCap.js). Persist the billing
+  // cycle so plan-cap enforcement reads it on every account-create.
+  const billingCycle = session.metadata?.billing === 'annual' ? 'annual' : 'monthly';
   const profileUpdate = {
     plan: planId,
     extra_accounts_paid: extraAccounts,
+    billing_cycle: billingCycle,
     stripe_customer_id: session.customer,
     updated_at: new Date().toISOString(),
   };
@@ -117,12 +122,14 @@ async function stripeSubChange(supabase, subscription) {
     return stripeSubDeleted(supabase, subscription);
   }
   const extraAccounts = Math.max(0, parseInt(subscription.metadata?.extra_accounts || '0', 10));
+  const billingCycle = subscription.metadata?.billing === 'annual' ? 'annual' : 'monthly';
   const { error } = await supabase
     .from('user_profiles')
     .upsert({
       user_id: userId,
       plan: planId,
       extra_accounts_paid: extraAccounts,
+      billing_cycle: billingCycle,
       stripe_subscription_id: subscription.id,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'user_id' });
@@ -137,6 +144,7 @@ async function stripeSubDeleted(supabase, subscription) {
     .update({
       plan: 'free',
       extra_accounts_paid: 0,
+      billing_cycle: 'monthly',
       stripe_subscription_id: null,
       updated_at: new Date().toISOString(),
     })

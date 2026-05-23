@@ -18,6 +18,12 @@ const TIER_ALLOWS_ADDON = {
   lifetime: true,
 };
 
+// Annual-billing perk: Pro users who pre-pay 12 months get one extra
+// brokerage account included free. Lifetime is a one-time charge so it
+// doesn't have a billing cycle — the bonus only applies when
+// user_profiles.billing_cycle === 'annual' AND the tier allows add-ons.
+const ANNUAL_BONUS_ACCOUNTS = 1;
+
 // Legacy 5-tier plan ids → current tier. Keep in sync with src/lib/planTiers.js.
 const PLAN_ALIASES = { pro_plus: 'pro', pro_max: 'pro' };
 const normalizePlan = (p) => PLAN_ALIASES[p] || p;
@@ -33,6 +39,7 @@ const normalizePlan = (p) => PLAN_ALIASES[p] || p;
 export async function loadPlanCapState(supabase, userId) {
   let plan = 'free';
   let extraAccountsPaid = 0;
+  let billingCycle = 'monthly';
 
   const { data: authUser } = await supabase.auth.admin.getUserById(userId).catch(() => ({ data: null }));
   const metaPlan = normalizePlan(authUser?.user?.app_metadata?.plan);
@@ -40,7 +47,7 @@ export async function loadPlanCapState(supabase, userId) {
 
   const { data: profile } = await supabase
     .from('user_profiles')
-    .select('plan, extra_accounts_paid')
+    .select('plan, extra_accounts_paid, billing_cycle')
     .eq('user_id', userId)
     .maybeSingle();
   const profilePlan = normalizePlan(profile?.plan);
@@ -48,6 +55,7 @@ export async function loadPlanCapState(supabase, userId) {
   const raw = Number(profile?.extra_accounts_paid ?? 0);
   extraAccountsPaid = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
   if (!TIER_ALLOWS_ADDON[plan]) extraAccountsPaid = 0;
+  if (profile?.billing_cycle === 'annual') billingCycle = 'annual';
 
   const { count: currentCount } = await supabase
     .from('accounts')
@@ -56,13 +64,17 @@ export async function loadPlanCapState(supabase, userId) {
 
   const baseCap = TIER_CAPS[plan] ?? 2;
   const isUnlimited = baseCap === Infinity;
-  const totalCap = isUnlimited ? Infinity : baseCap + extraAccountsPaid;
+  // Annual-billing bonus only applies to add-on-allowed plans (i.e. Pro).
+  const annualBonus = (billingCycle === 'annual' && TIER_ALLOWS_ADDON[plan]) ? ANNUAL_BONUS_ACCOUNTS : 0;
+  const totalCap = isUnlimited ? Infinity : baseCap + annualBonus + extraAccountsPaid;
   const count = Math.max(0, Number(currentCount) || 0);
   const remaining = isUnlimited ? Infinity : Math.max(0, totalCap - count);
 
   return {
     plan,
+    billingCycle,
     baseCap,
+    annualBonus,
     extraAccountsPaid,
     totalCap,
     currentCount: count,

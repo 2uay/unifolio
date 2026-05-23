@@ -6,9 +6,20 @@
 //
 // Three tiers only: Free, Pro, Lifetime.
 //   Free     — $0, 2 brokerage accounts, tracking only.
-//   Pro      — $6/mo flat, 3 accounts, +$2/mo per extra account.
+//   Pro      — $6/mo flat, 3 accounts (4 when billed annually),
+//              +$2/mo per extra account beyond that.
 //   Lifetime — $250 USD one-time, everything, 20 accounts.
+//
+// Annual-billing bonus: Pro users who commit to annual billing get
+// one extra brokerage account included at no cost. This makes the
+// effective annual price the same as monthly while giving 1 more
+// account, framed as "save $2/mo" in the upgrade flow.
 // ============================================================
+
+// One extra account included for annual-billed plans where addOnAllowed.
+// Lifetime has no billing cycle (one-time payment), so this only affects
+// Pro annual.
+export const ANNUAL_BONUS_ACCOUNTS = 1;
 
 // Per-extra-brokerage-account add-on. Users on a tier with
 // addOnAllowed: true can pay this to exceed accountCap.
@@ -175,14 +186,24 @@ export function calcAnnualPricing({ planId, billing = 'annual', currency = 'USD'
 }
 
 /**
+ * Returns the EFFECTIVE account cap for a user, including the annual-billing
+ * bonus. Use this anywhere the user-facing cap is reasoned about.
+ */
+export function effectiveAccountCap({ planId, billing = 'monthly' }) {
+  const tier = getTier(planId);
+  const bonus = (billing === 'annual' && tier.addOnAllowed) ? ANNUAL_BONUS_ACCOUNTS : 0;
+  return tier.accountCap + bonus;
+}
+
+/**
  * How many extra brokerage accounts the user holds above their plan cap.
  * Returns 0 for plans that don't allow add-ons (Free) — over-cap users on Free
- * are blocked at the UI level rather than charged.
+ * are blocked at the UI level rather than charged. Honors the annual-bonus.
  */
-export function extraAccountCount({ planId, totalAccounts = 0 }) {
+export function extraAccountCount({ planId, totalAccounts = 0, billing = 'monthly' }) {
   const tier = getTier(planId);
   if (!tier.addOnAllowed) return 0;
-  return Math.max(0, totalAccounts - tier.accountCap);
+  return Math.max(0, totalAccounts - effectiveAccountCap({ planId, billing }));
 }
 
 /**
@@ -190,10 +211,10 @@ export function extraAccountCount({ planId, totalAccounts = 0 }) {
  * does NOT allow add-ons (i.e. Free). The Accounts page surfaces a CTA to
  * upgrade in this state.
  */
-export function isOverCapHardBlock({ planId, totalAccounts = 0 }) {
+export function isOverCapHardBlock({ planId, totalAccounts = 0, billing = 'monthly' }) {
   const tier = getTier(planId);
   if (tier.addOnAllowed) return false;
-  return totalAccounts > tier.accountCap;
+  return totalAccounts > effectiveAccountCap({ planId, billing });
 }
 
 /**

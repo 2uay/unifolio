@@ -315,11 +315,20 @@ export default function Plans() {
       priceSub = billing === 'annual' ? '/mo, billed annually' : '/month';
       const annual = calcAnnualPricing({ planId: tier.id, billing, currency, extraAccounts: 0 });
       const savings = annualSavingsPct({ planId: tier.id, currency });
-      description = savings > 0
-        ? (billing === 'annual'
-            ? `${currSymbol}${annual.base}/yr — save ${savings}% vs monthly.`
-            : `Switch to annual to save ${savings}%.`)
-        : `${currSymbol}${pricing.base}/mo flat — billed ${billing === 'annual' ? 'annually' : 'monthly'}, cancel anytime.`;
+      // Annual-billed Pro gets one extra brokerage account included free
+      // (see ANNUAL_BONUS_ACCOUNTS in planTiers.js). Frame it as "save
+      // $2/mo" since that's the per-account add-on price they'd otherwise pay.
+      const addOnUnit = ACCOUNT_ADD_ON[currency] ?? 0;
+      if (tier.addOnAllowed && billing === 'annual') {
+        const bonusCap = tier.accountCap + 1;
+        description = savings > 0
+          ? `${currSymbol}${annual.base}/yr · includes ${bonusCap} accounts (save ${currSymbol}${addOnUnit}/mo).`
+          : `${currSymbol}${pricing.base}/mo billed annually · includes ${bonusCap} accounts (save ${currSymbol}${addOnUnit}/mo).`;
+      } else {
+        description = savings > 0
+          ? `Switch to annual to save ${savings}% + 1 extra account.`
+          : `${currSymbol}${pricing.base}/mo flat. Switch to annual to get 1 extra account included.`;
+      }
       if (pricing.addOn > 0) {
         description = `+${currSymbol}${pricing.addOn}/mo for ${extraAccounts} extra account${extraAccounts === 1 ? '' : 's'}. ` + description;
       }
