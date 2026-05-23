@@ -323,11 +323,12 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     setAuthError(null);
     setAuthNotice(null);
-    // Audit BEFORE the signOut completes so the JWT is still valid for the
-    // audit POST. writeAudit awaits getSession() internally; without the
-    // await here, signOut({scope:'local'}) clears the local session before
-    // writeAudit's getSession resolves and the audit no-ops silently.
-    await writeAudit('auth_signout', {});
+    // Audit BEFORE signOut so the JWT is still valid for the audit POST.
+    // Time-boxed: if writeAudit's internal getSession() hangs we proceed to
+    // sign out anyway — losing an audit row is preferable to freezing the
+    // user mid sign-out (the symptom was a spinner that never resolved).
+    await withTimeout(writeAudit('auth_signout', {}), 2000, 'Audit write')
+      .catch(() => { /* audit is best-effort; never block sign-out */ });
     try {
       await withTimeout(supabase.auth.signOut({ scope: 'local' }), 3000, 'Sign out');
     } catch (error) {
