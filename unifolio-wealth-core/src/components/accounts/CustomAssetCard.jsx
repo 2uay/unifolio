@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { MoreVertical, Edit, Trash2, RefreshCw, TrendingUp, AlertCircle, Zap, BarChart3 } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { formatCurrency, PnlValue } from '@/components/shared/ValueDisplay';
+import { MoreVertical, Edit, Trash2, RefreshCw, AlertCircle, Zap } from 'lucide-react';
+import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { Button } from '@/components/ui/button';

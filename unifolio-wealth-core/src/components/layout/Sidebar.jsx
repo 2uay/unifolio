@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Briefcase, Building2, TrendingUp,
-  ArrowLeftRight, Lightbulb, Zap, Link2, Settings, X,
+  ArrowLeftRight, Lightbulb, Zap, Settings, X,
   LogOut, UserCircle, LogIn, ChevronUp, BookOpen, Shield, Upload, Receipt, Gem, Users, GraduationCap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';

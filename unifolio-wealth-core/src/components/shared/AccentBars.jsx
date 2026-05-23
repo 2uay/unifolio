@@ -2,7 +2,6 @@ import React from 'react';
 import { useTheme } from '@/lib/ThemeContext';
 import { useSecondaryColors } from '@/lib/SecondaryColorsContext';
 import { useAccentBars } from '@/lib/AccentBarsContext';
-import { cn } from '@/lib/utils';
 
 export default function AccentBars() {
   const { accentBarsEnabled } = useAccentBars();
