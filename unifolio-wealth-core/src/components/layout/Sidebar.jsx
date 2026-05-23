@@ -22,11 +22,13 @@ import { usePortfolioData } from '@/lib/PortfolioDataContext';
 const navItems = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/holdings', label: 'Holdings', icon: Briefcase },
+  // Import Center used to be a separate top-level nav entry — it's now
+  // a tab inside /accounts (?tab=add) so users have one place to
+  // connect/upload/manage everything related to their accounts.
   { path: '/accounts', label: 'Accounts', icon: Building2 },
   { path: '/performance', label: 'Performance', icon: TrendingUp },
   { path: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { path: '/insights', label: 'Insights', icon: Lightbulb },
-  { path: '/import', label: 'Import Center', icon: Upload },
   { path: '/tax', label: 'Tax Report', icon: Receipt },
   { path: '/optimize', label: 'Tax Optimizer', icon: Sparkles },
   { path: '/harvest', label: 'Loss Harvest', icon: Scissors },

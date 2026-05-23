@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
-import { BrowserRouter as Router, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Route, Routes, useLocation, Navigate } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { SidebarProvider } from '@/lib/SidebarContext';
@@ -32,7 +32,8 @@ import Insights from '@/pages/Insights';
 // import Institutions from '@/pages/Institutions';
 import Instructions from '@/pages/Instructions';
 import PrivacyAndData from '@/pages/PrivacyAndData';
-import ImportCenter from '@/pages/ImportCenter';
+// ImportCenter is rendered as a tab inside Accounts now (see /accounts route)
+// rather than as its own top-level page. The /import path redirects to it.
 import TaxReport from '@/pages/TaxReport';
 import TaxOptimizer from '@/pages/TaxOptimizer';
 import HarvestCenter from '@/pages/HarvestCenter';
@@ -101,7 +102,10 @@ const AuthenticatedApp = () => {
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/checkout/success" element={<CheckoutSuccess />} />
         <Route path="/household/accept" element={<HouseholdAccept />} />
-        <Route path="/import" element={<ImportCenter />} />
+        {/* /import was the standalone Import Center; it now lives as a tab
+            inside /accounts. Redirect with `replace` so the back button
+            doesn't bounce the user into a 404. */}
+        <Route path="/import" element={<Navigate to="/accounts?tab=add" replace />} />
         <Route path="/tax" element={<TaxReport />} />
         <Route path="/optimize" element={<TaxOptimizer />} />
         <Route path="/harvest" element={<HarvestCenter />} />
