@@ -443,8 +443,12 @@ function daysBetweenDates(start, end) {
 function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}, institution = 'Interactive Brokers') {
   const realized = [];
   const lotsByTicker = {};
+  // NOTE: an earlier filter excluded every ticker containing a `.`, which
+  // silently dropped Canadian-listed securities (.TO/.NE/.V) and US
+  // dual-class tickers (BRK.B) from the realized-P/L FIFO. Now only the
+  // type filter applies — every Buy/Sell with a non-empty ticker is included.
   const sorted = [...trades]
-    .filter(t => t.ticker && !String(t.ticker).includes('.') && ['Buy', 'Sell'].includes(t.type))
+    .filter(t => t.ticker && ['Buy', 'Sell'].includes(t.type))
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 
   sorted.forEach(trade => {
