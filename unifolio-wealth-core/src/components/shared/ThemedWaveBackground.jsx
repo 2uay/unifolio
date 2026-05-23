@@ -617,11 +617,9 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
   const isRainbow = selectedTheme === 'rainbow';
   const strong = intensity === 'strong';
 
-  if (variant === 'ribbon') {
-    return <RibbonBackground className={className} />;
-  }
-
   // ── Wave / dot-ring mode ────────────────────────────────────────────────
+  // Ribbon-variant early-return is BELOW all hooks (after the useEffect) so
+  // the wave hooks are called unconditionally — rules-of-hooks safe.
   const ref = useRef(null);
   const [dims, setDims] = useState({
     w: typeof window !== 'undefined' ? window.innerWidth  : 1440,
@@ -633,6 +631,9 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
   const [renderKey, setRenderKey] = useState(0);
 
   useEffect(() => {
+    // Wave-mode effect is a no-op for the ribbon variant (which uses its
+    // own component below); skip listener + RAF setup entirely.
+    if (variant === 'ribbon') return undefined;
     const el = ref.current;
     if (!el) return;
 
@@ -722,7 +723,13 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
       cancelAnimationFrame(animState.current.frame);
       ro.disconnect();
     };
-  }, [lowMotion]);
+  }, [lowMotion, variant]);
+
+  // Ribbon variant uses its own component — early-return here, AFTER all the
+  // wave hooks above, so rules-of-hooks stays satisfied either way.
+  if (variant === 'ribbon') {
+    return <RibbonBackground className={className} />;
+  }
 
   const { w, h } = dims;
   const s = animState.current;
