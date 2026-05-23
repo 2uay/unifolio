@@ -17,7 +17,7 @@
 
 import { Products, CountryCodes } from 'plaid';
 import { makePlaidClient, makeServiceSupabase, getAuthUser, cors } from './_client.js';
-import { syncItem as syncItemCore } from './_sync-core.js';
+import { syncItem as syncItemCore, fetchInstitutionLogo } from './_sync-core.js';
 import { loadPlanCapState, enforcePlanCap } from '../_lib/planCap.js';
 
 export default async function handler(req, res) {
@@ -124,7 +124,8 @@ async function handleExchange({ req, res, user, plaid, supabase }) {
     if (upsertError) throw new Error(`DB upsert failed: ${upsertError.message}`);
 
     const { createdAccountIds, createdInstitutionIds } = await exchangeInitialSync({
-      userId: user.id, itemId: item_id, accessToken: access_token, institutionName, supabase, plaid,
+      userId: user.id, itemId: item_id, accessToken: access_token,
+      institutionId, institutionName, supabase, plaid,
     });
 
     // Post-sync re-check; unwind if Plaid returned more accounts than cap.
@@ -168,65 +169,25 @@ async function unwindPlaidItem({ supabase, userId, plaidItemRowId, accountIds = 
   await supabase.from('plaid_items').delete().eq('user_id', userId).eq('id', plaidItemRowId);
 }
 
-async function exchangeInitialSync({ userId, itemId, accessToken, institutionName, supabase, plaid }) {
-  const { normalizePlaidData } = await import('../../src/lib/plaidNormalizer.js');
+async function exchangeInitialSync({ userId, itemId, accessToken, institutionId, institutionName, supabase, plaid }) {
+  // Fetch the institution logo up front so the connected-institutions UI has
+  // something to render on first paint. The re-sync paths don't need this —
+  // the logo is cached on plaid_items by this initial call.
+  const institutionLogo = await fetchInstitutionLogo({ plaid, institutionId });
 
-  const [holdingsRes, accountsRes] = await Promise.all([
-    plaid.investmentsHoldingsGet({ access_token: accessToken }),
-    plaid.accountsGet({ access_token: accessToken }),
-  ]);
-
-  let institutionLogo = null;
-  try {
-    const instRes = await plaid.institutionsGetById({
-      institution_id: holdingsRes.data.item?.institution_id || '',
-      country_codes: ['US', 'CA'],
-      options: { include_optional_metadata: true },
-    });
-    institutionLogo = instRes.data.institution?.logo || null;
-  } catch { /* logo is optional */ }
-
-  // Investment transactions are optional — some institutions don't support
-  // them — but the initial connect MUST attempt them, otherwise a user's
-  // trade history never imports until the first webhook-triggered re-sync.
-  let plaidTransactions = [];
-  try {
-    const today = new Date().toISOString().slice(0, 10);
-    const txRes = await plaid.investmentsTransactionsGet({
-      access_token: accessToken,
-      start_date: '2020-01-01',
-      end_date: today,
-    });
-    plaidTransactions = txRes.data.investment_transactions || [];
-  } catch {
-    /* optional — continue without */
-  }
-
-  const { institutions, accounts, holdings, transactions } = normalizePlaidData({
+  // Delegate everything else to the shared core. This MUST attempt
+  // transactions, otherwise the user's trade history doesn't import until
+  // the first webhook-triggered re-sync.
+  const { createdAccountIds, createdInstitutionIds } = await syncItemCore({
     userId,
     itemId,
-    institutionId: holdingsRes.data.item?.institution_id || null,
+    accessToken,
+    institutionId,
     institutionName,
     institutionLogo,
-    plaidAccounts: accountsRes.data.accounts,
-    plaidHoldings: holdingsRes.data.holdings,
-    plaidSecurities: holdingsRes.data.securities,
-    plaidTransactions,
+    plaid,
+    supabase,
   });
-
-  if (institutions.length) await supabase.from('institutions').upsert(institutions, { onConflict: 'id' });
-  if (accounts.length) await supabase.from('accounts').upsert(accounts, { onConflict: 'id' });
-  if (holdings.length) await supabase.from('holdings').upsert(holdings, { onConflict: 'id' });
-  if (transactions.length) {
-    await supabase.from('transactions').upsert(transactions, { onConflict: 'id', ignoreDuplicates: true });
-  }
-
-  const createdAccountIds = accounts.map(a => a.id).filter(Boolean);
-  const createdInstitutionIds = [...new Set(institutions.map(i => i.id).filter(Boolean))];
-
-  await supabase.from('plaid_items')
-    .update({ last_synced_at: new Date().toISOString(), status: 'active', institution_logo: institutionLogo })
-    .eq('item_id', itemId);
 
   return { createdAccountIds, createdInstitutionIds };
 }
