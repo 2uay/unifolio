@@ -20,6 +20,7 @@ import { FloatingHoldingsProvider } from '@/lib/FloatingHoldingsContext';
 import { PortfolioDataProvider } from '@/lib/PortfolioDataContext';
 import AppLayout from '@/components/layout/AppLayout';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import PageErrorBoundary from '@/components/shared/PageErrorBoundary';
 import CustomCursor from '@/components/shared/CustomCursor';
 import MfaGate from '@/components/auth/MfaGate';
 
@@ -118,23 +119,23 @@ const AuthenticatedApp = () => {
     <Suspense fallback={<PageSpinner />}>
       <Routes>
         <Route element={<AppLayout />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/holdings" element={<Holdings />} />
-          <Route path="/accounts" element={<Accounts />} />
-          <Route path="/performance" element={<Performance />} />
-          <Route path="/transactions" element={<Transactions />} />
-          <Route path="/insights" element={<Insights />} />
+          <Route path="/" element={<PageErrorBoundary><Dashboard /></PageErrorBoundary>} />
+          <Route path="/holdings" element={<PageErrorBoundary><Holdings /></PageErrorBoundary>} />
+          <Route path="/accounts" element={<PageErrorBoundary><Accounts /></PageErrorBoundary>} />
+          <Route path="/performance" element={<PageErrorBoundary><Performance /></PageErrorBoundary>} />
+          <Route path="/transactions" element={<PageErrorBoundary><Transactions /></PageErrorBoundary>} />
+          <Route path="/insights" element={<PageErrorBoundary><Insights /></PageErrorBoundary>} />
           {/* /institutions removed — use /import for connection management */}
-          <Route path="/instructions" element={<Instructions />} />
-          <Route path="/privacy" element={<PrivacyAndData />} />
-          <Route path="/community" element={<Community />} />
-          <Route path="/learn" element={<Learn />} />
-          <Route path="/plans" element={<Plans />} />
-          <Route path="/checkout" element={<Checkout />} />
-          <Route path="/import" element={<ImportCenter />} />
-          <Route path="/tax" element={<TaxReport />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/profile" element={<Profile />} />
+          <Route path="/instructions" element={<PageErrorBoundary><Instructions /></PageErrorBoundary>} />
+          <Route path="/privacy" element={<PageErrorBoundary><PrivacyAndData /></PageErrorBoundary>} />
+          <Route path="/community" element={<PageErrorBoundary><Community /></PageErrorBoundary>} />
+          <Route path="/learn" element={<PageErrorBoundary><Learn /></PageErrorBoundary>} />
+          <Route path="/plans" element={<PageErrorBoundary><Plans /></PageErrorBoundary>} />
+          <Route path="/checkout" element={<PageErrorBoundary><Checkout /></PageErrorBoundary>} />
+          <Route path="/import" element={<PageErrorBoundary><ImportCenter /></PageErrorBoundary>} />
+          <Route path="/tax" element={<PageErrorBoundary><TaxReport /></PageErrorBoundary>} />
+          <Route path="/settings" element={<PageErrorBoundary><Settings /></PageErrorBoundary>} />
+          <Route path="/profile" element={<PageErrorBoundary><Profile /></PageErrorBoundary>} />
         </Route>
         <Route path="*" element={<ErrorBoundary><PageNotFound /></ErrorBoundary>} />
       </Routes>

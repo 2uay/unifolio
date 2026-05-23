@@ -473,6 +473,20 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 
 ---
 
+### 2026-05-23 — I23: Add per-page error boundaries
+
+**Task:** I23 — Add per-page error boundaries (IMPROVEMENTS I23, reliability)
+
+**Changes:**
+- `src/components/shared/PageErrorBoundary.jsx` (new): Lightweight class component that catches errors within a single page, renders a glass-panel "Something went wrong on this page" fallback with "Try again" (resets boundary state) and "Reload page" (full reload) buttons. Uses `reportError` for consistent structured logging. Renders inline (not full-screen), so the sidebar and topbar remain intact.
+- `src/App.jsx`: Imported `PageErrorBoundary`; wrapped each `<Route element={...}>` inside the `<AppLayout />` route with `<PageErrorBoundary>`. All 16 protected routes now have their own boundary. The root `ErrorBoundary` wrapping the whole `App` remains as a last resort.
+
+**Decisions for future runs:**
+- The `isProDomain`, `reset-password`, and `Welcome` paths (outside AppLayout) still use the root `ErrorBoundary` which is appropriate — they have no sidebar/topbar to preserve.
+- Build passes, 0 lint errors, 139/139 tests passing.
+
+---
+
 ### 2026-05-23 — I19: Remove unused npm dependencies
 
 **Task:** I19 — Remove unused npm dependencies (IMPROVEMENTS I19, code quality)

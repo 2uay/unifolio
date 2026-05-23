@@ -427,7 +427,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   `npm run test` after removal to ensure nothing breaks.
   **Files:** `unifolio-wealth-core/package.json`
 
-- [ ] **I23 — Add per-page error boundaries (IMPROVEMENTS I23, reliability).**
+- [x] **I23 — Add per-page error boundaries (IMPROVEMENTS I23, reliability).**
   A runtime error in any single page currently propagates to the root `ErrorBoundary`
   in `App.jsx` and white-screens the whole app. Fix: create a lightweight
   `PageErrorBoundary` class component that catches errors, renders a
