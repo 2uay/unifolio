@@ -94,19 +94,26 @@ function stripCdrAndExchange(symbol) {
 
 // Yahoo lookup symbols in priority order. We try each in turn until one
 // returns bars. Order:
-//   1. quote_symbol — the explicitly-normalized symbol set at import time
-//      (e.g. SHOP.TO with the .TO suffix Yahoo needs)
-//   2. underlying_ticker — for Canadian Depositary Receipts, the underlying
-//      US ticker (e.g. AAPL for AAPL.NE) has richer history than the CDR
-//   3. stripped(ticker) — strip " CDR" / .NE / .TO from the broker ticker
-//      ("META CDR" → "META"). This is the workhorse for users whose import
-//      didn't set underlying_ticker.
-//   4. ticker — raw broker symbol as last resort
+//   1. inferQuoteSymbol(t) — the canonical resolver from stockApi. Handles
+//      "META CDR" → "META.NE", bare CAD ETF "VFV" → "VFV.TO", etc. We
+//      compute this FRESH every call (don't trust the stored
+//      quote_symbol which might be the old broken value from a previous
+//      parser version).
+//   2. underlying_ticker — for Canadian Depositary Receipts, the
+//      underlying US ticker (AAPL for AAPL.NE) has richer history.
+//   3. stripped(ticker) — strip " CDR" / .NE / .TO from the broker ticker.
+//      Workhorse for users whose import didn't set underlying_ticker.
+//   4. raw stored quote_symbol — last-ditch in case it differs from
+//      what inferQuoteSymbol produced.
+//   5. raw ticker — final fallback.
+import { inferQuoteSymbol } from '@/lib/stockApi';
+
 function fetchSymbolCandidates(t) {
   const candidates = [
-    t.quote_symbol,
+    inferQuoteSymbol(t),
     t.underlying_ticker,
     stripCdrAndExchange(t.ticker),
+    t.quote_symbol,
     t.ticker,
   ];
   return [...new Set(
