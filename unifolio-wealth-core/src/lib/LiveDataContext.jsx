@@ -19,7 +19,8 @@ export function LiveDataProvider({ children }) {
   const [liveHoldings, setLiveHoldings] = useState({}); // ticker -> { price, sparkline, lastUpdate }
   const [livePredictionMarkets, setLivePredictionMarkets] = useState({}); // market_id -> { probability, price }
   const [lastUpdateTime, setLastUpdateTime] = useState(Date.now());
-  
+  const [refreshCounter, setRefreshCounter] = useState(0);
+
   const timerRef = useRef(null);
   const tickersRef = useRef(new Map()); // ticker -> { assetClass, basePrice }
   const marketsRef = useRef(new Map()); // market_id -> { assetType, baseProb }
@@ -211,7 +212,8 @@ export function LiveDataProvider({ children }) {
     }).catch(err => {
       reportError('LiveDataContext.stockApiFetch', err);
     });
-  }, [portfolioHoldings, isDemoMode, isSample, source]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [portfolioHoldings, isDemoMode, isSample, source, refreshCounter]);
 
   // Handle setLiveDataEnabled with profile update
   const setLiveDataEnabledWithSync = useCallback(async (enabled) => {
@@ -256,6 +258,8 @@ export function LiveDataProvider({ children }) {
     };
   }, [liveDataEnabled, updateAllLiveData]);
 
+  const refreshLiveData = useCallback(() => setRefreshCounter(c => c + 1), []);
+
   const value = {
     liveDataEnabled,
     setLiveDataEnabled: setLiveDataEnabledWithSync,
@@ -270,6 +274,7 @@ export function LiveDataProvider({ children }) {
     apiPricesLoaded,
     apiLastFetched,
     realPrices: realPricesRef.current,
+    refreshLiveData,
   };
 
   return (

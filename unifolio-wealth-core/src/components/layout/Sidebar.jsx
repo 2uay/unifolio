@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Briefcase, Building2, TrendingUp,
   ArrowLeftRight, Lightbulb, Zap, Settings, X,
   LogOut, UserCircle, LogIn, ChevronUp, BookOpen, Shield, Upload, Receipt, Gem, Users, GraduationCap,
-  Sparkles, Scissors, Brain,
+  Sparkles, Scissors, Brain, RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/AuthContext';
@@ -18,6 +18,7 @@ import UnifolioLogo from '@/components/shared/UnifolioLogo';
 import UnifolioWheelLogo from '@/components/shared/UnifolioWheelLogo';
 import { useTopbarLogo } from '@/lib/TopbarLogoContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
+import { useLiveData } from '@/lib/LiveDataContext';
 
 const navItems = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -58,6 +59,21 @@ function useMarketStatus() {
     return () => clearInterval(id);
   }, []);
   return marketOpen;
+}
+
+function useFreshnessLabel(apiLastFetched) {
+  const [label, setLabel] = useState('');
+  useEffect(() => {
+    const update = () => {
+      if (!apiLastFetched) { setLabel(''); return; }
+      const mins = Math.floor((Date.now() - apiLastFetched) / 60000);
+      setLabel(mins === 0 ? 'just now' : `${mins}m ago`);
+    };
+    update();
+    const id = setInterval(update, 60000);
+    return () => clearInterval(id);
+  }, [apiLastFetched]);
+  return label;
 }
 
 // Profile popover — shown above the account button when clicked
@@ -144,6 +160,9 @@ export default function Sidebar() {
   const [topbarProfileOpen, setTopbarProfileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const marketOpen = useMarketStatus();
+  const { apiLastFetched, liveDataEnabled, refreshLiveData } = useLiveData();
+  const freshnessLabel = useFreshnessLabel(apiLastFetched);
+  const isStale = apiLastFetched && (Date.now() - apiLastFetched) > 15 * 60 * 1000;
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -204,6 +223,24 @@ export default function Sidebar() {
 
         {/* Right: controls */}
         <div className="flex items-center gap-2 justify-self-end">
+          {liveDataEnabled && freshnessLabel && (
+            <div className={cn(
+              'hidden xl:flex items-center gap-1 text-xs px-2 py-0.5 rounded-full transition-colors',
+              isStale
+                ? 'text-amber-500 bg-amber-500/10'
+                : 'text-muted-foreground bg-muted/40',
+            )}>
+              <span>{freshnessLabel}</span>
+              <button
+                onClick={refreshLiveData}
+                className="ml-0.5 hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded"
+                aria-label="Refresh live data"
+                title="Refresh prices"
+              >
+                <RefreshCw className="w-3 h-3" />
+              </button>
+            </div>
+          )}
           <PrivacyToggle collapsed={false} />
           <CurrencySelector collapsed={false} />
           {user && (
@@ -240,6 +277,19 @@ export default function Sidebar() {
           <Zap className={cn('w-3 h-3 flex-shrink-0 animate-pulse', marketOpen ? 'text-[hsl(var(--semantic-success))]' : 'text-[hsl(var(--semantic-danger))]')} />
         </button>
         <div className="flex items-center gap-1.5 ml-auto">
+          {liveDataEnabled && freshnessLabel && (
+            <button
+              onClick={refreshLiveData}
+              className={cn(
+                'flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                isStale ? 'text-amber-500' : 'text-muted-foreground',
+              )}
+              aria-label="Refresh live data"
+              title="Refresh prices"
+            >
+              <RefreshCw className="w-3 h-3" />
+            </button>
+          )}
           <PrivacyToggle />
           <CurrencySelector />
           <DemoModeButton collapsed={false} />

@@ -581,3 +581,26 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - The existing `errors` path (rows with hard parse errors like invalid dates) is unchanged. The new `warnings` path is additive — valid-but-suspicious rows remain in `valid` with the flag.
 - 3 pre-existing lint errors in untouched files (Sidebar.jsx, DashboardPortfolioChart.jsx, PortfolioChart.jsx) — not introduced here.
 - Build passes, 0 new lint errors, 145/145 tests passing.
+
+---
+
+### 2026-05-24 — I06: Surface live-data freshness indicator in topbar
+
+**Task:** I06 — Surface live-data freshness indicator in Dashboard/Holdings topbar (IMPROVEMENTS I06, UX)
+
+**Changes:**
+- `src/lib/LiveDataContext.jsx`:
+  - Added `refreshCounter` state and `refreshLiveData = useCallback(() => setRefreshCounter(c => c+1), [])` — incrementing triggers the price-fetch effect to re-run.
+  - Added `refreshCounter` to the price-fetch effect's dependency array (with an `eslint-disable` for the exhaustive-deps rule since the counter is a manual trigger, not a data dep).
+  - Added `refreshLiveData` to the context `value`.
+- `src/components/layout/Sidebar.jsx`:
+  - Added `RefreshCw` to lucide-react imports; added `useLiveData` import.
+  - Added `useFreshnessLabel(apiLastFetched)` hook — updates every 60 s; formats as "just now" or "Nm ago".
+  - In `NavComponent`: destructures `apiLastFetched`, `liveDataEnabled`, `refreshLiveData`; computes `freshnessLabel` and `isStale` (>15 min).
+  - Desktop topbar right section: adds a freshness pill (`hidden xl:flex`) showing the label + refresh icon button. Amber colour when stale, muted when fresh. Hidden when `liveDataEnabled` is false or label is empty.
+  - Mobile header: adds a compact refresh icon button (no label) in the same amber/muted colour scheme.
+
+**Decisions for future runs:**
+- The badge is `hidden xl:flex` on desktop (only visible at ≥1280 px) to avoid cluttering narrower breakpoints. The mobile version shows only the refresh icon to save space.
+- `apiLastFetched` is initialised from `getCacheAge()` so it already has a value from the cache on first render — the badge appears immediately rather than after the first fetch.
+- Build passes, 0 new lint errors, 145/145 tests passing.

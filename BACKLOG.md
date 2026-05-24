@@ -479,7 +479,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   drop invalid rows — include them with a flag so the user can decide.
   **Files:** `src/pages/ImportCenter.jsx` (file handler ~line 150), `src/lib/csvParser.js`
 
-- [ ] **I06 — Surface live-data freshness indicator in Dashboard/Holdings topbar (IMPROVEMENTS I06, UX).**
+- [x] **I06 — Surface live-data freshness indicator in Dashboard/Holdings topbar (IMPROVEMENTS I06, UX).**
   `src/lib/LiveDataContext.jsx` already tracks `apiLastFetched` (a timestamp updated on each price
   fetch), but this value is never exposed to the UI. Users have no way to tell if prices are stale
   after a tab has been backgrounded for hours. Fix: expose `apiLastFetched` from `LiveDataContext`
