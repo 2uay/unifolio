@@ -797,7 +797,7 @@ function emptyBundle() {
   };
 }
 
-function loadLocalImportedBundle() {
+async function loadLocalImportedBundle() {
   if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem(IMPORT_PORTFOLIO_KEY);
@@ -827,7 +827,13 @@ function loadLocalImportedBundle() {
       institutions: Array.isArray(stored.institutions) ? stored.institutions : [],
       transactions,
       realizedPositions,
-      portfolioSnapshots: buildSnapshotsFallback(holdings, accounts),
+      // Prefer real historical reconstruction (transactions walked
+      // against Yahoo closes) over the flat-line fallback whenever we
+      // have transactions to walk. The fallback only kicks in for
+      // pure holdings-snapshot imports with no transaction history.
+      portfolioSnapshots: transactions.length > 0
+        ? await buildHistoricalSnapshots(holdings, accounts, transactions)
+        : buildSnapshotsFallback(holdings, accounts),
       accountTypes: accountTypes.length ? accountTypes : sampleAccountTypes,
     };
   } catch (error) {
@@ -909,7 +915,7 @@ export function PortfolioDataProvider({ children }) {
       return;
     }
 
-    const localImportedBundle = loadLocalImportedBundle();
+    const localImportedBundle = await loadLocalImportedBundle();
     setIsLoadingPortfolio(true);
     setLoadError(null);
     // Only swap to the local-imported bundle if we actually have one. Previously
