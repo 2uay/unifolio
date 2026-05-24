@@ -6,6 +6,7 @@ import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { safeNumber, safeDivide } from '@/lib/safeNum';
 import PageHeader from '@/components/shared/PageHeader';
 import { cn } from '@/lib/utils';
+import { calcSectorDrift, SPY_WEIGHTS, XIC_WEIGHTS } from '@/lib/benchmarkSectorWeights';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
@@ -241,6 +242,17 @@ export default function Insights() {
   const overlapCount = fullExposure.filter(r => r.hasOverlap).length;
   const concentratedCount = fullExposure.filter(r => r.totalPct > 8).length;
 
+  // Sector-drift comparison. Default benchmark is SPY (S&P 500); user
+  // can flip to XIC.TO (TSX Composite) for Canadian-portfolio relevance.
+  // Heavy lift: just a vector subtract per sector — the data is right
+  // here on the holdings.
+  const [driftBenchmark, setDriftBenchmark] = useState('spy');
+  const sectorDriftRows = useMemo(() => {
+    const weights = driftBenchmark === 'xic' ? XIC_WEIGHTS : SPY_WEIGHTS;
+    return calcSectorDrift(activeHoldings, convert, weights);
+  }, [activeHoldings, convert, driftBenchmark]);
+  const maxAbsDrift = sectorDriftRows.reduce((m, r) => Math.max(m, Math.abs(r.drift)), 0) || 1;
+
   // Concentration scorecard — top exposures with a risk threshold flag.
   // Direct >=10% OR total (direct + look-through) >=15% triggers a
   // warning; total >=8% triggers a watch. Same data as the rest of the
@@ -285,6 +297,78 @@ export default function Insights() {
           <p className="text-xs text-muted-foreground mt-1">positions over 8% true exposure</p>
         </div>
       </div>
+
+      {/* ─── SECTOR DRIFT vs BENCHMARK ───────────────────────────── */}
+      {sectorDriftRows.length > 0 && (
+        <div className="bg-card rounded-xl border border-border p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <Layers className="w-4 h-4 text-primary" />
+                Sector drift vs benchmark
+              </h2>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                How your portfolio's sector mix compares to a benchmark index. Positive bars = overweight (you have more than the index), negative = underweight.
+              </p>
+            </div>
+            <div className="inline-flex rounded-md border border-border overflow-hidden text-[10px]">
+              <button
+                type="button"
+                onClick={() => setDriftBenchmark('spy')}
+                className={cn('px-2 py-1 transition-colors', driftBenchmark === 'spy' ? 'bg-primary text-white' : 'text-muted-foreground hover:text-foreground')}
+              >S&amp;P 500</button>
+              <button
+                type="button"
+                onClick={() => setDriftBenchmark('xic')}
+                className={cn('px-2 py-1 transition-colors', driftBenchmark === 'xic' ? 'bg-primary text-white' : 'text-muted-foreground hover:text-foreground')}
+              >TSX (XIC)</button>
+            </div>
+          </div>
+          <div className="space-y-1">
+            {sectorDriftRows.map(r => {
+              const isOver = r.drift > 0;
+              const widthPct = Math.min(100, (Math.abs(r.drift) / maxAbsDrift) * 50);
+              const color = Math.abs(r.drift) >= 10
+                ? (isOver ? 'bg-amber-500/70' : 'bg-blue-500/70')
+                : (isOver ? 'bg-primary/60' : 'bg-muted-foreground/50');
+              return (
+                <div key={r.sector} className="flex items-center gap-2 text-[11px]">
+                  <span className="w-44 shrink-0 truncate text-muted-foreground">{r.sector}</span>
+                  <div className="flex items-center flex-1 h-4">
+                    {/* Bar centered on the middle: left = underweight, right = overweight */}
+                    <div className="flex-1 flex justify-end h-full">
+                      {!isOver && (
+                        <div className={cn('h-3 self-center rounded-l', color)} style={{ width: `${widthPct}%` }} />
+                      )}
+                    </div>
+                    <div className="w-px h-3 bg-border/60 self-center" />
+                    <div className="flex-1 h-full">
+                      {isOver && (
+                        <div className={cn('h-3 self-center mt-0.5 rounded-r', color)} style={{ width: `${widthPct}%` }} />
+                      )}
+                    </div>
+                  </div>
+                  <span className={cn(
+                    'font-mono tabular-nums w-16 text-right text-[10px]',
+                    Math.abs(r.drift) >= 10 ? 'text-foreground font-semibold' : 'text-muted-foreground',
+                  )}>
+                    {r.userPct.toFixed(1)}%
+                  </span>
+                  <span className={cn(
+                    'font-mono tabular-nums w-12 text-right text-[10px]',
+                    isOver ? 'text-amber-400' : r.drift < 0 ? 'text-blue-400' : 'text-muted-foreground/60',
+                  )}>
+                    {r.drift > 0 ? '+' : ''}{r.drift.toFixed(1)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-[10px] text-muted-foreground/60">
+            Benchmark weights from official factsheets, reviewed quarterly.
+          </p>
+        </div>
+      )}
 
       {/* ─── CONCENTRATION SCORECARD ─────────────────────────────── */}
       {concentrationRows.length > 0 && (
