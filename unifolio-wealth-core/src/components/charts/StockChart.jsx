@@ -4,7 +4,7 @@ import {
   ResponsiveContainer, CartesianGrid, ReferenceLine
 } from 'recharts';
 import { cn } from '@/lib/utils';
-import { TrendingUp, TrendingDown, Activity, Maximize2, ExternalLink } from 'lucide-react';
+import { TrendingUp, TrendingDown, Activity, Maximize2, ExternalLink, RefreshCw } from 'lucide-react';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { useResearchWindows } from '@/lib/ResearchWindowContext';
@@ -36,13 +36,18 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
   const [candlesLoading, setCandlesLoading] = useState(false);
   const indicatorRef = useRef(null);
 
-  // Fetch real OHLCV candles from Finnhub; fall back to synthetic on failure
+  // Fetch real OHLCV candles via /api/chart (Yahoo with Stooq fallback).
+  // Bumping `refetchTick` re-runs this effect with cache bypass — that's
+  // what the "Refresh" button does when the user is staring at stale
+  // null cache from before a fix or wants to force re-pull.
+  const [refetchTick, setRefetchTick] = useState(0);
+  const refreshCandles = () => setRefetchTick(t => t + 1);
   useEffect(() => {
     if (!ticker) return;
     let cancelled = false;
     setRealCandles(null);
     setCandlesLoading(true);
-    fetchStockCandles(ticker, range).then(candles => {
+    fetchStockCandles(ticker, range, { bypassCache: refetchTick > 0 }).then(candles => {
       if (!cancelled) {
         setRealCandles(candles && candles.length >= 5 ? candles : null);
         setCandlesLoading(false);
@@ -51,7 +56,7 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
       if (!cancelled) { setRealCandles(null); setCandlesLoading(false); }
     });
     return () => { cancelled = true; };
-  }, [ticker, range]);
+  }, [ticker, range, refetchTick]);
 
   // Close indicator menu on outside click
   useEffect(() => {
@@ -160,7 +165,11 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
   const chartHeight = compact ? 160 : (hasSubPanel ? 240 : 300);
   const subHeight = compact ? 60 : 90;
   // Compact chart types (just area/line)
-  const effectiveType = compact && !['area', 'line'].includes(chartType) ? 'area' : chartType;
+  // Previously compact mode forced area/line because the candle bars were
+  // designed for taller heights. Per owner direction (candles by default,
+  // real data only), respect the user's chartType in compact too —
+  // CandlestickBar scales to the height it's given.
+  const effectiveType = chartType;
   const isCandle = effectiveType === 'candle';
 
   // For candle mode: compute explicit price domain so CandlestickBar can reconstruct pixel positions
@@ -254,6 +263,24 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
               >{r}</button>
             ))}
           </div>
+
+          {/* Refresh — bypass the 24h localStorage cache and re-pull from
+              /api/chart. Useful when staring at stale null cache from
+              before a fix, or when a temporary upstream blip cached an
+              empty result. */}
+          <button
+            type="button"
+            onClick={refreshCandles}
+            disabled={candlesLoading}
+            title="Re-fetch chart data, bypassing the local cache"
+            className={cn(
+              'text-[10px] px-2 py-1 rounded border border-border flex items-center gap-1 transition-colors',
+              'text-muted-foreground hover:text-foreground disabled:opacity-50',
+            )}
+          >
+            <RefreshCw className={cn('w-3 h-3', candlesLoading && 'animate-spin')} />
+            {!compact && 'Refresh'}
+          </button>
 
           {/* Indicators (not compact) */}
           {!compact && (

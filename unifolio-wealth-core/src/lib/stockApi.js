@@ -463,7 +463,7 @@ function writeChartCandleCache(cache) {
  * Returns array of { date, open, high, low, close, volume, timestamp } —
  * drop-in compatible with generateOHLC(). Returns null on failure.
  */
-export async function fetchStockCandles(ticker, range = '1M') {
+export async function fetchStockCandles(ticker, range = '1M', { bypassCache = false } = {}) {
   if (!ticker) return null;
 
   const cfg = RANGE_TO_YAHOO[range] || RANGE_TO_YAHOO['1M'];
@@ -471,8 +471,14 @@ export async function fetchStockCandles(ticker, range = '1M') {
   const cacheKey = `${ticker}_${interval}_${range}`;
 
   const cache = readChartCandleCache();
-  const entry = cache[cacheKey];
-  if (entry && Date.now() - entry.ts < ttl) return entry.data;
+  if (!bypassCache) {
+    const entry = cache[cacheKey];
+    if (entry && Date.now() - entry.ts < ttl) return entry.data;
+  } else {
+    // Drop the stale entry so a successful refetch can overwrite it.
+    delete cache[cacheKey];
+    writeChartCandleCache(cache);
+  }
 
   try {
     const url = `/api/chart?ticker=${encodeURIComponent(ticker)}&interval=${interval}&range=${yahooRange}`;
