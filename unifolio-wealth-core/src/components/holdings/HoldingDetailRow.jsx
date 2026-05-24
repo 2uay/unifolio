@@ -23,6 +23,70 @@ export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal,
   // persist the change to Supabase.
   const [editingIdentity, setEditingIdentity] = useState(false);
   const [savingIdentity, setSavingIdentity] = useState(false);
+  // Manual-basis editor for the GAP pill. Triggered by clicking the
+  // "untracked — likely transferred in" amber pill. On save we create a
+  // synthetic Transfer In transaction at the user's specified price,
+  // which the engine then processes normally (linkedPrice wins) and the
+  // weighted avg / cost basis / returns recompute everywhere.
+  const [editingBasis, setEditingBasis] = useState(false);
+  const [savingBasis, setSavingBasis] = useState(false);
+  const [basisPrice, setBasisPrice] = useState('');
+  const [basisQty, setBasisQty] = useState('');
+  const openBasisEditor = (defaultQty) => {
+    setBasisQty(String(safeNumber(defaultQty).toFixed(defaultQty < 100 ? 4 : 2)));
+    setBasisPrice('');
+    setEditingBasis(true);
+  };
+  const saveManualBasis = async () => {
+    const price = Number(basisPrice);
+    const qty = Number(basisQty);
+    if (!Number.isFinite(price) || price <= 0) { alert('Enter a positive price.'); return; }
+    if (!Number.isFinite(qty) || qty <= 0) { alert('Enter a positive quantity.'); return; }
+    setSavingBasis(true);
+    try {
+      // Insert a synthetic Transfer In transaction. The engine treats the
+      // explicit price as the highest-priority pricing source (it lands as
+      // either tx.price or the cash-fallback), and any subsequent reload
+      // includes these shares with the user-specified cost basis.
+      const accountId = holding.account_id || holding.accountId;
+      const ticker = holding.display_ticker || holding.ticker;
+      const today = new Date().toISOString().slice(0, 10);
+      const totalCash = qty * price;
+      const { error } = await supabase.from('transactions').insert({
+        user_id: holding.user_id,
+        account_id: accountId,
+        date: today,
+        transaction_type: 'Transfer In',
+        ticker,
+        display_ticker: ticker,
+        quote_symbol: holding.quote_symbol || ticker,
+        underlying_ticker: holding.underlying_ticker || ticker,
+        quantity: qty,
+        price,
+        total_amount: totalCash,
+        fees: 0,
+        currency: holding.currency || holding.listing_currency || 'USD',
+        listing_currency: holding.listing_currency || holding.currency || 'USD',
+        listing_exchange: holding.listing_exchange || holding.exchange || null,
+        asset_class: holding.asset_class || holding.assetClass || 'Stock',
+        asset_name: holding.asset_name || holding.name || ticker,
+        security_key: holding.security_key || null,
+        security_identity: holding.security_identity || null,
+        identity_confidence: 'confirmed',
+        transfer_direction: 'in',
+        source_section: 'MANUAL_BASIS_OVERRIDE',
+        notes: `User-entered cost basis for untracked transferred shares (${qty} @ ${price})`,
+      });
+      if (error) throw error;
+      window.dispatchEvent(new CustomEvent('unifolio:portfolio-imported'));
+      setEditingBasis(false);
+    } catch (err) {
+      console.error('[HoldingDetailRow] manual basis save failed:', err);
+      alert(err?.message || 'Could not save manual cost basis.');
+    } finally {
+      setSavingBasis(false);
+    }
+  };
   const [identityDraft, setIdentityDraft] = useState({
     listing_exchange: holding.listing_exchange || holding.exchange || '',
     listing_currency: holding.listing_currency || holding.currency || 'USD',
@@ -306,15 +370,61 @@ export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal,
                     </div>
                   );
                 })}
-                {reconcileQty > 0 && (
-                  <div
-                    className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/40 text-[11px]"
-                    title={`Broker reports ${totalQty.toFixed(2)} shares but we only have ${recordedQty.toFixed(2)} accounted for. The remaining ${reconcileQty.toFixed(2)} likely came from a transfer-in that predates this statement. Upload the source-broker statement (e.g. Wealthsimple history covering the transfer date) to fill the gap.`}
+                {reconcileQty > 0 && !editingBasis && (
+                  <button
+                    type="button"
+                    onClick={() => openBasisEditor(reconcileQty)}
+                    className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/40 text-[11px] hover:bg-amber-500/20 hover:border-amber-500/60 transition-colors cursor-pointer"
+                    title={`${reconcileQty.toFixed(2)} shares are accounted for by the broker but have no pricing in our records — likely an untraceable transfer-in. Click to enter a manual cost basis; it will propagate to the position's average, total return, and tax exports.`}
                   >
                     <span className="font-semibold text-[9px] text-amber-400">⚠ GAP</span>
                     <span className="font-mono text-amber-300">+{reconcileQty.toFixed(reconcileQty < 100 ? 2 : 0)}</span>
-                    <span className="text-amber-400/80 text-[10px]">untracked — likely transferred in</span>
-                  </div>
+                    <span className="text-amber-400/80 text-[10px]">untracked — click to set basis</span>
+                  </button>
+                )}
+                {reconcileQty > 0 && editingBasis && (
+                  <span className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-amber-500/15 border border-amber-500/60 text-[11px]">
+                    <span className="font-semibold text-[9px] text-amber-400">SET BASIS</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={basisQty}
+                      onChange={(e) => setBasisQty(e.target.value)}
+                      disabled={savingBasis}
+                      placeholder="qty"
+                      className="w-16 text-[10px] px-1.5 py-0.5 rounded bg-card border border-border text-foreground font-mono"
+                    />
+                    <span className="text-muted-foreground">@</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={basisPrice}
+                      onChange={(e) => setBasisPrice(e.target.value)}
+                      disabled={savingBasis}
+                      placeholder={`price (${holding.currency || 'USD'})`}
+                      autoFocus
+                      className="w-24 text-[10px] px-1.5 py-0.5 rounded bg-card border border-border text-foreground font-mono"
+                      onKeyDown={(e) => { if (e.key === 'Enter') saveManualBasis(); if (e.key === 'Escape') setEditingBasis(false); }}
+                    />
+                    <button
+                      onClick={saveManualBasis}
+                      disabled={savingBasis}
+                      className="p-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 disabled:opacity-40"
+                      title="Save manual basis"
+                    >
+                      <Check className="w-3 h-3" />
+                    </button>
+                    <button
+                      onClick={() => setEditingBasis(false)}
+                      disabled={savingBasis}
+                      className="p-1 rounded bg-muted hover:bg-muted/70 text-muted-foreground disabled:opacity-40"
+                      title="Cancel"
+                    >
+                      <XIcon className="w-3 h-3" />
+                    </button>
+                  </span>
                 )}
                 <div
                   className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-primary/10 border border-primary/30 text-[11px] ml-1"
