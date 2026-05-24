@@ -83,6 +83,11 @@ function mergeEngineRecomputation(holdings, transactions, { historicalPrices = {
         dividends_received: eng.dividends_native,
         dividends_native: eng.dividends_native,
         dividends_base: eng.dividends_base,
+        interest_native: eng.interest_native,
+        interest_base: eng.interest_base,
+        total_return: eng.total_return,
+        total_return_base: eng.total_return_base,
+        total_return_pct: eng.total_return_pct,
         total_fees: eng.fees,
         _engine_lots: eng.lots,
         _engine_computed: true,
@@ -119,6 +124,18 @@ function mergeEngineRecomputation(holdings, transactions, { historicalPrices = {
       dividends_received: eng.dividends_native,
       dividends_native: eng.dividends_native,
       dividends_base: eng.dividends_base,
+      // Interest income from money-market funds / T-bills (engine emits
+      // these as of the TX_INTEREST handler in commit 313809f).
+      interest_native: eng.interest_native,
+      interest_base: eng.interest_base,
+      // Total return = unrealized + realized + dividends + interest, in
+      // the security's native currency and in the user's base. These
+      // are emitted by transactionEngine but were never being read into
+      // the holding object — they're what the Holdings table needs to
+      // render a "Total Return" column or a per-row total-return %.
+      total_return: eng.total_return,
+      total_return_base: eng.total_return_base,
+      total_return_pct: eng.total_return_pct,
       total_fees: eng.fees,
       _engine_lots: eng.lots,
       _engine_computed: true,
