@@ -1147,7 +1147,14 @@ function parseIBKRSectionedReport(allRows, filename) {
       const quantity = parseNum(row.Quantity);
       const price = parseNum(row.MarkPrice);
       const avgPrice = parseNum(row.CostBasisPrice || row.OpenPrice);
-      const marketValue = parseNum(row.PositionValue || row.PositionValueInBase) || quantity * price;
+      // PositionValue is in the security's trade currency; PositionValueInBase
+      // is in the account base currency. Using the InBase fallback silently
+      // mixes units when the row's `currency` field is set to CurrencyPrimary
+      // (trade currency) below — a USD position in a CAD account ends up
+      // with market_value in CAD but tagged USD. Don't fall back across
+      // currencies; compute from quantity × price instead when PositionValue
+      // is absent. Both inputs are already in the security's trade currency.
+      const marketValue = parseNum(row.PositionValue) || quantity * price;
       const costBasis = parseNum(row.CostBasisMoney) || quantity * avgPrice;
       const realizedGL = parseNum(fifo.TotalRealizedPnl);
       return resolveSecurityIdentity({
@@ -1222,7 +1229,13 @@ function parseIBKRSectionedReport(allRows, filename) {
       price: parseNum(row.TradePrice),
       grossAmount: parseNum(row.TradeMoney || row.Proceeds),
       fees: Math.abs(parseNum(row.IBCommission || row.Taxes)),
-      netAmount: parseNum(row.NetCash || row.NetCashInBase),
+      // NetCash is in the trade's currency (CurrencyPrimary). NetCashInBase
+      // is in the account base currency. The old NetCashInBase fallback
+      // silently broke the unit invariant — see transactionEngine.js (commit
+      // 6794f8b) for the ratio guard that catches the symptom downstream.
+      // Drop the InBase fallback so we never persist a row whose netAmount
+      // is in a different currency than the `currency` field below.
+      netAmount: parseNum(row.NetCash),
       currency: (row.IBCommissionCurrency || row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
       account: row.ClientAccountID || account.clientAccountId,
       accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
