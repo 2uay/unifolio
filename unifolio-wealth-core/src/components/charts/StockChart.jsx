@@ -21,7 +21,7 @@ import CandlestickBar from '@/components/charts/CandlestickBar';
 
 export default function StockChart({ ticker, name, lastPrice, seedVal = 42, compact = false, onChartClick, clickableChart = true, referenceLines = [], nativeCurrency = 'USD' }) {
   const { privacyMode } = usePrivacy();
-  const { convert } = useCurrency();
+  const { convert, displayCurrency, isNativeMode } = useCurrency();
   const { openWindow } = useResearchWindows();
   const { chartColors } = useTheme();
   const saved = useMemo(() => loadChartLayout(), []);
@@ -74,7 +74,27 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
   // for a real ticker are worse than no bars at all (looks like the
   // chart "works" but the user is reading fiction).
   const hasRealData = Array.isArray(realCandles) && realCandles.length >= 2;
-  const baseData = hasRealData ? realCandles : [];
+  // Convert OHLC + volume from the security's native currency to the
+  // user's display currency BEFORE indicators run, so every derived
+  // line (SMA, EMA, VWAP, etc.) is in the same units as the bars. A
+  // single FX factor multiplies the whole series — historical FX
+  // would be more correct but materially adds nothing for short
+  // ranges and would require per-bar rate lookups the engine doesn't
+  // cache. The Y-axis label below shows the active display currency
+  // so users know which units they're reading.
+  const fxFactor = hasRealData ? convert(1, nativeCurrency) : 1;
+  const baseData = useMemo(() => {
+    if (!hasRealData) return [];
+    if (fxFactor === 1) return realCandles;
+    return realCandles.map(b => ({
+      ...b,
+      open:     b.open  != null ? b.open  * fxFactor : b.open,
+      high:     b.high  != null ? b.high  * fxFactor : b.high,
+      low:      b.low   != null ? b.low   * fxFactor : b.low,
+      close:    b.close != null ? b.close * fxFactor : b.close,
+      adjClose: b.adjClose != null ? b.adjClose * fxFactor : b.adjClose,
+    }));
+  }, [realCandles, hasRealData, fxFactor]);
 
   const chartData = useMemo(() => {
     if (!hasRealData) return [];
@@ -231,11 +251,22 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
             {!compact && <span className="text-xs text-muted-foreground ml-2">{name}</span>}
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="font-mono font-bold text-sm">{privacyMode ? '••••••' : `$${convert(lastClose, nativeCurrency).toFixed(2)}`}</span>
+            {/* lastClose is already in displayCurrency — baseData has been
+                multiplied by fxFactor above. Don't double-convert here. */}
+            <span className="font-mono font-bold text-sm">{privacyMode ? '••••••' : `$${lastClose.toFixed(2)}`}</span>
             <span className={cn('text-xs font-mono flex items-center gap-0.5', isUp ? 'text-emerald-400' : 'text-red-400')}>
               {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
               {isUp ? '+' : ''}{pctChange.toFixed(2)}%
             </span>
+            {/* Small badge telling the user which currency the chart axis is
+                in. Hidden in Native mode (each row is its own currency
+                already) and when displayCurrency === nativeCurrency
+                (nothing's being converted, so the label is noise). */}
+            {!isNativeMode && fxFactor !== 1 && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-secondary/50 text-muted-foreground font-mono">
+                {displayCurrency}
+              </span>
+            )}
           </div>
         </div>
 

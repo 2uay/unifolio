@@ -1,5 +1,8 @@
 // Exchange rates engine
-// Bootstraps with sample rates; fetchLiveRates() swaps in live ECB data via Frankfurter.app
+// Bootstraps with sample rates; fetchLiveRates() swaps in live ECB
+// data via /api/fx (Vercel proxy: Frankfurter primary, open.er-api
+// fallback, 1h edge cache). Direct-to-Frankfurter retained only as a
+// last resort if our own proxy is unreachable.
 
 export const FX_PROVIDER    = 'Sample Data';
 export const FX_IS_SAMPLE   = true;
@@ -48,27 +51,38 @@ export async function fetchLiveRates() {
     }
   } catch { /* ignore */ }
 
-  // Network fetch
+  // Network fetch — go through our own /api/fx proxy first so the
+  // edge cache amortizes the upstream rate limit across every user
+  // and we get free failover from Frankfurter to open.er-api. Only
+  // fall back to the direct Frankfurter call if our proxy is
+  // unreachable (e.g. running the app from a build that pre-dates
+  // /api/fx, or unifolio.ca briefly down).
+  const persist = (usdToCad) => {
+    const cadToUsd = 1 / usdToCad;
+    const lastUpdated = new Date().toISOString();
+    RATES.USD = cadToUsd;
+    _liveRates = { usdToCad, cadToUsd, isLive: true, lastUpdated };
+    _lastFetchMs = Date.now();
+    try {
+      localStorage.setItem(FX_LIVE_CACHE_KEY, JSON.stringify({ usdToCad, cadToUsd, lastUpdated, ts: Date.now() }));
+    } catch { /* storage full */ }
+    return _liveRates;
+  };
   try {
-    // api.frankfurter.app now 301-redirects to the .dev host; the redirect
-    // breaks the browser CORS preflight, so call the .dev /v1 API directly.
+    const res = await fetch('/api/fx?from=USD&to=CAD');
+    if (res.ok) {
+      const data = await res.json();
+      const usdToCad = Number(data?.rate);
+      if (Number.isFinite(usdToCad) && usdToCad > 0) return persist(usdToCad);
+    }
+  } catch { /* fall through */ }
+  try {
     const res = await fetch('https://api.frankfurter.dev/v1/latest?from=USD&to=CAD');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const usdToCad = data.rates?.CAD;
     if (!usdToCad) throw new Error('No CAD rate in response');
-
-    const cadToUsd = 1 / usdToCad;
-    const lastUpdated = new Date().toISOString();
-    RATES.USD = cadToUsd; // keep convertCurrency accurate
-    _liveRates = { usdToCad, cadToUsd, isLive: true, lastUpdated };
-    _lastFetchMs = Date.now();
-
-    try {
-      localStorage.setItem(FX_LIVE_CACHE_KEY, JSON.stringify({ usdToCad, cadToUsd, lastUpdated, ts: Date.now() }));
-    } catch { /* storage full */ }
-
-    return _liveRates;
+    return persist(usdToCad);
   } catch {
     return { usdToCad: 1 / RATES.USD, cadToUsd: RATES.USD, isLive: false, lastUpdated: null };
   }
