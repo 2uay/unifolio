@@ -503,7 +503,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 8 — Performance, UX & Correctness (replenish batch 2026-05-24)
 
-- [ ] **I10 — Batch live price updates to cut re-renders (IMPROVEMENTS I10, performance).**
+- [x] **I10 — Batch live price updates to cut re-renders (IMPROVEMENTS I10, performance).**
   `src/lib/LiveDataContext.jsx` calls `setLiveHoldings(prev => ({ ...prev, [ticker]: data }))` for
   each individual ticker as prices come in. With 50 tickers updating at a 5-second interval this
   can fire 50 state updates per cycle, causing re-renders on Dashboard, Holdings, and Topbar for

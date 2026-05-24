@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useReducer } from 'react';
 import { simulatePriceMovement, simulateProbabilityMovement, isMarketOpen } from '@/lib/globalSimulationEngine';
 import { safeNumber } from '@/lib/safeNum';
 import { supabase } from '@/lib/supabaseClient';
@@ -11,14 +11,44 @@ import { toast } from '@/components/ui/use-toast';
 
 const LiveDataContext = createContext(null);
 
+const initialLiveState = {
+  liveHoldings: {},
+  livePredictionMarkets: {},
+  lastUpdateTime: Date.now(),
+};
+
+function liveStateReducer(state, action) {
+  switch (action.type) {
+    case 'UPDATE_ALL':
+      return {
+        liveHoldings: action.computeHoldings(state.liveHoldings),
+        livePredictionMarkets: action.computeMarkets(state.livePredictionMarkets),
+        lastUpdateTime: Date.now(),
+      };
+    case 'PRICES_BATCH':
+      return {
+        ...state,
+        liveHoldings: action.compute(state.liveHoldings),
+      };
+    case 'PRUNE_TICKERS':
+      return {
+        ...state,
+        liveHoldings: Object.fromEntries(
+          Object.entries(state.liveHoldings).filter(([t]) => action.keep.has(t))
+        ),
+      };
+    default:
+      return state;
+  }
+}
+
 export function LiveDataProvider({ children }) {
   const { isDemoMode } = useAuth();
   const { holdings: portfolioHoldings, isSample, source } = usePortfolioData();
   const [liveDataEnabled, setLiveDataEnabled] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
-  const [liveHoldings, setLiveHoldings] = useState({}); // ticker -> { price, sparkline, lastUpdate }
-  const [livePredictionMarkets, setLivePredictionMarkets] = useState({}); // market_id -> { probability, price }
-  const [lastUpdateTime, setLastUpdateTime] = useState(Date.now());
+  const [liveState, dispatch] = useReducer(liveStateReducer, initialLiveState);
+  const { liveHoldings, livePredictionMarkets, lastUpdateTime } = liveState;
   const [refreshCounter, setRefreshCounter] = useState(0);
 
   const timerRef = useRef(null);
@@ -57,89 +87,75 @@ export function LiveDataProvider({ children }) {
     return livePredictionMarkets[marketId]?.probability ?? fallbackProb;
   }, [liveDataEnabled, livePredictionMarkets]);
 
-  // Update all holdings and markets
+  // Update all holdings and markets — one dispatch, one re-render
   const updateAllLiveData = useCallback(() => {
-    // Check market open status
     const marketNowOpen = isMarketOpen();
     marketOpenRef.current = marketNowOpen;
+    const shouldSimulate = isSample || isDemoMode || source === 'sample';
 
-    setLiveHoldings(prev => {
-      const next = { ...prev };
-      const shouldSimulate = isSample || isDemoMode || source === 'sample';
+    dispatch({
+      type: 'UPDATE_ALL',
+      computeHoldings: (prev) => {
+        const next = { ...prev };
+        tickersRef.current.forEach((config, ticker) => {
+          const current = prev[ticker];
+          const currentPrice = current?.price
+            || realPricesRef.current[ticker]?.current_price
+            || assets[ticker]?.current_price
+            || 100;
+          const assetClass = config.assetClass || 'stock';
 
-      tickersRef.current.forEach((config, ticker) => {
-        const current = prev[ticker];
-        const currentPrice = current?.price
-          || realPricesRef.current[ticker]?.current_price
-          || assets[ticker]?.current_price
-          || 100;
-        const assetClass = config.assetClass || 'stock';
+          if (!shouldSimulate) {
+            const apiPrice = realPricesRef.current[ticker]?.current_price;
+            const stablePrice = apiPrice || current?.price || currentPrice;
+            next[ticker] = {
+              price: stablePrice,
+              sparkline: apiPrice ? [...(current?.sparkline || []).slice(-99), stablePrice] : (current?.sparkline || []),
+              lastUpdate: Date.now(),
+              previousClose: realPricesRef.current[ticker]?.previous_close,
+              priceSource: realPricesRef.current[ticker]?.price_source || (apiPrice ? 'api' : 'broker'),
+              valuationStatus: realPricesRef.current[ticker]?.valuation_status,
+            };
+            return;
+          }
 
-        if (!shouldSimulate) {
-          const apiPrice = realPricesRef.current[ticker]?.current_price;
-          const stablePrice = apiPrice || current?.price || currentPrice;
+          // Keep exchange-traded assets fixed while markets are closed. Imported
+          // portfolios should reflect trusted broker/API closes, not movement.
+          if (!marketNowOpen && ['stock', 'etf'].includes(assetClass)) {
+            next[ticker] = {
+              price: currentPrice,
+              sparkline: (current?.sparkline || []).slice(-99),
+              lastUpdate: Date.now(),
+              priceSource: current?.priceSource || realPricesRef.current[ticker]?.price_source || 'market_closed',
+            };
+            return;
+          }
+
+          const newPrice = simulatePriceMovement(currentPrice, ticker, assetClass);
+          const sparkline = current?.sparkline || [];
           next[ticker] = {
-            price: stablePrice,
-            sparkline: apiPrice ? [...(current?.sparkline || []).slice(-99), stablePrice] : (current?.sparkline || []),
+            price: newPrice,
+            sparkline: [...sparkline.slice(-99), newPrice],
             lastUpdate: Date.now(),
-            previousClose: realPricesRef.current[ticker]?.previous_close,
-            priceSource: realPricesRef.current[ticker]?.price_source || (apiPrice ? 'api' : 'broker'),
-            valuationStatus: realPricesRef.current[ticker]?.valuation_status,
           };
-          return;
-        }
-
-        // Keep exchange-traded assets fixed while markets are closed. Imported
-        // portfolios should reflect trusted broker/API closes, not movement.
-        if (!marketNowOpen && ['stock', 'etf'].includes(assetClass)) {
-          next[ticker] = {
-            price: currentPrice,
-            sparkline: (current?.sparkline || []).slice(-99),
+        });
+        return next;
+      },
+      computeMarkets: (prev) => {
+        const next = { ...prev };
+        marketsRef.current.forEach((config, marketId) => {
+          const current = prev[marketId];
+          const currentProb = current?.probability || 0.5;
+          const newProb = simulateProbabilityMovement(currentProb, marketId);
+          next[marketId] = {
+            probability: newProb,
+            price: newProb,
             lastUpdate: Date.now(),
-            priceSource: current?.priceSource || realPricesRef.current[ticker]?.price_source || 'market_closed',
           };
-          return;
-        }
-
-        // Generate new price using global engine
-        const newPrice = simulatePriceMovement(currentPrice, ticker, assetClass);
-
-        // Update sparkline (keep last 100 points)
-        const sparkline = current?.sparkline || [];
-        const newSparkline = [...sparkline.slice(-99), newPrice];
-
-        next[ticker] = {
-          price: newPrice,
-          sparkline: newSparkline,
-          lastUpdate: Date.now(),
-        };
-      });
-
-      return next;
+        });
+        return next;
+      },
     });
-
-    // Update prediction markets
-    setLivePredictionMarkets(prev => {
-      const next = { ...prev };
-
-      marketsRef.current.forEach((config, marketId) => {
-        const current = prev[marketId];
-        const currentProb = current?.probability || 0.5;
-
-        // Use global engine for probability movement
-        const newProb = simulateProbabilityMovement(currentProb, marketId);
-
-        next[marketId] = {
-          probability: newProb,
-          price: newProb, // Can represent as price [0, 1]
-          lastUpdate: Date.now(),
-        };
-      });
-
-      return next;
-    });
-
-    setLastUpdateTime(Date.now());
   }, [isDemoMode, isSample, source]);
 
   // Load live data preference from profile
@@ -177,7 +193,8 @@ export function LiveDataProvider({ children }) {
     }));
     realPricesRef.current = {};
     setApiPricesLoaded(false);
-    setLiveHoldings(prev => Object.fromEntries(Object.entries(prev).filter(([ticker]) => unique.includes(ticker))));
+    const keepSet = new Set(unique);
+    dispatch({ type: 'PRUNE_TICKERS', keep: keepSet });
     if (unique.length === 0) return;
 
     const pricePromise = (isSample || isDemoMode || source === 'sample')
@@ -188,23 +205,26 @@ export function LiveDataProvider({ children }) {
       if (Object.keys(prices).length === 0) return;
       realPricesRef.current = prices;
 
-      // Seed liveHoldings with real prices so pages show real values immediately
-      setLiveHoldings(prev => {
-        const next = { ...prev };
-        Object.entries(prices).forEach(([ticker, data]) => {
-          const existing = next[ticker];
-          if (!existing || source !== 'sample') {
-            next[ticker] = {
-              price: data.current_price,
-              sparkline: existing?.sparkline || [],
-              lastUpdate: Date.now(),
-              previousClose: data.previous_close,
-              priceSource: data.price_source,
-              valuationStatus: data.valuation_status,
-            };
-          }
-        });
-        return next;
+      // Seed liveHoldings with all real prices in a single dispatch — one re-render
+      dispatch({
+        type: 'PRICES_BATCH',
+        compute: (prev) => {
+          const next = { ...prev };
+          Object.entries(prices).forEach(([ticker, data]) => {
+            const existing = next[ticker];
+            if (!existing || source !== 'sample') {
+              next[ticker] = {
+                price: data.current_price,
+                sparkline: existing?.sparkline || [],
+                lastUpdate: Date.now(),
+                previousClose: data.previous_close,
+                priceSource: data.price_source,
+                valuationStatus: data.valuation_status,
+              };
+            }
+          });
+          return next;
+        },
       });
 
       setApiPricesLoaded(Object.values(prices).some(data => ['yahoo', 'finnhub'].includes(data.price_source)));

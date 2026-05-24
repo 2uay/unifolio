@@ -650,3 +650,27 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - B7 (Yahoo Finance error forwarding) was partially addressed — chart.js/yquote.js already return structured `{error}` JSON with appropriate status. Full normalization to 200+{error} shape deferred; low impact since stockApi.js already handles non-2xx gracefully.
 - I09 scope: DashboardPortfolioChart intentionally excluded (visible on first render); only conditional/modal charts.
 - I11 preview is additive — the existing I01 live-FX-rate fix is already live so the preview will show the correct rate.
+
+---
+
+### 2026-05-24 — I10: Batch live price updates to cut re-renders
+
+**Task:** I10 — Batch live price updates to cut re-renders (IMPROVEMENTS I10, performance)
+
+**Root cause:** `LiveDataContext.jsx` used three separate `useState` cells (`liveHoldings`, `livePredictionMarkets`, `lastUpdateTime`) and called each setter separately in `updateAllLiveData`, causing up to 3 re-renders per tick in the simulation loop and a separate re-render for the API price seed. Although React 18 batches state updates in `setTimeout`, having three sequential setters across state cells was still sub-optimal.
+
+**Changes:**
+- `src/lib/LiveDataContext.jsx`:
+  - Defined `initialLiveState` and `liveStateReducer` (module-level) with three action types:
+    - `UPDATE_ALL`: accepts `computeHoldings(prev)` and `computeMarkets(prev)` functions; computes new holdings + markets + timestamp in a single state transition — one re-render per simulation tick.
+    - `PRICES_BATCH`: accepts a `compute(prev)` function for the API price seed — replaces the `setLiveHoldings` call in the portfolio-holdings effect with a single dispatch.
+    - `PRUNE_TICKERS`: replaces `setLiveHoldings(prev => filter(...))` with a dispatch so pruning is also a single atomic update.
+  - Replaced `const [liveHoldings, setLiveHoldings] = useState({})`, `const [livePredictionMarkets, setLivePredictionMarkets] = useState({})`, and `const [lastUpdateTime, setLastUpdateTime] = useState(Date.now())` with `const [liveState, dispatch] = useReducer(liveStateReducer, initialLiveState)`.
+  - Destructured `{ liveHoldings, livePredictionMarkets, lastUpdateTime }` from `liveState` — context API surface is identical.
+  - `updateAllLiveData` now dispatches one `UPDATE_ALL` action with inline compute functions instead of calling three setters.
+  - Added `useReducer` to the React import; removed `useState` usage for the three merged values.
+
+**Decisions for future runs:**
+- The simulation loop runs in a `setTimeout` — React 18 automatic batching would have reduced 3 separate renders to 1 even before this change. The real gain is correctness (holdings + markets + timestamp are now atomically updated) and future-proofing against environments where batching is not guaranteed.
+- Context API surface (`liveHoldings`, `livePredictionMarkets`, `lastUpdateTime`, `registerTicker`, `registerPredictionMarket`, etc.) is unchanged.
+- Build passes, 3 pre-existing lint errors (Sidebar.jsx, PortfolioChart.jsx — unchanged), 182/182 tests passing.
