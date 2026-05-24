@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, lazy, Suspense } from 'react';
 import { Pencil, Check, X as XIcon } from 'lucide-react';
 import { formatCurrency, PnlValue } from '@/components/shared/ValueDisplay';
 import { safeNumber } from '@/lib/safeNum';
@@ -9,7 +9,7 @@ import { calcTrueExposure } from '@/lib/etfOverlapEngine';
 import { normalizeTicker } from '@/lib/etfHoldings';
 import { supabase } from '@/lib/supabaseClient';
 import { cn } from '@/lib/utils';
-import StockChart from '@/components/charts/StockChart';
+const StockChart = lazy(() => import('@/components/charts/StockChart'));
 import { inferQuoteSymbol } from '@/lib/stockApi';
 
 export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal, showChart = false, showLots = false }) {
@@ -454,22 +454,24 @@ export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal,
               the current price is above or below their basis. */}
           {showChart && (holding.quote_symbol || holding.ticker) && (
             <div className="mt-1 rounded-md border border-border/40 bg-card/40 overflow-hidden">
-              <StockChart
-                ticker={inferQuoteSymbol(holding)}
-                name={holding.asset_name || holding.name || holding.ticker}
-                lastPrice={currentPrice}
-                compact
-                nativeCurrency={nativeCurrency}
-                referenceLines={
-                  safeNumber(holding.average_price ?? holding.avgPrice) > 0
-                    ? [{
-                        value: safeNumber(holding.average_price ?? holding.avgPrice),
-                        label: 'Avg cost',
-                        color: 'hsl(var(--muted-foreground))',
-                      }]
-                    : []
-                }
-              />
+              <Suspense fallback={<div className="h-64 animate-pulse bg-muted/40 rounded-lg" />}>
+                <StockChart
+                  ticker={inferQuoteSymbol(holding)}
+                  name={holding.asset_name || holding.name || holding.ticker}
+                  lastPrice={currentPrice}
+                  compact
+                  nativeCurrency={nativeCurrency}
+                  referenceLines={
+                    safeNumber(holding.average_price ?? holding.avgPrice) > 0
+                      ? [{
+                          value: safeNumber(holding.average_price ?? holding.avgPrice),
+                          label: 'Avg cost',
+                          color: 'hsl(var(--muted-foreground))',
+                        }]
+                      : []
+                  }
+                />
+              </Suspense>
             </div>
           )}
 

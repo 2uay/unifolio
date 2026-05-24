@@ -515,7 +515,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   improvement with no behavior change.
   **Files:** `src/lib/LiveDataContext.jsx` (lines 19, 60-70, 190-200)
 
-- [ ] **I09 — Lazy-load StockChart and FullscreenChart within Holdings/Watchlist (IMPROVEMENTS I09, performance).**
+- [x] **I09 — Lazy-load StockChart and FullscreenChart within Holdings/Watchlist (IMPROVEMENTS I09, performance).**
   `src/pages/Holdings.jsx` and `src/components/watchlist/WatchlistRow.jsx` synchronously import
   `StockChart` (479 lines) and `FullscreenChart` (681 lines), which pull the Recharts + D3 bundle
   into the Holdings page chunk even though both components are only rendered on user interaction

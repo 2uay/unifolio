@@ -674,3 +674,29 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - The simulation loop runs in a `setTimeout` — React 18 automatic batching would have reduced 3 separate renders to 1 even before this change. The real gain is correctness (holdings + markets + timestamp are now atomically updated) and future-proofing against environments where batching is not guaranteed.
 - Context API surface (`liveHoldings`, `livePredictionMarkets`, `lastUpdateTime`, `registerTicker`, `registerPredictionMarket`, etc.) is unchanged.
 - Build passes, 3 pre-existing lint errors (Sidebar.jsx, PortfolioChart.jsx — unchanged), 182/182 tests passing.
+
+---
+
+### 2026-05-24 — I09: Lazy-load StockChart and FullscreenChart within Holdings/Watchlist
+
+**Task:** I09 — Lazy-load StockChart and FullscreenChart within Holdings/Watchlist (IMPROVEMENTS I09, performance)
+
+**Changes:**
+- `src/components/holdings/HoldingDetailRow.jsx`:
+  - Added `lazy, Suspense` to the React import.
+  - Replaced `import StockChart from '@/components/charts/StockChart'` with `const StockChart = lazy(() => import('@/components/charts/StockChart'))`.
+  - Wrapped the `<StockChart>` render site (inside the `showChart && ...` guard) with `<Suspense fallback={<div className="h-64 animate-pulse bg-muted/40 rounded-lg" />}>`.
+- `src/components/watchlist/WatchlistRow.jsx`:
+  - Added `lazy, Suspense` to the React import.
+  - Replaced static `StockChart` import with `lazy()` form.
+  - Wrapped the chart `<div className="relative">` inner `<StockChart>` with `<Suspense>`.
+- `src/components/charts/StockChart.jsx`:
+  - Added `lazy, Suspense` to the React import.
+  - Replaced static `FullscreenChart` import with `const FullscreenChart = lazy(() => import('@/components/charts/FullscreenChart'))`.
+  - Wrapped the `if (fullscreen)` return with `<Suspense fallback={<div className="fixed inset-0 z-50 animate-pulse bg-background/80" />}>`.
+
+**Results:**
+- `FullscreenChart` is now its own build chunk (`FullscreenChart-*.js` — 28.85 kB / 7.21 kB gzip) — it is not loaded until the user opens fullscreen mode.
+- `StockChart` lazy split: because other files (MobileResearchPopup, FloatingResearchWindow, ResearchPanel) still import StockChart statically, it bundles with those components' chunks rather than forming its own isolated chunk. The lazy pattern in HoldingDetailRow/WatchlistRow is still correct and will resolve once those other consumers are also migrated.
+- DashboardPortfolioChart intentionally excluded (visible on first render).
+- Build passes, 3 pre-existing lint errors (unchanged), 182/182 tests passing.

@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, lazy, Suspense } from 'react';
 import { ChevronDown, ChevronUp, Trash2, Bell, ArrowRightLeft, StickyNote, TrendingUp, TrendingDown, ExternalLink } from 'lucide-react';
 import { useResearchWindows } from '@/lib/ResearchWindowContext';
 import { MiniSparkline, PnlValue, formatCurrency } from '@/components/shared/ValueDisplay';
 import { cn } from '@/lib/utils';
-import StockChart from '@/components/charts/StockChart';
+const StockChart = lazy(() => import('@/components/charts/StockChart'));
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { useStarredStocks } from '@/lib/StarredStocksContext';
@@ -195,16 +195,18 @@ export default function WatchlistRow({ item, onRemove }) {
                 {/* Chart */}
                 <div className="md:col-span-2">
                   <div className="relative">
-                    <StockChart
-                      ticker={item.ticker}
-                      name={item.name}
-                      lastPrice={item.lastPrice || 100}
-                      seedVal={seedVal}
-                      compact={true}
-                      onChartClick={() => openWindow(item)}
-                      clickableChart={true}
-                      nativeCurrency={nativeCur}
-                    />
+                    <Suspense fallback={<div className="h-64 animate-pulse bg-muted/40 rounded-lg" />}>
+                      <StockChart
+                        ticker={item.ticker}
+                        name={item.name}
+                        lastPrice={item.lastPrice || 100}
+                        seedVal={seedVal}
+                        compact={true}
+                        onChartClick={() => openWindow(item)}
+                        clickableChart={true}
+                        nativeCurrency={nativeCur}
+                      />
+                    </Suspense>
                     <button
                       onClick={(e) => { e.stopPropagation(); openWindow(item); }}
                       className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5 text-[10px] px-2.5 py-1.5 rounded-lg border bg-card/80 backdrop-blur-sm border-border text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors"
