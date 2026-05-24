@@ -500,3 +500,65 @@ This is the queue the `/next-task` command works through. Run it on a loop
   NOT filtered from `buildRealizedPositionsFromTrades` per C2 fix), duplicate-row deduplication,
   and at least one buy+sell pair producing the expected FIFO realized P/L.
   **Files:** `src/lib/csvParser.js`, new `test/csvParser.test.js`
+
+## Tier 8 — Performance, UX & Correctness (replenish batch 2026-05-24)
+
+- [ ] **I10 — Batch live price updates to cut re-renders (IMPROVEMENTS I10, performance).**
+  `src/lib/LiveDataContext.jsx` calls `setLiveHoldings(prev => ({ ...prev, [ticker]: data }))` for
+  each individual ticker as prices come in. With 50 tickers updating at a 5-second interval this
+  can fire 50 state updates per cycle, causing re-renders on Dashboard, Holdings, and Topbar for
+  each one. Fix: replace the per-ticker `useState` + `setLiveHoldings` pattern with a `useReducer`
+  that accepts a `PRICES_BATCH` action carrying a `{ [ticker]: data }` map. Collect all ticker
+  updates for a single fetch cycle into one dispatch so the entire cycle triggers exactly one
+  re-render. The `liveHoldings` shape (a ticker→data map) and context API surface
+  (`liveHoldings`, `registerTicker`, `unregisterTicker`) must stay identical — pure performance
+  improvement with no behavior change.
+  **Files:** `src/lib/LiveDataContext.jsx` (lines 19, 60-70, 190-200)
+
+- [ ] **I09 — Lazy-load StockChart and FullscreenChart within Holdings/Watchlist (IMPROVEMENTS I09, performance).**
+  `src/pages/Holdings.jsx` and `src/components/watchlist/WatchlistRow.jsx` synchronously import
+  `StockChart` (479 lines) and `FullscreenChart` (681 lines), which pull the Recharts + D3 bundle
+  into the Holdings page chunk even though both components are only rendered on user interaction
+  (opening a chart modal/panel). Fix: replace each static import with
+  `const StockChart = lazy(() => import('@/components/charts/StockChart'))` and wrap the render
+  site in `<Suspense fallback={<div className="h-64 animate-pulse bg-muted/40 rounded-lg" />}>`.
+  Do the same for FullscreenChart. Do NOT lazy-load DashboardPortfolioChart (visible on first
+  Dashboard render — a lazy load would flash). Verify charts still open correctly.
+  **Files:** `src/pages/Holdings.jsx`, `src/components/watchlist/WatchlistRow.jsx`,
+  `src/components/charts/StockChart.jsx`, `src/components/charts/FullscreenChart.jsx`
+
+- [ ] **I11 — Add T5008 preview step in TaxExportModal before download (IMPROVEMENTS I11, UX/correctness).**
+  `src/components/transactions/TaxExportModal.jsx` builds T5008 rows and immediately downloads
+  without any preview. A user cannot catch errors (wrong ACB, missing lots, stale FX) before the
+  file lands with their accountant. Fix: add a two-step flow inside the modal — step 1: "Preview"
+  renders a scrollable table of the generated rows (ticker, ACB per share, total proceeds, realized
+  gain/loss, FX rate used, tax year) capped at 200 rows with an overflow count. Display aggregate
+  totals: total capital gains, taxable inclusion (50%), and the FX rate in use. The existing
+  "Export CSV" and "Export PDF" buttons move to step 2 and are disabled until the user has viewed
+  the preview (track with a `hasPreviewedRef`). Add a "Back" button to return to step 1. No change
+  to the T5008 format, ACB logic, or FX-rate source (I01 already live-rates it).
+  **Files:** `src/components/transactions/TaxExportModal.jsx`
+
+- [ ] **B8 — Render "—" for daily P/L when no live quote is available (BUG-AUDIT B8, correctness).**
+  `src/lib/PortfolioDataContext.jsx` `enrichHoldingsWithMarketData` — when `quote?.previous_close`
+  is falsy (no live quote, API outage), `dailyPnl` falls back to `holding.daily_pnl_amount`, which
+  is 0 for any freshly imported holding. The holding then shows `0.00 (0.00%)` for "Today" — a
+  confident-looking zero that is actually unknown data. Fix: when `quote?.previous_close` is falsy
+  AND `holding.daily_pnl_amount` is nullish (not a real broker-provided figure), set
+  `daily_pnl_amount: null` and `daily_pnl_percent: null`. In Holdings.jsx, wherever
+  `daily_pnl_percent` / `daily_pnl_amount` are rendered, show "—" for null (the `ValueDisplay`
+  component already handles this). Do not null out positions that have a real broker-provided
+  `daily_pnl_amount` — preserve those as-is.
+  **Files:** `src/lib/PortfolioDataContext.jsx` (`enrichHoldingsWithMarketData`),
+  `src/pages/Holdings.jsx` (daily P/L column rendering)
+
+- [ ] **I25 — Keyboard navigation for Holdings table (IMPROVEMENTS I25, accessibility).**
+  The Holdings table is entirely mouse-driven: column sort, row expand, and the detail panel have
+  no keyboard bindings. Fix: (1) Column header sort buttons — add `tabIndex={0}` and
+  `onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handleSort(col)}` to each sortable
+  header cell. Add `aria-sort="ascending"` / `"descending"` / `"none"` to reflect current sort
+  state. (2) Holding rows — add `tabIndex={0}` and `onKeyDown` (Enter/Space = expand row detail)
+  to the clickable row element. (3) Detail panel — add `onKeyDown` for Escape to close the panel
+  (call the same `setExpandedRow(null)` handler). These changes require no visual changes and no
+  behavior change beyond keyboard accessibility.
+  **Files:** `src/pages/Holdings.jsx` (column headers, row click handler, detail panel close)

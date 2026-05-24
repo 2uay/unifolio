@@ -630,3 +630,23 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 **Decisions for future runs:**
 - The IBKR TRNT (trade transactions) path at line 1311 has a latent bug: `ticker.includes('.')` marks ALL dotted tickers (including .TO Canadian equities) as FX rows → `type = 'Currency Conversion'`. This is the same bug that was already fixed in `buildRealizedPositionsFromTrades` (which uses assetClass, not ticker). The TRNT path is out of scope for I24. Test coverage for dotted tickers goes through the Wealthsimple path which correctly handles them.
 - Build passes, 3 pre-existing lint errors (unchanged), 182/182 tests passing.
+
+---
+
+### 2026-05-24 — Backlog replenish (Tier 8)
+
+**Task:** Replenish pass — all prior tasks completed, 5 new tasks appended.
+
+**New tasks added to `BACKLOG.md` (Tier 8):**
+- I10: Batch live price updates to cut re-renders (useReducer, one dispatch per fetch cycle)
+- I09: Lazy-load StockChart + FullscreenChart within Holdings/Watchlist (React.lazy at point of use)
+- I11: T5008 preview step in TaxExportModal before download (two-step flow with paginated row table)
+- B8: Render "—" for daily P/L when no live quote available (null out unknown-data zeros)
+- I25: Keyboard navigation for Holdings table (tabIndex, aria-sort, Escape to close)
+
+**Decisions for future runs:**
+- R12 (benchmark pre-history back-fill) and R11 (MACD null padding) were already fixed in prior runs.
+- R13 (dead XIC.TO key) was already documented with a comment; the key was absent in etfHoldings.js.
+- B7 (Yahoo Finance error forwarding) was partially addressed — chart.js/yquote.js already return structured `{error}` JSON with appropriate status. Full normalization to 200+{error} shape deferred; low impact since stockApi.js already handles non-2xx gracefully.
+- I09 scope: DashboardPortfolioChart intentionally excluded (visible on first render); only conditional/modal charts.
+- I11 preview is additive — the existing I01 live-FX-rate fix is already live so the preview will show the correct rate.
