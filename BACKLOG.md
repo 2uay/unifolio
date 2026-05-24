@@ -490,7 +490,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   trigger an immediate update. Keep the badge hidden when live data is disabled.
   **Files:** `src/lib/LiveDataContext.jsx`, `src/components/layout/Topbar.jsx` (or Sidebar area)
 
-- [ ] **I24 — Write unit tests for csvParser.js IBKR + Wealthsimple paths (IMPROVEMENTS I24, correctness).**
+- [x] **I24 — Write unit tests for csvParser.js IBKR + Wealthsimple paths (IMPROVEMENTS I24, correctness).**
   `src/lib/csvParser.js` is 1,874 lines and the entry point for all imported portfolio data, but has
   zero test coverage. A regression in column mapping silently corrupts every portfolio loaded from
   CSV. Fix: add `test/csvParser.test.js` (or `src/lib/__tests__/csvParser.test.js`) with

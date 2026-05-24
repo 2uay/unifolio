@@ -604,3 +604,29 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - The badge is `hidden xl:flex` on desktop (only visible at ≥1280 px) to avoid cluttering narrower breakpoints. The mobile version shows only the refresh icon to save space.
 - `apiLastFetched` is initialised from `getCacheAge()` so it already has a value from the cache on first render — the badge appears immediately rather than after the first fetch.
 - Build passes, 0 new lint errors, 145/145 tests passing.
+
+---
+
+### 2026-05-24 — I24: Write unit tests for csvParser.js IBKR + Wealthsimple paths
+
+**Task:** I24 — Write unit tests for csvParser.js IBKR + Wealthsimple paths (IMPROVEMENTS I24, correctness)
+
+**Changes:**
+- `test/csvParser.test.js` (new): 37 unit tests across 9 describe blocks covering:
+  1. **Broker detection** (5 tests): wealthsimple_activity, wealthsimple_holdings, ibkr, ibkr_flex, unifolio_holdings — all correctly detected from their header signatures.
+  2. **Column auto-mapping — IBKR** (4 tests): symbol→ticker, trade price→price, commission→fees, realized P/L→realizedGL.
+  3. **Column auto-mapping — Wealthsimple holdings** (3 tests): symbol→ticker, Market Price Currency→currency (not account_type), book_value→costBasis.
+  4. **Currency derivation — Wealthsimple holdings** (3 tests): VOO (USD ETF in TFSA) gets USD; XIU.TO gets CAD; parse succeeds — security currency never inherits account currency (T00/T00c invariant).
+  5. **Currency derivation — IBKR generic CSV** (2 tests): AAPL→USD, TD.TO→CAD from per-security Currency column.
+  6. **Dotted ticker FIFO** (4 tests): XIU.TO buy+sell produces a realized position (not silently excluded — C2 fix); gain = $500; BRK.B (dual-class) also flows through; gain = $150.
+  7. **Duplicate/empty row skipping** (1 test): repeated header + empty row → exactly 2 valid rows.
+  8. **Wealthsimple activity FIFO P/L** (3 tests): SHOP.TO buy+sell scenario; correct FIFO realized gain ($450); correct remaining open position (15 shares).
+  9. **Row-level validation warnings** (5 tests): unusual ticker format warning; non-numeric quantity coerces to 0 with no warning (parseNum always returns finite); BRK.B generates no warning.
+  10. **IBKR sectioned Flex report** (4 tests): parses without throwing; broker = ibkr_activity_flex; AAPL trade in transactions with USD currency; type = Buy.
+  11. **Wealthsimple holdings CSV** (3 tests): detected as wealthsimple_holdings; quantity correct; QQQ (NASDAQ USD) gets USD not TFSA account CAD.
+
+**Key finding:** The warning for non-numeric quantity in `parseRows` / `parseHoldingsRows` uses `!Number.isFinite(quantity)` after `parseNum()`. Since `parseNum` always returns `0` for non-numeric strings (never `NaN`), the warning condition is never triggered in practice. Documented this behavior in the test.
+
+**Decisions for future runs:**
+- The IBKR TRNT (trade transactions) path at line 1311 has a latent bug: `ticker.includes('.')` marks ALL dotted tickers (including .TO Canadian equities) as FX rows → `type = 'Currency Conversion'`. This is the same bug that was already fixed in `buildRealizedPositionsFromTrades` (which uses assetClass, not ticker). The TRNT path is out of scope for I24. Test coverage for dotted tickers goes through the Wealthsimple path which correctly handles them.
+- Build passes, 3 pre-existing lint errors (unchanged), 182/182 tests passing.
