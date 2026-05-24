@@ -294,6 +294,55 @@ export default function TaxReport() {
   const totalSheltered = taxSummary.reduce((s, d) => s + d.shelteredAmount, 0);
   const allWarnings = taxSummary.flatMap(d => d.superficialWarnings);
 
+  // Loss-carryforward burndown — CRA rule: capital losses carry forward
+  // indefinitely until used against gains in a future year. The number
+  // most users can't easily see is "how much loss capacity do I have
+  // left to deploy". We compute it year-by-year:
+  //   carryforward_after(Y) = carryforward_after(Y-1) + losses(Y) − gains(Y)
+  //                           (clamped at 0 — gains beyond the carryforward
+  //                           become taxable income, not negative carryforward)
+  // Then surface: opening carryforward this year, this-year activity,
+  // remaining carryforward after this year.
+  const lossUtilization = useMemo(() => {
+    const sortedYears = [...taxSummary].sort((a, b) => a.year - b.year);
+    let cf = 0;
+    const rows = sortedYears.map(d => {
+      const gains = Math.max(0, d.netTaxableGain);
+      const losses = Math.max(0, -d.netTaxableGain);
+      const opening = cf;
+      // Apply losses to carryforward (grows it); offset gains with
+      // available carryforward (shrinks it) up to the carryforward
+      // balance. Any net gain after carryforward is taxable and
+      // doesn't affect future carryforward.
+      const usedThisYear = Math.min(opening, gains);
+      cf = opening - usedThisYear + losses;
+      return {
+        year: d.year,
+        gains,
+        losses,
+        opening,
+        usedThisYear,
+        closing: cf,
+        taxableAfterOffset: Math.max(0, gains - opening),
+      };
+    });
+    return {
+      rows,
+      currentBalance: cf,
+      // "Runway" — at the last 3 years' avg realized gain pace, how
+      // many years until the carryforward is exhausted? Useful for
+      // tax-planning decisions ("should I aggressively harvest more?").
+      runwayYears: (() => {
+        const recent = sortedYears.slice(-3);
+        const avgAnnualGain = recent.length
+          ? recent.reduce((s, d) => s + Math.max(0, d.netTaxableGain), 0) / recent.length
+          : 0;
+        if (cf <= 0 || avgAnnualGain <= 0) return null;
+        return cf / avgAnnualGain;
+      })(),
+    };
+  }, [taxSummary]);
+
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
@@ -358,6 +407,61 @@ export default function TaxReport() {
           icon={AlertTriangle}
         />
       </div>
+
+      {/* Loss carryforward tracker */}
+      {lossUtilization.rows.length > 0 && (
+        <div className="bg-card rounded-xl border border-border p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <Shield className="w-4 h-4 text-emerald-400" />
+                Capital-loss carryforward
+              </h2>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                CRA lets unused capital losses carry forward indefinitely to offset future capital gains. Track how much loss capacity you have left to deploy.
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Available now</p>
+              <p className={cn(
+                'text-lg font-bold font-mono',
+                lossUtilization.currentBalance > 0 ? 'text-emerald-400' : 'text-muted-foreground',
+              )}>
+                {privacyMode ? PM : formatCurrency(lossUtilization.currentBalance)}
+              </p>
+              {lossUtilization.runwayYears != null && (
+                <p className="text-[10px] text-muted-foreground mt-0.5">
+                  ~{lossUtilization.runwayYears.toFixed(1)} years at recent pace
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[11px]">
+              <thead>
+                <tr className="border-b border-border/40 text-muted-foreground/70 text-[10px] uppercase tracking-wider">
+                  <th className="text-left py-1.5 pr-3 font-medium">Year</th>
+                  <th className="text-right py-1.5 px-2 font-medium">Opening</th>
+                  <th className="text-right py-1.5 px-2 font-medium">Losses Added</th>
+                  <th className="text-right py-1.5 px-2 font-medium">Gains Offset</th>
+                  <th className="text-right py-1.5 px-2 font-medium">Closing</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lossUtilization.rows.map(r => (
+                  <tr key={r.year} className="border-b border-border/20 last:border-b-0">
+                    <td className="py-1.5 pr-3 font-mono font-semibold text-foreground">{r.year}</td>
+                    <td className="py-1.5 px-2 text-right font-mono tabular-nums text-muted-foreground">{privacyMode ? PM : formatCurrency(r.opening)}</td>
+                    <td className="py-1.5 px-2 text-right font-mono tabular-nums text-emerald-400">{r.losses > 0 ? `+${privacyMode ? PM : formatCurrency(r.losses)}` : '—'}</td>
+                    <td className="py-1.5 px-2 text-right font-mono tabular-nums text-amber-400">{r.usedThisYear > 0 ? `-${privacyMode ? PM : formatCurrency(r.usedThisYear)}` : '—'}</td>
+                    <td className="py-1.5 px-2 text-right font-mono tabular-nums text-foreground font-semibold">{privacyMode ? PM : formatCurrency(r.closing)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* ACB Section */}
       <ACBTable privacyMode={privacyMode} holdings={holdings} transactions={transactions} />
