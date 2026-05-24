@@ -241,6 +241,21 @@ export default function Insights() {
   const overlapCount = fullExposure.filter(r => r.hasOverlap).length;
   const concentratedCount = fullExposure.filter(r => r.totalPct > 8).length;
 
+  // Concentration scorecard — top exposures with a risk threshold flag.
+  // Direct >=10% OR total (direct + look-through) >=15% triggers a
+  // warning; total >=8% triggers a watch. Same data as the rest of the
+  // page, just ranked and surfaced as an actionable list instead of
+  // buried in a long table.
+  const concentrationRows = fullExposure
+    .filter(r => r.totalPct >= 5)
+    .slice(0, 10)
+    .map(r => {
+      const isHigh = r.directPct >= 10 || r.totalPct >= 15;
+      const isWatch = !isHigh && r.totalPct >= 8;
+      return { ...r, severity: isHigh ? 'high' : isWatch ? 'watch' : 'ok' };
+    });
+  const highRisks = concentrationRows.filter(r => r.severity === 'high');
+
   return (
     <div className="space-y-6">
       <PageHeader title="Insights" description="ETF X-Ray — see your true exposure once we look through every fund you hold." />
@@ -270,6 +285,66 @@ export default function Insights() {
           <p className="text-xs text-muted-foreground mt-1">positions over 8% true exposure</p>
         </div>
       </div>
+
+      {/* ─── CONCENTRATION SCORECARD ─────────────────────────────── */}
+      {concentrationRows.length > 0 && (
+        <div className="bg-card rounded-xl border border-border p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-amber-400" />
+                Single-stock concentration
+              </h2>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Direct + ETF look-through exposure per ticker. Position size limits — a common heuristic — flag any single stock above 10% direct or 15% total as concentrated.
+                {highRisks.length > 0 && <span className="ml-1 text-amber-400">{highRisks.length} flagged.</span>}
+              </p>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            {concentrationRows.map(r => {
+              const barPct = Math.min(100, r.totalPct);
+              const barColor = r.severity === 'high'
+                ? 'bg-red-500/70'
+                : r.severity === 'watch'
+                  ? 'bg-amber-500/70'
+                  : 'bg-primary/60';
+              const chipColor = r.severity === 'high'
+                ? 'bg-red-500/15 text-red-300 border-red-500/30'
+                : r.severity === 'watch'
+                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  : 'bg-secondary text-muted-foreground border-border';
+              const action = r.severity === 'high'
+                ? `Consider trimming. Single position over institutional risk threshold.`
+                : r.severity === 'watch'
+                  ? `Heads up — approaching the 10/15% concentration limit.`
+                  : `Within healthy range.`;
+              return (
+                <div key={r.ticker} className="flex items-center gap-3 px-3 py-2 rounded-lg border border-border/40 bg-secondary/10">
+                  <span className="font-mono font-semibold text-xs w-16 shrink-0">{r.ticker}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2 text-[11px] mb-0.5">
+                      <span className="text-muted-foreground">
+                        Direct <span className="font-mono text-foreground">{r.directPct.toFixed(1)}%</span>
+                        <span className="text-border/50 mx-1">+</span>
+                        ETFs <span className="font-mono text-foreground">{r.indirectPct.toFixed(1)}%</span>
+                        <span className="text-border/50 mx-1">=</span>
+                        <span className="font-mono font-semibold text-foreground">{r.totalPct.toFixed(1)}%</span>
+                      </span>
+                      <span className={cn('text-[10px] px-1.5 py-0.5 rounded border', chipColor)} title={action}>
+                        {r.severity === 'high' ? 'TRIM' : r.severity === 'watch' ? 'WATCH' : 'OK'}
+                      </span>
+                    </div>
+                    <div className="h-1 bg-border/30 rounded overflow-hidden">
+                      <div className={cn('h-full transition-all', barColor)} style={{ width: `${barPct}%` }} />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {heldEtfs.length === 0 && (
         <div className="rounded-xl border border-border/40 bg-card/50 p-8 text-center">
