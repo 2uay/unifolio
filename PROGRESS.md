@@ -541,3 +541,19 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 **Decisions for future runs:**
 - The `stackingEngine.js` code change was already complete; only the test was added in this run.
 - Build passes, 0 lint errors, 145/145 tests passing.
+
+---
+
+### 2026-05-24 — R8: Fix unifiedAssetEngine daily-P/L % denominator
+
+**Task:** R8 — Fix unifiedAssetEngine daily-P/L % denominator (CALC-AUDIT R8, LOW)
+
+**Findings:** `calculateUnifiedPortfolioMetrics` in `unifiedAssetEngine.js` already used `portfolioValue - totalDailyPnl` as the `totalDailyPnlPercent` denominator — the fix was applied in a prior run. The branch also had a broken build: `simulateProbabilityMovement` was imported in `LiveDataContext.jsx` but not exported by `globalSimulationEngine.js`.
+
+**Changes:**
+- `src/lib/globalSimulationEngine.js`: Added `simulateProbabilityMovement(currentProb, marketId)` export — simulates probability movement for prediction markets, clamped to [0.01, 0.99] with gentle mean-reversion toward 0.5, reusing the existing momentum infrastructure.
+- `BACKLOG.md`: Marked R8 `[x]`.
+
+**Decisions for future runs:**
+- The build was broken due to a missing export introduced during the merge of origin/main into claude/autodev. Adding `simulateProbabilityMovement` restores the broken import.
+- Build passes, 0 lint errors, 145/145 tests passing.

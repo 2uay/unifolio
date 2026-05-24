@@ -459,7 +459,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   (same ticker, same currency, same `asset_id`). Add a unit test for the ticker+currency grouping.
   **Files:** `src/lib/stackingEngine.js` (groupKey derivation), `test/stackingEngine.test.js`
 
-- [ ] **R8 — Fix unifiedAssetEngine daily-P/L % denominator (CALC-AUDIT R8, LOW).**
+- [x] **R8 — Fix unifiedAssetEngine daily-P/L % denominator (CALC-AUDIT R8, LOW).**
   `src/lib/unifiedAssetEngine.js` — `calculateUnifiedPortfolioMetrics` computes
   `totalDailyPnlPercent = totalDailyPnl / portfolioValue * 100`, dividing by today's value.
   HOLDINGS_MATH §10 requires `daily_pnl / value_yesterday`. Fix: change the denominator to
