@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import {
   accounts as sampleAccounts,
   holdings as sampleHoldings,
@@ -14,7 +15,8 @@ import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
 import { safeNumber, safeDivide } from '@/lib/safeNum';
 import { IMPORT_PORTFOLIO_KEY } from '@/lib/importPersistence';
-import { fetchValidatedPrices, fetchHistoricalPricesForTickers, fetchManyProfiles } from '@/lib/stockApi';
+import { getSecurityCurrency } from '@/lib/securityCurrency';
+import { fetchValidatedPrices, fetchHistoricalPricesForTickers, fetchManyProfiles, inferQuoteSymbol } from '@/lib/stockApi';
 import { getLocallyDeletedAccountIds, isLocalDeleteAllPending } from '@/lib/dataDeletion';
 import { displayTicker, securityKey } from '@/lib/securityIdentity';
 import { buildHoldingsFromTransactions } from '@/lib/transactionEngine';
@@ -81,6 +83,11 @@ function mergeEngineRecomputation(holdings, transactions, { historicalPrices = {
         dividends_received: eng.dividends_native,
         dividends_native: eng.dividends_native,
         dividends_base: eng.dividends_base,
+        interest_native: eng.interest_native,
+        interest_base: eng.interest_base,
+        total_return: eng.total_return,
+        total_return_base: eng.total_return_base,
+        total_return_pct: eng.total_return_pct,
         total_fees: eng.fees,
         _engine_lots: eng.lots,
         _engine_computed: true,
@@ -117,6 +124,18 @@ function mergeEngineRecomputation(holdings, transactions, { historicalPrices = {
       dividends_received: eng.dividends_native,
       dividends_native: eng.dividends_native,
       dividends_base: eng.dividends_base,
+      // Interest income from money-market funds / T-bills (engine emits
+      // these as of the TX_INTEREST handler in commit 313809f).
+      interest_native: eng.interest_native,
+      interest_base: eng.interest_base,
+      // Total return = unrealized + realized + dividends + interest, in
+      // the security's native currency and in the user's base. These
+      // are emitted by transactionEngine but were never being read into
+      // the holding object — they're what the Holdings table needs to
+      // render a "Total Return" column or a per-row total-return %.
+      total_return: eng.total_return,
+      total_return_base: eng.total_return_base,
+      total_return_pct: eng.total_return_pct,
       total_fees: eng.fees,
       _engine_lots: eng.lots,
       _engine_computed: true,
@@ -195,19 +214,24 @@ function withAliases(holding, accountMap = {}) {
   const costBasis = safeNumber(holding.cost_basis ?? holding.costBasis ?? qty * avg);
   const unrealized = safeNumber(holding.unrealized_gain_loss_amount ?? holding.unrealizedAmt ?? marketValue - costBasis);
   const account = accountMap[holding.account_id ?? holding.accountId];
-  // Defence-in-depth currency override for already-persisted rows. The
-  // broker's row-level currency tag is often the account base currency
-  // (CAD for the user's CAD-base IBKR account), not the security's actual
-  // listing currency. We use every reliable signal we have to override.
   const exchHint = holding.listing_exchange ?? holding.listingExchange ?? holding.exchange ?? '';
-  const rawCurrency = holding.listing_currency ?? holding.listingCurrency ?? holding.currency ?? account?.base_currency ?? 'USD';
-  const correctedCurrency = inferCanonicalCurrency({
-    exchange: exchHint,
-    country: holding.country ?? holding.issuerCountry ?? holding.issuer_country_code ?? '',
-    ticker: holding.ticker ?? holding.symbol ?? '',
-    identity: holding.security_identity ?? holding.securityIdentity ?? '',
-    fallback: rawCurrency,
-  });
+  // CHOKE POINT for currency correctness. `holding.currency` from legacy
+  // imports is unreliable — csvParser fallbacks polluted it with
+  // `account.currency`, so a USD stock in a CAD account ends up tagged CAD.
+  // The ticker is the authoritative signal; override both fields here so
+  // every downstream consumer (totals, %-of-NAV, stacked children, realized
+  // rows, tax engine, exports) sees the right unit.
+  //
+  // EXCEPTION: when the user has explicitly confirmed the security identity
+  // via the "Edit security" inline editor (identity_confidence='confirmed'),
+  // we trust their saved currency. Otherwise the editor "doesn't actually
+  // change anything" — they pick CAD, we save it to Supabase, then on the
+  // next reload this override silently flips it back to whatever
+  // getSecurityCurrency returns for the ticker.
+  const isConfirmed = (holding.identity_confidence ?? holding.identityConfidence) === 'confirmed';
+  const nativeCurrency = isConfirmed
+    ? (holding.listing_currency || holding.currency || getSecurityCurrency(holding))
+    : getSecurityCurrency(holding);
   return {
     ...holding,
     id: holding.id,
@@ -219,11 +243,8 @@ function withAliases(holding, accountMap = {}) {
     display_ticker: displayTicker(holding) || holding.ticker,
     quote_symbol: holding.quote_symbol ?? holding.quoteSymbol ?? holding.ticker,
     listing_exchange: exchHint,
-    // Force corrected currency on both the trade-currency field and the
-    // listing-currency field so downstream `convert(..., holding.currency)`
-    // and FX summary calls see the right unit.
-    currency: correctedCurrency,
-    listing_currency: correctedCurrency,
+    currency: nativeCurrency,
+    listing_currency: nativeCurrency,
     security_identity: holding.security_identity ?? holding.securityIdentity ?? '',
     identity_confidence: holding.identity_confidence ?? holding.identityConfidence ?? '',
     underlying_ticker: holding.underlying_ticker ?? holding.underlyingTicker ?? holding.ticker,
@@ -248,7 +269,6 @@ function withAliases(holding, accountMap = {}) {
     dailyPnl: safeNumber(holding.daily_pnl_amount ?? holding.dailyPnl),
     daily_pnl_percent: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
     dailyPct: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
-    currency: holding.currency ?? account?.base_currency ?? 'USD',
     asset_class: holding.asset_class ?? holding.assetClass ?? 'Stock',
     assetClass: holding.asset_class ?? holding.assetClass ?? 'Stock',
     sector: holding.sector ?? 'Unknown',
@@ -289,8 +309,13 @@ function normalizeTransaction(row) {
     qty: safeNumber(row.quantity),
     quantity: safeNumber(row.quantity),
     price: safeNumber(row.price),
-    total: safeNumber(row.total_amount ?? row.total),
-    total_amount: safeNumber(row.total_amount ?? row.total),
+    // csvParser writes netAmount / proceeds / costBasis / grossAmount instead
+    // of total_amount. Without this fallback, every CSV-imported transaction
+    // ends up with total_amount=0, which makes transactionEngine compute
+    // lotPrice=0 (buys) and proceedsPerShare=0 (sells) — every closed lot
+    // looks like a 100% loss.
+    total: safeNumber(row.total_amount ?? row.total ?? row.netAmount ?? row.proceeds ?? row.costBasis ?? row.grossAmount),
+    total_amount: safeNumber(row.total_amount ?? row.total ?? row.netAmount ?? row.proceeds ?? row.costBasis ?? row.grossAmount),
     fees: safeNumber(row.fees),
     currency: correctedCurrency,
     transfer_direction: row.transfer_direction ?? row.transferDirection ?? '',
@@ -343,20 +368,110 @@ function normalizeRealized(row) {
   };
 }
 
-function buildSnapshotsFallback(holdings, accounts) {
-  const currentValue = holdings.reduce((sum, h) => sum + safeNumber(h.market_value), 0)
-    + accounts.reduce((sum, a) => sum + safeNumber(a.cash_balance), 0);
-  return [{
-    date: new Date().toISOString().slice(0, 10),
-    value: Math.round(currentValue * 100) / 100,
-    daily_return_amount: 0,
-    daily_return_percent: 0,
-    cumulative_return_percent: 0,
-    deposits: 0,
-    withdrawals: 0,
-    net_contributions: 0,
-    valuation_method: 'current_import_value',
-  }];
+// "We know what you have right now and nothing else" fallback. Returns a
+// flat-line series across the lookback window so the chart renders as a
+// horizontal line at the current value, not a single floating dot. Returns
+// an empty array if there's literally nothing to chart (no cash, no
+// holdings) — the consumer will then show its empty state instead.
+function buildSnapshotsFallback(holdings, accounts, days = 90) {
+  const currentValue = (holdings || []).reduce((sum, h) => sum + safeNumber(h.market_value), 0)
+    + (accounts || []).reduce((sum, a) => sum + safeNumber(a.cash_balance), 0);
+  if (currentValue <= 0) return [];
+  const rounded = Math.round(currentValue * 100) / 100;
+  const today = new Date();
+  const snaps = [];
+  for (let i = days; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    snaps.push({
+      date: d.toISOString().slice(0, 10),
+      value: rounded,
+      daily_return_amount: 0,
+      daily_return_percent: 0,
+      cumulative_return_percent: 0,
+      deposits: 0,
+      withdrawals: 0,
+      net_contributions: 0,
+      valuation_method: 'current_import_value',
+    });
+  }
+  return snaps;
+}
+
+// Reconstruct a historical portfolio-value series from current holdings + a
+// historical-price fetch, when we don't have a transaction history to walk.
+// Assumes the user held the *current* quantities for the entire lookback —
+// inaccurate for active traders (who will have transactions and won't hit
+// this path) but the right answer for Plaid users on first connect, manual
+// CSV imports without trade history, etc. Without it, those users see a
+// chart with one floating dot instead of a line.
+async function buildSnapshotsFromCurrentHoldings(holdings, accounts, days = 365) {
+  const activeHoldings = (holdings || []).filter(h => h.ticker && safeNumber(h.quantity) > 0);
+  if (activeHoldings.length === 0) return buildSnapshotsFallback(holdings, accounts);
+
+  const today = new Date();
+  const fromDate = new Date(today);
+  fromDate.setDate(today.getDate() - days);
+  const fromDateStr = fromDate.toISOString().slice(0, 10);
+
+  const tickers = [...new Set(activeHoldings.map(h => h.quote_symbol || h.ticker).filter(Boolean))];
+
+  let priceHistory = {};
+  try {
+    priceHistory = await fetchHistoricalPricesForTickers(tickers, fromDateStr);
+  } catch (err) {
+    console.warn('[PortfolioData] Holdings-backfilled reconstruction price fetch failed:', err?.message || err);
+    return buildSnapshotsFallback(holdings, accounts);
+  }
+  const hasAnyPrices = priceHistory && Object.values(priceHistory).some(byDate => byDate && Object.keys(byDate).length > 0);
+  if (!hasAnyPrices) return buildSnapshotsFallback(holdings, accounts);
+
+  // Cash is assumed constant across the lookback — without deposit /
+  // withdrawal transactions we can't model it any better. The error is
+  // bounded; cash is a small fraction of most portfolios.
+  const cashConstant = (accounts || []).reduce((sum, a) => sum + safeNumber(a.cash_balance), 0);
+
+  // Seed last-known-price from the current quote so any days the historical
+  // fetch doesn't cover (common near today — fetches usually lag a day or
+  // two) still get a price.
+  const lastKnownPrice = {};
+  activeHoldings.forEach(h => {
+    const key = h.quote_symbol || h.ticker;
+    if (key && safeNumber(h.current_price) > 0) lastKnownPrice[key] = safeNumber(h.current_price);
+  });
+
+  const snapshots = [];
+  const cursor = new Date(fromDate);
+  const end = new Date(today);
+  while (cursor <= end) {
+    const date = cursor.toISOString().slice(0, 10);
+    tickers.forEach(ticker => {
+      const p = priceHistory[ticker]?.[date];
+      if (p) lastKnownPrice[ticker] = p;
+    });
+    let holdingsValue = 0;
+    activeHoldings.forEach(h => {
+      const key = h.quote_symbol || h.ticker;
+      const qty = safeNumber(h.quantity);
+      const price = lastKnownPrice[key];
+      if (price && qty > 0) holdingsValue += qty * price;
+    });
+    snapshots.push({
+      date,
+      value: Math.round((cashConstant + holdingsValue) * 100) / 100,
+      daily_return_amount: 0,
+      daily_return_percent: 0,
+      cumulative_return_percent: 0,
+      deposits: 0,
+      withdrawals: 0,
+      net_contributions: 0,
+      valuation_method: 'holdings_backfilled',
+    });
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  if (!snapshots.some(s => s.value > 0)) return buildSnapshotsFallback(holdings, accounts);
+  return snapshots;
 }
 
 async function buildHistoricalSnapshots(holdings, accounts, transactions) {
@@ -365,7 +480,7 @@ async function buildHistoricalSnapshots(holdings, accounts, transactions) {
     .filter(t => t.date)
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
-  if (sorted.length === 0) return buildSnapshotsFallback(holdings, accounts);
+  if (sorted.length === 0) return buildSnapshotsFromCurrentHoldings(holdings, accounts);
 
   const firstDate = String(sorted[0].date).slice(0, 10);
 
@@ -484,13 +599,27 @@ async function buildHistoricalSnapshots(holdings, accounts, transactions) {
     cursor.setDate(cursor.getDate() + 1);
   }
 
-  // If reconstruction produced all-zero values (e.g. no price history at all), fall back
-  if (!snapshots.some(s => s.value > 0)) return buildSnapshotsFallback(holdings, accounts);
+  // If reconstruction produced all-zero values (e.g. no price history at
+  // all for the tx tickers), try the current-holdings backfill path —
+  // it doesn't depend on transaction tickers and often succeeds when the
+  // transaction-driven pass produces nothing useful.
+  if (!snapshots.some(s => s.value > 0)) return buildSnapshotsFromCurrentHoldings(holdings, accounts);
 
   return snapshots;
 }
 
 async function enrichHoldingsWithMarketData(holdings) {
+  // Always recompute quote_symbol via inferQuoteSymbol — stored values
+  // can be wrong ("META CDR", "VFV") from older parser versions and
+  // would silently 404 against Yahoo, leaving the broker price (= the
+  // user's average cost) sitting as a fake "live" current_price.
+  // inferQuoteSymbol now strips " CDR" / exchange suffixes and re-applies
+  // the right one based on identity + currency.
+  const holdingsWithFreshSymbol = holdings.map(h => ({
+    ...h,
+    quote_symbol: inferQuoteSymbol(h),
+  }));
+  holdings = holdingsWithFreshSymbol;
   const activeTickers = [...new Set(holdings
     .filter(h => safeNumber(h.quantity) > 0)
     .map(h => h.quote_symbol || h.ticker)
@@ -679,7 +808,7 @@ function emptyBundle() {
   };
 }
 
-function loadLocalImportedBundle() {
+async function loadLocalImportedBundle() {
   if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem(IMPORT_PORTFOLIO_KEY);
@@ -709,7 +838,13 @@ function loadLocalImportedBundle() {
       institutions: Array.isArray(stored.institutions) ? stored.institutions : [],
       transactions,
       realizedPositions,
-      portfolioSnapshots: buildSnapshotsFallback(holdings, accounts),
+      // Prefer real historical reconstruction (transactions walked
+      // against Yahoo closes) over the flat-line fallback whenever we
+      // have transactions to walk. The fallback only kicks in for
+      // pure holdings-snapshot imports with no transaction history.
+      portfolioSnapshots: transactions.length > 0
+        ? await buildHistoricalSnapshots(holdings, accounts, transactions)
+        : buildSnapshotsFallback(holdings, accounts),
       accountTypes: accountTypes.length ? accountTypes : sampleAccountTypes,
     };
   } catch (error) {
@@ -771,6 +906,9 @@ export function PortfolioDataProvider({ children }) {
   const { isAuthenticated, isDemoMode, isLoadingAuth, user } = useAuth();
   const [bundle, setBundle] = useState(emptyBundle);
   const [isLoadingPortfolio, setIsLoadingPortfolio] = useState(false);
+  // `loadError` lets consuming pages distinguish "no portfolio yet" from
+  // "Supabase load failed" and offer a retry — see D5 in the audit notes.
+  const [loadError, setLoadError] = useState(null);
 
   const refreshPortfolioData = useCallback(async () => {
     // Don't flicker sample data while auth is still resolving — caused the
@@ -788,9 +926,28 @@ export function PortfolioDataProvider({ children }) {
       return;
     }
 
-    const localImportedBundle = loadLocalImportedBundle();
-    setBundle(localImportedBundle || emptyBundle());
+    const localImportedBundle = await loadLocalImportedBundle();
     setIsLoadingPortfolio(true);
+    setLoadError(null);
+    // Only swap to the local-imported bundle if we actually have one. Previously
+    // we stomped to emptyBundle() on every refresh, which produced a visible
+    // empty-state flash on first sign-in (chart with disconnected dots, blank
+    // holdings page) until the Supabase queries completed — or, if RLS-filtered
+    // them to zero rows due to the session race below, persisted indefinitely.
+    if (localImportedBundle) setBundle(localImportedBundle);
+
+    // Force supabase-js to materialize the session before we hit RLS-guarded
+    // tables. Without this, queries fired off the React-state propagation of
+    // SIGNED_IN (via user?.id changing in useAuth) can go out before the
+    // postgrest client has the JWT attached — RLS silently filters them to
+    // zero rows, which looks identical to "no data." The onAuthStateChange
+    // subscription below will retrigger this function when the session lands.
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) {
+      setIsLoadingPortfolio(false);
+      return;
+    }
+
     try {
       const [institutionsRes, accountsRes, holdingsRes, transactionsRes, realizedRes] = await withTimeout(
         Promise.all([
@@ -850,7 +1007,11 @@ export function PortfolioDataProvider({ children }) {
         accountTypes: accountTypes.length ? accountTypes : sampleAccountTypes,
       });
     } catch (error) {
+      // Surface the failure instead of silently rendering as "empty portfolio".
+      // Pages can read `loadError` to show a retry banner; calling
+      // `refreshPortfolioData()` runs the same path again.
       console.warn('[PortfolioData] Falling back after data load issue:', error?.message || error);
+      setLoadError(error?.message || 'Failed to load portfolio data — check your connection and try again.');
       setBundle(localImportedBundle ? await enrichImportedBundle(localImportedBundle) : emptyBundle());
     } finally {
       setIsLoadingPortfolio(false);
@@ -859,6 +1020,21 @@ export function PortfolioDataProvider({ children }) {
 
   useEffect(() => {
     refreshPortfolioData();
+  }, [refreshPortfolioData]);
+
+  // Canonical "supabase session is fully ready" signal. The React-state path
+  // (useAuth → user?.id changing → useCallback recompute → useEffect above)
+  // occasionally fires before supabase-js's postgrest client has the JWT,
+  // making first-sign-in queries return zero rows. Listening to the SDK's own
+  // auth event closes that gap; getSession() inside refreshPortfolioData
+  // makes the double-fire idempotent on the happy path.
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        refreshPortfolioData();
+      }
+    });
+    return () => subscription.unsubscribe();
   }, [refreshPortfolioData]);
 
   useEffect(() => {
@@ -975,14 +1151,25 @@ export function PortfolioDataProvider({ children }) {
     await refreshPortfolioData();
   }, [refreshPortfolioData, user?.id]);
 
+  // Surface a load failure to the user with an inline retry — replaces the
+  // old silent "looks empty" behaviour. The toast persists until acted on.
+  useEffect(() => {
+    if (!loadError) return;
+    toast.error(loadError, {
+      duration: 10000,
+      action: { label: 'Retry', onClick: () => refreshPortfolioData() },
+    });
+  }, [loadError, refreshPortfolioData]);
+
   const value = useMemo(() => ({
     ...bundle,
     ...helpers,
     isLoadingPortfolio,
+    loadError,
     refreshPortfolioData,
     updateTransferTransaction,
     createTransaction,
-  }), [bundle, helpers, isLoadingPortfolio, refreshPortfolioData, updateTransferTransaction, createTransaction]);
+  }), [bundle, helpers, isLoadingPortfolio, loadError, refreshPortfolioData, updateTransferTransaction, createTransaction]);
 
   return <PortfolioDataContext.Provider value={value}>{children}</PortfolioDataContext.Provider>;
 }

@@ -11,7 +11,9 @@ import { useCurrency } from '@/lib/CurrencyContext';
 import { getCurrencyRates, FX_PROVIDER, FX_IS_SAMPLE } from '@/lib/exchangeRates';
 import { useAuth } from '@/lib/AuthContext';
 import { useLiveData } from '@/lib/LiveDataContext';
-import { useAccentBars } from '@/lib/AccentBarsContext';
+// Accent Bars setting removed — feature was not wired to visible UI.
+// import { useAccentBars } from '@/lib/AccentBarsContext';
+import { useMotion } from '@/lib/MotionContext';
 import Avatar from '@/components/shared/Avatar';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
 import { cn } from '@/lib/utils';
@@ -25,7 +27,8 @@ export default function Settings() {
   const { accounts, holdings, transactions, institutions, getInstitution } = usePortfolioData();
   const { user, fullName, logout, sendPasswordReset, isAuthenticated } = useAuth();
   const { liveDataEnabled, setLiveDataEnabled } = useLiveData();
-  const { accentBarsEnabled, toggleAccentBars } = useAccentBars();
+  // const { accentBarsEnabled, toggleAccentBars } = useAccentBars();
+  const { lowMotion, setLowMotion } = useMotion();
   const [excludedAccounts, setExcludedAccounts] = useState([]);
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [priceAlerts, setPriceAlerts] = useState(true);
@@ -119,13 +122,6 @@ export default function Settings() {
          <ThemeSelector />
          <div className="flex items-center justify-between rounded-lg border border-border/50 bg-secondary/20 px-3 py-2">
            <div>
-             <p className="text-sm font-medium">Accent Bars</p>
-             <p className="text-xs text-muted-foreground">Theme-aware accent lines around the app shell.</p>
-           </div>
-           <ThemedSwitch checked={accentBarsEnabled} onCheckedChange={toggleAccentBars} />
-         </div>
-         <div className="flex items-center justify-between rounded-lg border border-border/50 bg-secondary/20 px-3 py-2">
-           <div>
              <p className="text-sm font-medium">Custom Cursor</p>
              <p className="text-xs text-muted-foreground">Use the Unifolio wheel cursor in-app. Turn off to use your normal system cursor.</p>
            </div>
@@ -137,6 +133,13 @@ export default function Settings() {
                window.dispatchEvent(new CustomEvent('unifolio:cursor-pref-changed'));
              }}
            />
+         </div>
+         <div className="flex items-center justify-between rounded-lg border border-border/50 bg-secondary/20 px-3 py-2">
+           <div>
+             <p className="text-sm font-medium">Low-Movement Mode</p>
+             <p className="text-xs text-muted-foreground">Turns off animations, the 3D login scene, and background motion. Recommended on older or slower machines.</p>
+           </div>
+           <ThemedSwitch checked={lowMotion} onCheckedChange={setLowMotion} />
          </div>
        </div>
 

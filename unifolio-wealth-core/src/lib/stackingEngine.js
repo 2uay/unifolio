@@ -18,7 +18,21 @@ export function stackHoldings(holdings, { getAccount, getInstitutionForAccount }
   const order = []; // preserve first-seen order
 
   holdings.forEach(h => {
-    const key = (h.asset_id || h.security_key || h.securityKey || h.ticker || h.name || 'unknown').toLowerCase();
+    // Stack by NORMALIZED ticker. Was: asset_id || security_key || ticker.
+    // The security_key fallback caused split rows when older imports
+    // produced "VFV@:CAD" and newer imports produced "VFV.TO@TSX:CAD" for
+    // the same ETF — Insights page rendered two ETF X-Ray cards for what
+    // was really one position. Owner direction: ETFs MUST stack.
+    //
+    // Normalization: uppercase + trim + strip whitespace. We deliberately
+    // do NOT strip exchange suffixes or " CDR" here — META and META CDR
+    // are different securities (CDR has FX hedging), and AAPL on NASDAQ
+    // is not AAPL.TO on TSX. Only literal ticker equality stacks.
+    const tickerKey = String(h.ticker || h.display_ticker || h.name || '')
+      .toUpperCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+    const key = tickerKey || String(h.security_key || h.securityKey || h.asset_id || 'unknown').toLowerCase();
     if (!groups.has(key)) {
       groups.set(key, []);
       order.push(key);

@@ -24,9 +24,32 @@ class RowErrorBoundary extends Component {
 }
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronUp, ArrowUpDown, Info, Columns3, X, Download, ExternalLink } from 'lucide-react';
+import { getSecurityCurrency } from '@/lib/securityCurrency';
 import { exportFilteredHoldingsCSV } from '@/lib/exportEngine';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import ThemedSwitch from '@/components/ui/switch-themed';
+
+// Small reusable helper: the (i) icon next to a toggle, with a Radix
+// tooltip on hover. We render a self-contained TooltipProvider per
+// instance so we don't need a global one at the app root — these are
+// the only tooltips on the page that matter.
+function ToggleHelp({ text }) {
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="text-muted-foreground/50 hover:text-muted-foreground cursor-help transition-colors inline-flex">
+            <Info className="w-3 h-3" />
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-xs text-[11px] leading-relaxed">
+          {text}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 import { Button } from '@/components/ui/button';
 import { formatCurrency, PnlValue, MiniSparkline } from '@/components/shared/ValueDisplay';
 import { safeNumber, safeDivide } from '@/lib/safeNum';
@@ -205,6 +228,27 @@ export default function Holdings() {
   const [stackCDRs, setStackCDRs] = useState(() => {
     return localStorage.getItem('unifolio_stack_cdrs') === 'true';
   });
+  // When toggled on, expanding a holding row also renders its stock chart
+  // inside the expansion. Off by default — fetching candles for every
+  // expanded row is expensive and the user often just wants the numeric
+  // breakdown. Persisted to localStorage so the choice survives reload.
+  const [chartsInRows, setChartsInRows] = useState(() => {
+    return localStorage.getItem('unifolio_charts_in_rows') === 'true';
+  });
+  useEffect(() => {
+    localStorage.setItem('unifolio_charts_in_rows', String(chartsInRows));
+  }, [chartsInRows]);
+  // Same pattern: a per-row gate, not an open-all toggle. When on, an
+  // expanded row INCLUDES the lots/purchase-history pills section. When
+  // off, opening a row still shows the dense stat header / ETF exposure /
+  // chart (if enabled) but skips the lots breakdown. Default off — most
+  // users don't want lot-level detail every time they open a row.
+  const [lotsInRows, setLotsInRows] = useState(() => {
+    return localStorage.getItem('unifolio_lots_in_rows') === 'true';
+  });
+  useEffect(() => {
+    localStorage.setItem('unifolio_lots_in_rows', String(lotsInRows));
+  }, [lotsInRows]);
   const { isOpen: extractedOpen, setIsOpen: setExtractedOpen,
           pos: extractedPos, setPos: setExtractedPos,
           size: extractedSize, setSize: setExtractedSize } = useFloatingHoldings();
@@ -512,6 +556,7 @@ export default function Holdings() {
         case 'realizedGainContrib': aVal = safeNumber(a._realizedGainContribution); bVal = safeNumber(b._realizedGainContribution); break;
         case 'pctPortfolio': aVal = safeNumber(a._portfolioWeight); bVal = safeNumber(b._portfolioWeight); break;
         case 'pctAccount': aVal = safeNumber(a._accountWeight); bVal = safeNumber(b._accountWeight); break;
+        case 'pctAssetClass': aVal = safeNumber(a._assetClassWeight); bVal = safeNumber(b._assetClassWeight); break;
         case 'currency': aVal = a.currency ?? ''; bVal = b.currency ?? ''; break;
         case 'assetClass': aVal = (a.asset_class ?? a.assetClass ?? ''); bVal = (b.asset_class ?? b.assetClass ?? ''); break;
         case 'sector': aVal = a.sector ?? ''; bVal = b.sector ?? ''; break;
@@ -534,14 +579,36 @@ export default function Holdings() {
     });
   }, [enrichedForHeatmap, effectiveAccountFilter, effectiveInstitutionFilter, effectiveAssetClassFilter, effectiveCurrencyFilter, sortField, sortDir]);
 
-  // Stack same-ticker holdings across accounts when toggle is on
+  // Stack same-ticker holdings across accounts when toggle is on.
+  // After stacking, enrich every row with `_assetClassWeight` (% of its
+  // asset-class total in display currency) so the pctAssetClass column
+  // can render a real number instead of "N/A".
   const displayHoldings = useMemo(() => {
-    if (!stackAssets) return filteredCurrent;
-    let stacked = stackHoldings(filteredCurrent, { getAccount, getInstitutionForAccount });
-    if (stackCDRs) {
-      stacked = stackCDRGroups(stacked, { convert, displayCurrency, getAccount, getInstitutionForAccount });
+    let rows = filteredCurrent;
+    if (stackAssets) {
+      rows = stackHoldings(rows, { getAccount, getInstitutionForAccount });
+      if (stackCDRs) {
+        rows = stackCDRGroups(rows, { convert, displayCurrency, getAccount, getInstitutionForAccount });
+      }
     }
-    return stacked;
+    // Sum market value per asset class (in display currency) so each
+    // row can compute its share. Skip rows without a positive value to
+    // avoid pulling the denominator down with 0-quantity ghosts.
+    const classTotals = {};
+    rows.forEach(h => {
+      const cls = h.asset_class ?? h.assetClass ?? 'Other';
+      const mv = convert(safeNumber(h.market_value ?? h.marketValue ?? 0), h.currency || 'USD');
+      if (mv > 0) classTotals[cls] = (classTotals[cls] || 0) + mv;
+    });
+    return rows.map(h => {
+      const cls = h.asset_class ?? h.assetClass ?? 'Other';
+      const mv = convert(safeNumber(h.market_value ?? h.marketValue ?? 0), h.currency || 'USD');
+      const total = classTotals[cls];
+      return {
+        ...h,
+        _assetClassWeight: total > 0 ? (mv / total) * 100 : 0,
+      };
+    });
   }, [filteredCurrent, stackAssets, stackCDRs, convert, displayCurrency, getAccount, getInstitutionForAccount]);
 
   const compressTable = visibleColumns.length >= 9;
@@ -929,8 +996,10 @@ export default function Holdings() {
         }
         return <span className="text-right font-mono tabular-nums">{formatCurrency(cPrimary)}</span>;
       }
-      case 'pctAssetClass':
-        return <span className="text-right font-mono tabular-nums text-muted-foreground">N/A</span>;
+      case 'pctAssetClass': {
+        const w = safeNumber(h._assetClassWeight);
+        return <span className="text-right font-mono tabular-nums">{w > 0 ? `${w.toFixed(2)}%` : '—'}</span>;
+      }
       case 'currency':
         return <span className="text-xs font-mono">{nativeCurrency}</span>;
       case 'assetClass':
@@ -1038,6 +1107,7 @@ export default function Holdings() {
           <label htmlFor="show-realized" className="text-xs text-muted-foreground cursor-pointer select-none">
             Show realized positions
           </label>
+          <ToggleHelp text="Adds your closed (sold-off) positions into the table below the open positions. Useful when you want to see realized gains alongside current holdings." />
         </div>
         <div className="flex items-center gap-2">
           <ThemedSwitch
@@ -1049,24 +1119,31 @@ export default function Holdings() {
           <label htmlFor="stack-assets" className="text-xs text-muted-foreground cursor-pointer select-none">
             Stack Assets
           </label>
+          <ToggleHelp text="Groups the same ticker held across multiple accounts (e.g. AAPL in TFSA + Margin) into a single row. Per-account breakdowns are reachable by expanding the row." />
         </div>
         <div className="flex items-center gap-2">
           <ThemedSwitch
             id="show-lots"
-            checked={expandedIds.size > 0}
-            onCheckedChange={(open) => {
-              if (open) {
-                setExpandedIds(new Set(displayHoldings.map(h => h.id).filter(Boolean)));
-              } else {
-                setExpandedIds(new Set());
-                setExpandedChildIds(new Set());
-              }
-            }}
+            checked={lotsInRows}
+            onCheckedChange={setLotsInRows}
             className="scale-90"
           />
           <label htmlFor="show-lots" className="text-xs text-muted-foreground cursor-pointer select-none">
-            Show Lots
+            Lots
           </label>
+          <ToggleHelp text="When on, expanding a holding shows its lot-level purchase history (per-buy date, qty, price) below the dense stat row. When off, opening a row keeps just the summary." />
+        </div>
+        <div className="flex items-center gap-2">
+          <ThemedSwitch
+            id="charts-in-rows"
+            checked={chartsInRows}
+            onCheckedChange={setChartsInRows}
+            className="scale-90"
+          />
+          <label htmlFor="charts-in-rows" className="text-xs text-muted-foreground cursor-pointer select-none">
+            Charts
+          </label>
+          <ToggleHelp text="When on, clicking a holding expands to include its stock chart inline below the row. Off keeps the dense numeric breakdown only." />
         </div>
         {stackAssets && (
           <div className="flex items-center gap-2">
@@ -1079,12 +1156,7 @@ export default function Holdings() {
             <label htmlFor="stack-cdrs" className="text-xs text-muted-foreground cursor-pointer select-none">
               Stack ETF CDRs
             </label>
-            <span
-              title="Groups ETFs that track the same index across markets (e.g. VOO USD + VFV.TO CAD → S&P 500). Values converted to your display currency."
-              className="text-muted-foreground/50 hover:text-muted-foreground cursor-help transition-colors"
-            >
-              <Info className="w-3 h-3" />
-            </span>
+            <ToggleHelp text="Groups ETFs that track the same index across markets (e.g. VOO USD + VFV.TO CAD → S&P 500). Values are converted to your display currency before summing." />
           </div>
         )}
       </div>
@@ -1157,10 +1229,14 @@ export default function Holdings() {
               />
               <tbody>
                 {/* Active holdings + nested realized positions */}
-                {displayHoldings.flatMap(h => {
+                {displayHoldings.flatMap((h, hIdx) => {
                   const acc = getAccount(h.account_id ?? h.accountId);
                   const inst = getInstitutionForAccount(h.account_id ?? h.accountId);
-                  const nativeCurrency = h.currency || 'USD';
+                  // Derive native currency from the ticker (authoritative) —
+                  // NOT h.currency, which legacy imports polluted with the
+                  // account's base currency, causing every per-column FX
+                  // conversion in this row to silently no-op.
+                  const nativeCurrency = getSecurityCurrency(h);
                   const marketValue = safeNumber(h.market_value ?? h.marketValue);
                   const convertedMarketValue = convert(marketValue, nativeCurrency);
                   const acctId = h.account_id ?? h.accountId;
@@ -1188,7 +1264,7 @@ export default function Holdings() {
 
                   const rows = [
                     <tr
-                      key={h.id}
+                      key={`${h.id}-${hIdx}`}
                       style={heatmapEnabled ? heatmapStyle.bgStyle : {}}
                       className={cn(
                         'row-hover border-b border-border/50',
@@ -1199,7 +1275,15 @@ export default function Holdings() {
                       onClick={() => toggleExpandedId(h.id)}
                     >
                       {visibleColumns.map(colId => (
-                        <td key={`${h.id}-${colId}`} className={compressTable ? 'px-1.5 py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2'}>
+                        // whitespace-nowrap + truncate at the cell level so
+                        // long display values (long company names, multi-
+                        // word ticker variants like "META CDR") never wrap
+                        // to a second line. Every row in the Holdings table
+                        // is the same height regardless of cell contents.
+                        <td key={`${h.id}-${colId}`} className={cn(
+                          'whitespace-nowrap',
+                          compressTable ? 'px-1.5 py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2',
+                        )}>
                           {renderColumnValue(h, colId, acc, inst, nativeCurrency, convertedMarketValue, convertedAcctTotal, unrealizedAmt, unrealizedPct, dailyPct, sparkArr, lp, changePct, changeAmt)}
                         </td>
                       ))}
@@ -1257,11 +1341,11 @@ export default function Holdings() {
                         </tr>
                       );
                       if (isChildExpanded) {
-                        rows.push(<RowErrorBoundary key={`child-detail-${child.id}`}><HoldingDetailRow holding={child} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} /></RowErrorBoundary>);
+                        rows.push(<RowErrorBoundary key={`child-detail-${child.id}`}><HoldingDetailRow holding={child} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} showChart={chartsInRows} showLots={lotsInRows} /></RowErrorBoundary>);
                       }
                     });
                   } else if (isExpanded) {
-                    rows.push(<RowErrorBoundary key={`detail-${h.id}`}><HoldingDetailRow holding={h} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} /></RowErrorBoundary>);
+                    rows.push(<RowErrorBoundary key={`detail-${h.id}`}><HoldingDetailRow holding={h} allHoldings={liveUpdatedBaseHoldings} portfolioTotal={convertedPortfolioTotal} showChart={chartsInRows} showLots={lotsInRows} /></RowErrorBoundary>);
                   }
 
                   // Add nested realized rows for this active holding
@@ -1272,9 +1356,6 @@ export default function Holdings() {
                     const rInst = getInstitutionForAccount(r.account_id);
                     const rNativeCurrency = r.currency || 'USD';
                     const rAccType = rAcc?.account_type ?? rAcc?.type;
-                    const nestedRealizedKey = `active:${h.id}:${r.ticker}`;
-                    const isNestedRealizedExpanded = isRealizedExpanded(nestedRealizedKey);
-
                     // Apply heatmap with the 'realized' alternate colorway, normalized against realized peers
                     const realizHeatmapStyle = heatmapEnabled
                       ? calculateHeatmapStyle(r, previewMode ?? heatmapMode, {
@@ -1287,21 +1368,27 @@ export default function Holdings() {
                         }, 'realized')
                       : { bgStyle: {}, label: '' };
 
+                    // Flattened — no more click-to-expand dropdown. Every
+                    // value lives in the same column position as the open-
+                    // position row above it so the user can scan Realized
+                    // Gain % / Cost Basis / etc. straight down the column
+                    // across both open + closed records.
                     rows.push(
                       <tr
                         key={r.id}
                         style={realizHeatmapStyle.bgStyle}
-                        className="border-b border-border/30 opacity-75 hover:opacity-95 transition-opacity bg-secondary/5 cursor-pointer"
-                        onClick={() => toggleRealizedExpanded(nestedRealizedKey)}
+                        className="border-b border-border/30 opacity-75 hover:opacity-95 transition-opacity bg-secondary/5"
                         title={`${r._instanceCount} realized instance${r._instanceCount === 1 ? '' : 's'} · ${r._dateLabel}`}
                       >
                         {visibleColumns.map(colId => (
                           <td key={`${r.id}-${colId}`} className="px-2 sm:px-3 py-1.5 sm:py-2 pl-6 sm:pl-8 text-muted-foreground text-xs">
                             {colId === 'ticker' ? (
                               <div className="flex items-center gap-1.5">
-                                <ChevronDown className={cn('w-3 h-3 transition-transform', !isNestedRealizedExpanded && '-rotate-90')} />
+                                <span className="text-muted-foreground/50 text-[10px]">↳</span>
                                 <span className="font-mono font-bold">{r.ticker}</span>
-                                <span className="text-[8px] px-1 py-0.5 rounded bg-muted text-muted-foreground font-medium">x{r._instanceCount}</span>
+                                {r._instanceCount > 1 && (
+                                  <span className="text-[8px] px-1 py-0.5 rounded bg-muted text-muted-foreground font-medium" title={`Aggregate of ${r._instanceCount} sells`}>x{r._instanceCount}</span>
+                                )}
                               </div>
                             ) : colId === 'company' ? (
                               <div className="truncate max-w-[220px]">
@@ -1337,27 +1424,6 @@ export default function Holdings() {
                         ))}
                       </tr>
                     );
-
-                    if (isNestedRealizedExpanded) {
-                      r._realizedInstances.forEach(instance => {
-                        const instCcy = instance.currency || 'USD';
-                        rows.push(
-                          <tr key={`${r.id}-${instance.id}`} className="border-b border-border/20 bg-secondary/10">
-                            <td colSpan={visibleColumns.length} className="px-5 py-2">
-                              <div className="grid grid-cols-2 md:grid-cols-7 gap-2 text-[11px] text-muted-foreground">
-                                <span><span className="text-muted-foreground/60">Closed</span> <span className="font-mono text-foreground/80">{formatMMDDYYYY(instance.close_date)}</span></span>
-                                <span><span className="text-muted-foreground/60">Opened</span> <span className="font-mono">{formatMMDDYYYY(instance.open_date)}</span></span>
-                                <span><span className="text-muted-foreground/60">Qty</span> <span className="font-mono">{safeNumber(instance.quantity).toFixed(4)}</span></span>
-                                <span><span className="text-muted-foreground/60">Buy</span> <span className="font-mono">{privacyMode ? PM : formatCurrency(convert(safeNumber(instance.average_buy_price), instCcy))}</span></span>
-                                <span><span className="text-muted-foreground/60">Sell</span> <span className="font-mono">{privacyMode ? PM : formatCurrency(convert(safeNumber(instance.average_sell_price), instCcy))}</span></span>
-                                <span><span className="text-muted-foreground/60">Cost</span> <span className="font-mono">{privacyMode ? PM : formatCurrency(convert(safeNumber(instance.total_cost_basis), instCcy))}</span></span>
-                                <span><span className="text-muted-foreground/60">P&L</span> <PnlValue value={convert(safeNumber(instance.realized_gain_loss_amount), instCcy)} className="text-[11px]" /></span>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      });
-                    }
                   });
 
                   return rows;
@@ -1383,10 +1449,8 @@ export default function Holdings() {
                     {closedOpen && realizedUnmatchedGroups.flatMap(r => {
                       const acc = getAccount(r.account_id);
                       const inst = getInstitutionForAccount(r.account_id);
-                      const nativeCurrency = r.currency || 'USD';
+                      const nativeCurrency = getSecurityCurrency(r);
                       const acctType = acc?.account_type ?? acc?.type;
-                      const closedRealizedKey = `closed:${r.id}`;
-                      const isTickerExpanded = isRealizedExpanded(closedRealizedKey);
 
                       // Apply heatmap with the 'realized' alternate colorway, normalized against realized peers
                       const realizHeatmapStyle = heatmapEnabled
@@ -1400,21 +1464,25 @@ export default function Holdings() {
                           }, 'realized')
                         : { bgStyle: {}, label: '' };
 
+                      // Flattened — same single-row layout as the nested
+                      // realized rows above, column-aligned with the open
+                      // positions so scanning a Realized Gain % column
+                      // spans both halves of the table.
                       const rows = [
                         <tr
                           key={r.id}
                           style={realizHeatmapStyle.bgStyle}
-                          className="border-b border-border/30 opacity-80 hover:opacity-100 transition-opacity bg-secondary/5 cursor-pointer"
-                          onClick={() => toggleRealizedExpanded(closedRealizedKey)}
+                          className="border-b border-border/30 opacity-80 hover:opacity-100 transition-opacity bg-secondary/5"
                           title={`${r._instanceCount} realized instance${r._instanceCount === 1 ? '' : 's'} · ${r._dateLabel}`}
                         >
                           {visibleColumns.map(colId => (
                             <td key={`${r.id}-${colId}`} className="px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs">
                               {colId === 'ticker' ? (
                                 <div className="flex items-center gap-1.5">
-                                  <ChevronDown className={cn('w-3 h-3 transition-transform', !isTickerExpanded && '-rotate-90')} />
                                   <span className="font-mono font-bold">{r.ticker}</span>
-                                  <span className="text-[8px] px-1 py-0.5 rounded bg-muted text-muted-foreground font-medium">x{r._instanceCount}</span>
+                                  {r._instanceCount > 1 && (
+                                    <span className="text-[8px] px-1 py-0.5 rounded bg-muted text-muted-foreground font-medium" title={`Aggregate of ${r._instanceCount} sells`}>x{r._instanceCount}</span>
+                                  )}
                                 </div>
                               ) : colId === 'company' ? (
                                 <div className="truncate max-w-[220px]">
@@ -1450,27 +1518,6 @@ export default function Holdings() {
                           ))}
                         </tr>
                       ];
-
-                      if (isTickerExpanded) {
-                        r._realizedInstances.forEach(instance => {
-                          const instCcy = instance.currency || 'USD';
-                          rows.push(
-                            <tr key={`${r.id}-${instance.id}`} className="border-b border-border/20 bg-secondary/10">
-                              <td colSpan={visibleColumns.length} className="px-5 py-2">
-                                <div className="grid grid-cols-2 md:grid-cols-7 gap-2 text-[11px] text-muted-foreground">
-                                  <span><span className="text-muted-foreground/60">Closed</span> <span className="font-mono text-foreground/80">{formatMMDDYYYY(instance.close_date)}</span></span>
-                                  <span><span className="text-muted-foreground/60">Opened</span> <span className="font-mono">{formatMMDDYYYY(instance.open_date)}</span></span>
-                                  <span><span className="text-muted-foreground/60">Qty</span> <span className="font-mono">{safeNumber(instance.quantity).toFixed(4)}</span></span>
-                                  <span><span className="text-muted-foreground/60">Buy</span> <span className="font-mono">{privacyMode ? PM : formatCurrency(convert(safeNumber(instance.average_buy_price), instCcy))}</span></span>
-                                  <span><span className="text-muted-foreground/60">Sell</span> <span className="font-mono">{privacyMode ? PM : formatCurrency(convert(safeNumber(instance.average_sell_price), instCcy))}</span></span>
-                                  <span><span className="text-muted-foreground/60">Cost</span> <span className="font-mono">{privacyMode ? PM : formatCurrency(convert(safeNumber(instance.total_cost_basis), instCcy))}</span></span>
-                                  <span><span className="text-muted-foreground/60">P&L</span> <PnlValue value={convert(safeNumber(instance.realized_gain_loss_amount), instCcy)} className="text-[11px]" /></span>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        });
-                      }
 
                       return rows;
                     })}

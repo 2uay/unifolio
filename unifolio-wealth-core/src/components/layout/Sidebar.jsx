@@ -4,6 +4,7 @@ import {
   LayoutDashboard, Briefcase, Building2, TrendingUp,
   ArrowLeftRight, Lightbulb, Zap, Link2, Settings, X,
   LogOut, UserCircle, LogIn, ChevronUp, BookOpen, Shield, Upload, Receipt, Gem, Users, GraduationCap,
+  Sparkles, Scissors, Brain,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/AuthContext';
@@ -21,12 +22,17 @@ import { usePortfolioData } from '@/lib/PortfolioDataContext';
 const navItems = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/holdings', label: 'Holdings', icon: Briefcase },
+  // Import Center used to be a separate top-level nav entry — it's now
+  // a tab inside /accounts (?tab=add) so users have one place to
+  // connect/upload/manage everything related to their accounts.
   { path: '/accounts', label: 'Accounts', icon: Building2 },
   { path: '/performance', label: 'Performance', icon: TrendingUp },
   { path: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { path: '/insights', label: 'Insights', icon: Lightbulb },
-  { path: '/import', label: 'Import Center', icon: Upload },
   { path: '/tax', label: 'Tax Report', icon: Receipt },
+  { path: '/optimize', label: 'Tax Optimizer', icon: Sparkles },
+  { path: '/harvest', label: 'Loss Harvest', icon: Scissors },
+  { path: '/behavioral', label: 'Behavioral', icon: Brain },
 ];
 
 const utilityNavItems = [

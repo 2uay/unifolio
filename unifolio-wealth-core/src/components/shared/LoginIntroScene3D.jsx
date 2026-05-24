@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { useMotion } from '@/lib/MotionContext';
 
 const SPHERE_COUNT = 28;
 
@@ -30,11 +31,12 @@ function createColor(value, fallback = '#38bdf8') {
 
 export default function LoginIntroScene3D({ colors = [] }) {
   const hostRef = useRef(null);
+  const { lowMotion } = useMotion();
 
   useEffect(() => {
     if (typeof window === 'undefined' || !hostRef.current) return undefined;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion) return undefined;
+    if (reducedMotion || lowMotion) return undefined;
 
     const host = hostRef.current;
     const scene = new THREE.Scene();
@@ -246,7 +248,7 @@ export default function LoginIntroScene3D({ colors = [] }) {
       });
       renderer.dispose();
     };
-  }, [colors]);
+  }, [colors, lowMotion]);
 
   return <div ref={hostRef} className="login-intro-3d" aria-hidden="true" />;
 }

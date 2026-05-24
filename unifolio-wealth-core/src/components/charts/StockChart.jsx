@@ -4,7 +4,7 @@ import {
   ResponsiveContainer, CartesianGrid, ReferenceLine
 } from 'recharts';
 import { cn } from '@/lib/utils';
-import { TrendingUp, TrendingDown, Activity, Maximize2, ExternalLink } from 'lucide-react';
+import { TrendingUp, TrendingDown, Activity, Maximize2, ExternalLink, RefreshCw } from 'lucide-react';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { useResearchWindows } from '@/lib/ResearchWindowContext';
@@ -13,7 +13,7 @@ import { CustomStockTooltip } from '@/lib/chartTooltip';
 import FullscreenChart from '@/components/charts/FullscreenChart';
 import IndicatorPanel from '@/components/charts/IndicatorPanel';
 import {
-  generateOHLC, applyIndicators, toHeikinAshi,
+  applyIndicators, toHeikinAshi,
   CHART_TYPES, TIME_RANGES, RANGE_DAYS, ALL_INDICATORS, DEFAULT_LAYOUT, loadChartLayout, saveChartLayout
 } from '@/lib/chartEngine.js';
 import { fetchStockCandles } from '@/lib/stockApi';
@@ -21,7 +21,7 @@ import CandlestickBar from '@/components/charts/CandlestickBar';
 
 export default function StockChart({ ticker, name, lastPrice, seedVal = 42, compact = false, onChartClick, clickableChart = true, referenceLines = [], nativeCurrency = 'USD' }) {
   const { privacyMode } = usePrivacy();
-  const { convert } = useCurrency();
+  const { convert, displayCurrency, isNativeMode } = useCurrency();
   const { openWindow } = useResearchWindows();
   const { chartColors } = useTheme();
   const saved = useMemo(() => loadChartLayout(), []);
@@ -36,13 +36,18 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
   const [candlesLoading, setCandlesLoading] = useState(false);
   const indicatorRef = useRef(null);
 
-  // Fetch real OHLCV candles from Finnhub; fall back to synthetic on failure
+  // Fetch real OHLCV candles via /api/chart (Yahoo with Stooq fallback).
+  // Bumping `refetchTick` re-runs this effect with cache bypass — that's
+  // what the "Refresh" button does when the user is staring at stale
+  // null cache from before a fix or wants to force re-pull.
+  const [refetchTick, setRefetchTick] = useState(0);
+  const refreshCandles = () => setRefetchTick(t => t + 1);
   useEffect(() => {
     if (!ticker) return;
     let cancelled = false;
     setRealCandles(null);
     setCandlesLoading(true);
-    fetchStockCandles(ticker, range).then(candles => {
+    fetchStockCandles(ticker, range, { bypassCache: refetchTick > 0 }).then(candles => {
       if (!cancelled) {
         setRealCandles(candles && candles.length >= 5 ? candles : null);
         setCandlesLoading(false);
@@ -51,7 +56,7 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
       if (!cancelled) { setRealCandles(null); setCandlesLoading(false); }
     });
     return () => { cancelled = true; };
-  }, [ticker, range]);
+  }, [ticker, range, refetchTick]);
 
   // Close indicator menu on outside click
   useEffect(() => {
@@ -63,16 +68,40 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
   }, []);
 
   const days = RANGE_DAYS[range] || 90;
+  // REAL DATA ONLY. If the fetch returned null (Yahoo + Stooq both
+  // failed, or symbol unknown), we render an explicit empty state below
+  // — we no longer fall back to generateOHLC(), since simulated bars
+  // for a real ticker are worse than no bars at all (looks like the
+  // chart "works" but the user is reading fiction).
+  const hasRealData = Array.isArray(realCandles) && realCandles.length >= 2;
+  // Convert OHLC + volume from the security's native currency to the
+  // user's display currency BEFORE indicators run, so every derived
+  // line (SMA, EMA, VWAP, etc.) is in the same units as the bars. A
+  // single FX factor multiplies the whole series — historical FX
+  // would be more correct but materially adds nothing for short
+  // ranges and would require per-bar rate lookups the engine doesn't
+  // cache. The Y-axis label below shows the active display currency
+  // so users know which units they're reading.
+  const fxFactor = hasRealData ? convert(1, nativeCurrency) : 1;
   const baseData = useMemo(() => {
-    if (realCandles && realCandles.length >= 5) return realCandles;
-    return generateOHLC(lastPrice || 100, seedVal, Math.min(days, 500));
-  }, [realCandles, lastPrice, seedVal, days]);
+    if (!hasRealData) return [];
+    if (fxFactor === 1) return realCandles;
+    return realCandles.map(b => ({
+      ...b,
+      open:     b.open  != null ? b.open  * fxFactor : b.open,
+      high:     b.high  != null ? b.high  * fxFactor : b.high,
+      low:      b.low   != null ? b.low   * fxFactor : b.low,
+      close:    b.close != null ? b.close * fxFactor : b.close,
+      adjClose: b.adjClose != null ? b.adjClose * fxFactor : b.adjClose,
+    }));
+  }, [realCandles, hasRealData, fxFactor]);
 
   const chartData = useMemo(() => {
+    if (!hasRealData) return [];
     let d = applyIndicators(baseData, activeIndicators);
     if (chartType === 'heikin') d = toHeikinAshi(d);
     return d;
-  }, [baseData, activeIndicators, chartType]);
+  }, [baseData, hasRealData, activeIndicators, chartType]);
 
   const firstClose = chartData[0]?.close || 1;
   const lastClose = chartData[chartData.length - 1]?.close || 1;
@@ -156,7 +185,11 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
   const chartHeight = compact ? 160 : (hasSubPanel ? 240 : 300);
   const subHeight = compact ? 60 : 90;
   // Compact chart types (just area/line)
-  const effectiveType = compact && !['area', 'line'].includes(chartType) ? 'area' : chartType;
+  // Previously compact mode forced area/line because the candle bars were
+  // designed for taller heights. Per owner direction (candles by default,
+  // real data only), respect the user's chartType in compact too —
+  // CandlestickBar scales to the height it's given.
+  const effectiveType = chartType;
   const isCandle = effectiveType === 'candle';
 
   // For candle mode: compute explicit price domain so CandlestickBar can reconstruct pixel positions
@@ -218,11 +251,22 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
             {!compact && <span className="text-xs text-muted-foreground ml-2">{name}</span>}
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="font-mono font-bold text-sm">{privacyMode ? '••••••' : `$${convert(lastClose, nativeCurrency).toFixed(2)}`}</span>
+            {/* lastClose is already in displayCurrency — baseData has been
+                multiplied by fxFactor above. Don't double-convert here. */}
+            <span className="font-mono font-bold text-sm">{privacyMode ? '••••••' : `$${lastClose.toFixed(2)}`}</span>
             <span className={cn('text-xs font-mono flex items-center gap-0.5', isUp ? 'text-emerald-400' : 'text-red-400')}>
               {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
               {isUp ? '+' : ''}{pctChange.toFixed(2)}%
             </span>
+            {/* Small badge telling the user which currency the chart axis is
+                in. Hidden in Native mode (each row is its own currency
+                already) and when displayCurrency === nativeCurrency
+                (nothing's being converted, so the label is noise). */}
+            {!isNativeMode && fxFactor !== 1 && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-secondary/50 text-muted-foreground font-mono">
+                {displayCurrency}
+              </span>
+            )}
           </div>
         </div>
 
@@ -250,6 +294,24 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
               >{r}</button>
             ))}
           </div>
+
+          {/* Refresh — bypass the 24h localStorage cache and re-pull from
+              /api/chart. Useful when staring at stale null cache from
+              before a fix, or when a temporary upstream blip cached an
+              empty result. */}
+          <button
+            type="button"
+            onClick={refreshCandles}
+            disabled={candlesLoading}
+            title="Re-fetch chart data, bypassing the local cache"
+            className={cn(
+              'text-[10px] px-2 py-1 rounded border border-border flex items-center gap-1 transition-colors',
+              'text-muted-foreground hover:text-foreground disabled:opacity-50',
+            )}
+          >
+            <RefreshCw className={cn('w-3 h-3', candlesLoading && 'animate-spin')} />
+            {!compact && 'Refresh'}
+          </button>
 
           {/* Indicators (not compact) */}
           {!compact && (
@@ -305,7 +367,26 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
         </div>
       )}
 
-      {/* Main chart */}
+      {/* Main chart — empty state when no real bars are available. We
+          intentionally do NOT render anything price-looking when there's
+          no data (no synthetic fallback): the user wants real prices or
+          a clear "couldn't load" message, never plausible-looking
+          fiction. */}
+      {!hasRealData && (
+        <div style={{ height: `clamp(160px, ${compact ? '40vh' : '60vh'}, ${compact ? '180px' : '380px'})` }} className="relative w-full flex items-center justify-center text-center px-6">
+          {candlesLoading ? (
+            <div className="text-xs text-muted-foreground italic">Loading {ticker} price history…</div>
+          ) : (
+            <div className="space-y-1">
+              <p className="text-xs text-foreground/80">No chart data available for <span className="font-mono">{ticker}</span>.</p>
+              <p className="text-[11px] text-muted-foreground">
+                Yahoo + Stooq both returned empty. Likely an unrecognized symbol, a delisted ticker, or a temporary rate-limit. Try a different range or check the symbol format.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+      {hasRealData && (
       <div style={{ height: `clamp(160px, ${compact ? '40vh' : '60vh'}, ${compact ? '180px' : '380px'})` }} className="relative group/chart w-full">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={chartData} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
@@ -379,6 +460,7 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
           </div>
         )}
       </div>
+      )}
 
       {/* Sub panels */}
       {hasSubPanel && (

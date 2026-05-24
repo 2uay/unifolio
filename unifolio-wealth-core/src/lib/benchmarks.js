@@ -45,19 +45,18 @@ function writeBenchmarkCache(cache) {
   try { localStorage.setItem(BENCHMARK_CACHE_KEY, JSON.stringify(cache)); } catch {}
 }
 
-function fallbackSeries(benchmark, dates) {
-  const data = [];
-  let val = benchmark.base;
-  let r = benchmark.seed;
-  dates.forEach((date, i) => {
-    r = (r * 1664525 + 1013904223) & 0xffffffff;
-    const rand = (r / 0xffffffff) - 0.45 + 0.024;
-    val += rand * benchmark.base * 0.012;
-    val = Math.max(val, benchmark.base * 0.6);
-    data.push({ date, close: Math.round(val * 100) / 100, timestamp: Date.now() - (dates.length - i) * 86400000, fallback: true });
-  });
-  return data;
-}
+// REMOVED: synthetic seed-walk fallback series.
+//
+// Previously this function generated plausible-looking but completely
+// fictional benchmark prices using a linear-congruential RNG seeded
+// per benchmark. When Finnhub + Yahoo both failed, charts silently
+// rendered fake S&P 500 / NASDAQ lines that updated deterministically
+// every reload. The owner called this out as "bullshit" — real data
+// or no line at all.
+//
+// All callers now degrade gracefully: alignBenchmarkSeriesToDates
+// returns nulls when the upstream series is empty, and the chart
+// renders no benchmark line + surfaces the failure to the user.
 
 export function getBenchmarkById(id) {
   return BENCHMARKS.find(b => b.id === id) || null;
@@ -195,9 +194,11 @@ export function alignBenchmarkSeriesToDates(series, dates, fallbackBenchmark = n
     : [];
 
   if (sorted.length === 0) {
-    return fallbackBenchmark
-      ? fallbackSeries(fallbackBenchmark, dates)
-      : dates.map(date => ({ date, close: null, fallback: true }));
+    // No real data; return nulls so the chart skips the line entirely.
+    // Previously a `fallbackBenchmark` arg triggered the synthetic-walk
+    // series — that's gone. The `fallbackBenchmark` parameter is kept
+    // in the signature for caller compatibility but ignored.
+    return dates.map(date => ({ date, close: null, fallback: true }));
   }
 
   let idx = 0;

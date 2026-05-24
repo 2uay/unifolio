@@ -61,7 +61,6 @@ function updateMomentum(ticker, assetType) {
     etf: 0.5,
     crypto: 2.0,
     precious_metal: 0.3,
-    prediction_market: 0.6,
   };
   
   m.volatility = (volatilityMods[assetType] || 0.7) * (0.7 + Math.random() * 0.6);
@@ -86,27 +85,6 @@ export function simulatePriceMovement(currentPrice, ticker, assetType = 'stock')
   
   // Prevent negative prices
   return Math.max(newPrice, 0.01);
-}
-
-/**
- * Calculate probability movement for prediction markets
- * Keeps values between 0 and 1
- */
-export function simulateProbabilityMovement(currentProb, ticker) {
-  if (currentProb == null || currentProb < 0 || currentProb > 1) return currentProb;
-  
-  const m = getOrInitMomentum(ticker);
-  updateMomentum(ticker, 'prediction_market');
-  
-  const randomMove = (Math.random() - 0.5) * 0.03;
-  const trendMove = m.trend * 0.01;
-  
-  let newProb = currentProb + randomMove + trendMove;
-  
-  // Clamp to [0, 1]
-  newProb = Math.max(0, Math.min(1, newProb));
-  
-  return newProb;
 }
 
 /**

@@ -11,6 +11,10 @@ import { usePortfolioData } from '@/lib/PortfolioDataContext';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
+// Last-resort CAD→USD rate, used only when the live rate from CurrencyContext
+// has not loaded. The modal shows a visible warning when this fallback is used.
+const FX_CAD_USD_FALLBACK = 0.7246;
+
 const DATE_RANGE_OPTIONS = [
   { id: 'ytd',      label: 'Year-to-Date',   getRange: () => ({ start: `${CURRENT_YEAR}-01-01`, end: new Date().toISOString().slice(0, 10) }) },
   { id: 'current',  label: `${CURRENT_YEAR} (Full Year)`,  getRange: () => ({ start: `${CURRENT_YEAR}-01-01`, end: `${CURRENT_YEAR}-12-31` }) },
@@ -54,9 +58,8 @@ function filterTransactions(dateRange, customStart, customEnd, accountIds, trans
   });
 }
 
-function buildRows(txns, helpers, isImported) {
+function buildRows(txns, helpers, isImported, fxCadUsd) {
   const { getAccount, getInstitutionForAccount } = helpers;
-  const FX_CAD_USD = 0.7246;
   return txns.map(t => {
     const acc = getAccount(t.account_id);
     const inst = getInstitutionForAccount(t.account_id);
@@ -64,9 +67,8 @@ function buildRows(txns, helpers, isImported) {
     const gross = t.total_amount ?? 0;
     const net = gross - feeAmt;
     const cur = t.currency || 'USD';
-    const fxRate = cur === 'CAD' ? 1 / FX_CAD_USD : FX_CAD_USD;
-    const cadEq = cur === 'CAD' ? gross : gross / FX_CAD_USD;
-    const usdEq = cur === 'USD' ? gross : gross * FX_CAD_USD;
+    const cadEq = cur === 'CAD' ? gross : gross / fxCadUsd;
+    const usdEq = cur === 'USD' ? gross : gross * fxCadUsd;
     const type = t.transaction_type ?? '';
     const isSell = type.toLowerCase() === 'sell';
     const realizedGL = isSell ? gross - (t.cost_basis ?? 0) : null;
@@ -87,7 +89,7 @@ function buildRows(txns, helpers, isImported) {
       fees: feeAmt,
       net_amount: net,
       currency: cur,
-      exchange_rate: cur === 'CAD' ? FX_CAD_USD : (1 / FX_CAD_USD).toFixed(4),
+      exchange_rate: cur === 'CAD' ? fxCadUsd : (1 / fxCadUsd).toFixed(4),
       cad_equivalent: cadEq,
       usd_equivalent: usdEq,
       cost_basis: t.cost_basis ?? '—',
@@ -105,8 +107,8 @@ function buildRows(txns, helpers, isImported) {
 
 // ─── Summary ─────────────────────────────────────────────────────────────────
 
-function TaxSummary({ txns, accountIds, dateRange, customStart, customEnd, accounts, helpers, isImported }) {
-  const rows = useMemo(() => buildRows(txns, helpers, isImported), [txns, helpers, isImported]);
+function TaxSummary({ txns, accountIds, dateRange, customStart, customEnd, accounts, helpers, isImported, fxCadUsd }) {
+  const rows = useMemo(() => buildRows(txns, helpers, isImported, fxCadUsd), [txns, helpers, isImported, fxCadUsd]);
   const totalProceeds    = rows.filter(r => r.type.toLowerCase() === 'sell').reduce((s, r) => s + r.gross_amount, 0);
   const totalCostBasis   = rows.filter(r => r.type.toLowerCase() === 'sell').reduce((s, r) => s + (typeof r.cost_basis === 'number' ? r.cost_basis : 0), 0);
   const totalDividends   = rows.filter(r => r.type.toLowerCase() === 'dividend').reduce((s, r) => s + r.gross_amount, 0);
@@ -167,8 +169,8 @@ function TaxSummary({ txns, accountIds, dateRange, customStart, customEnd, accou
 
 // ─── Exports ─────────────────────────────────────────────────────────────────
 
-function exportCSV(txns, dateLabel, userEmail, helpers, isImported) {
-  const rows = buildRows(txns, helpers, isImported);
+function exportCSV(txns, dateLabel, userEmail, helpers, isImported, fxCadUsd) {
+  const rows = buildRows(txns, helpers, isImported, fxCadUsd);
   if (rows.length === 0) return;
 
   const headers = [
@@ -210,8 +212,8 @@ function exportCSV(txns, dateLabel, userEmail, helpers, isImported) {
   URL.revokeObjectURL(url);
 }
 
-function exportPDF(txns, dateLabel, userEmail, displayCurrency, helpers, isImported) {
-  const rows = buildRows(txns, helpers, isImported);
+function exportPDF(txns, dateLabel, userEmail, displayCurrency, helpers, isImported, fxCadUsd) {
+  const rows = buildRows(txns, helpers, isImported, fxCadUsd);
   const now = new Date().toLocaleString();
 
   const totalProceeds  = rows.filter(r => r.type.toLowerCase() === 'sell').reduce((s, r) => s + r.gross_amount, 0);
@@ -309,7 +311,12 @@ function exportPDF(txns, dateLabel, userEmail, displayCurrency, helpers, isImpor
 // ─── Main Modal ───────────────────────────────────────────────────────────────
 
 export default function TaxExportModal({ onClose }) {
-  const { displayCurrency } = useCurrency();
+  const { displayCurrency, fxRates } = useCurrency();
+
+  // CAD→USD rate for the tax export's equivalent columns. Prefer the live rate
+  // from CurrencyContext; fall back to a constant (with a visible warning).
+  const fxIsLive = !!fxRates?.isLive;
+  const fxCadUsd = fxIsLive ? fxRates.cadToUsd : FX_CAD_USD_FALLBACK;
   const { user } = useAuth();
   const { transactions, accounts, institutions, getAccount, getInstitutionForAccount, isImported } = usePortfolioData();
   const helpers = useMemo(() => ({ getAccount, getInstitutionForAccount }), [getAccount, getInstitutionForAccount]);
@@ -475,7 +482,15 @@ export default function TaxExportModal({ onClose }) {
             accounts={accounts}
             helpers={helpers}
             isImported={isImported}
+            fxCadUsd={fxCadUsd}
           />
+
+          {!fxIsLive && (
+            <div className="flex items-start gap-2 text-[10px] text-amber-400 rounded-lg bg-amber-500/10 border border-amber-500/20 px-3 py-2.5">
+              <AlertTriangle className="w-3 h-3 flex-shrink-0 mt-0.5" />
+              <span>Using estimated FX rate — live rate unavailable. CAD/USD equivalent figures may be slightly off.</span>
+            </div>
+          )}
 
           {/* Disclaimer */}
           <div className="flex items-start gap-2 text-[10px] text-muted-foreground/70 rounded-lg bg-secondary/30 px-3 py-2.5">
@@ -498,7 +513,7 @@ export default function TaxExportModal({ onClose }) {
             variant="outline"
             size="sm"
             disabled={!canExport}
-            onClick={() => exportCSV(filteredTxns, dateLabel, user?.email, helpers, isImported)}
+            onClick={() => exportCSV(filteredTxns, dateLabel, user?.email, helpers, isImported, fxCadUsd)}
             className="gap-1.5"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -507,7 +522,7 @@ export default function TaxExportModal({ onClose }) {
           <Button
             size="sm"
             disabled={!canExport}
-            onClick={() => exportPDF(filteredTxns, dateLabel, user?.email, displayCurrency, helpers, isImported)}
+            onClick={() => exportPDF(filteredTxns, dateLabel, user?.email, displayCurrency, helpers, isImported, fxCadUsd)}
             className="gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />

@@ -5,6 +5,7 @@
 // ============================================================
 
 import { buildSecurityAmbiguities, resolveSecurityIdentity, securityKey, verifyIdentities } from '@/lib/securityIdentity';
+import { getSecurityCurrency } from '@/lib/securityCurrency';
 
 // ─── RAW CSV PARSING ──────────────────────────────────────────
 
@@ -273,6 +274,17 @@ function parseNum(s) {
   return isNegative ? -n : n;
 }
 
+// JavaScript's Date constructor silently rolls over invalid dates
+// (`new Date(2024, 1, 31)` becomes March 2nd, not "invalid"), so a CSV
+// row with a typo like "31/02/2024" would otherwise be accepted and
+// corrupt downstream FIFO ordering. Reject when the constructed date
+// doesn't match the input components.
+function buildLocalDate(year, monthIdx, day) {
+  const d = new Date(year, monthIdx, day);
+  if (d.getFullYear() !== year || d.getMonth() !== monthIdx || d.getDate() !== day) return null;
+  return d;
+}
+
 function parseDate(s) {
   if (!s) return null;
   // Try ISO first
@@ -282,8 +294,14 @@ function parseDate(s) {
   const parts = s.split(/[\/\-\.]/);
   if (parts.length === 3) {
     const [a, b, c] = parts.map(Number);
-    if (c > 1000) return new Date(c, b - 1, a).toISOString().slice(0, 10);
-    if (a > 1000) return new Date(a, b - 1, c).toISOString().slice(0, 10);
+    if (c > 1000) {
+      const built = buildLocalDate(c, b - 1, a);
+      if (built) return built.toISOString().slice(0, 10);
+    }
+    if (a > 1000) {
+      const built = buildLocalDate(a, b - 1, c);
+      if (built) return built.toISOString().slice(0, 10);
+    }
   }
   return null;
 }
@@ -443,8 +461,12 @@ function daysBetweenDates(start, end) {
 function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}, institution = 'Interactive Brokers') {
   const realized = [];
   const lotsByTicker = {};
+  // NOTE: an earlier filter excluded every ticker containing a `.`, which
+  // silently dropped Canadian-listed securities (.TO/.NE/.V) and US
+  // dual-class tickers (BRK.B) from the realized-P/L FIFO. Now only the
+  // type filter applies — every Buy/Sell with a non-empty ticker is included.
   const sorted = [...trades]
-    .filter(t => t.ticker && !String(t.ticker).includes('.') && ['Buy', 'Sell'].includes(t.type))
+    .filter(t => t.ticker && ['Buy', 'Sell'].includes(t.type))
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 
   sorted.forEach(trade => {
@@ -514,7 +536,10 @@ function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}
       display_ticker: trade.display_ticker || ticker,
       quote_symbol: trade.quote_symbol || ticker,
       listing_exchange: trade.listing_exchange || sec.ListingExchange || '',
-      listing_currency: trade.listing_currency || trade.currency || account.currency || 'USD',
+      // A security's native currency must NEVER inherit the account's base
+      // currency — a USD stock in a CAD account is still USD. Fall back to
+      // ticker-derived currency before any account-level default.
+      listing_currency: trade.listing_currency || trade.currency || getSecurityCurrency(ticker),
       security_identity: trade.security_identity || '',
       identity_confidence: trade.identity_confidence || '',
       underlying_ticker: trade.underlying_ticker || ticker,
@@ -524,7 +549,7 @@ function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}
       sector: 'Unknown',
       country: sec.IssuerCountryCode || '',
       exchange: sec.ListingExchange || '',
-      currency: trade.currency || account.currency || 'USD',
+      currency: trade.currency || getSecurityCurrency(ticker),
       quantity: quantityClosed,
       // avg_buy_price and avg_sell_price both use actualSellQty as the
       // denominator so the displayed per-share prices match what the user
@@ -756,8 +781,13 @@ function parseWealthsimpleActivityReport(dataRows, headers, filename) {
 
     if (row.type === 'Position Transfer' && row.transferDirection === 'out' && row.quantity > 0) {
       consumeLots(key, row.quantity);
+      // Wealthsimple supports fractional shares down to ~1e-6, so we have to
+      // distinguish "rounding noise left after a clean transfer-out" from
+      // "legitimate fractional remainder still in the account." 1/100th of a
+      // share was too generous and would silently delete real positions held
+      // by fractional-share users. Match the same epsilon consumeLots() uses.
       const remainingQuantity = lotsByKey[key].reduce((sum, lot) => sum + lot.quantity, 0);
-      if (remainingQuantity > 0 && remainingQuantity <= 0.01) {
+      if (remainingQuantity > 0 && remainingQuantity <= 0.000001) {
         lotsByKey[key] = [];
       }
       return;
@@ -829,7 +859,7 @@ function parseWealthsimpleActivityReport(dataRows, headers, filename) {
         display_ticker: source.display_ticker || source.ticker || securityKeyValue,
         quote_symbol: source.quote_symbol || source.ticker || securityKeyValue,
         listing_exchange: source.listing_exchange || '',
-        listing_currency: source.listing_currency || source.currency || 'CAD',
+        listing_currency: source.listing_currency || source.currency || getSecurityCurrency(source.ticker || securityKeyValue),
         security_identity: source.security_identity || '',
         identity_confidence: source.identity_confidence || '',
         underlying_ticker: source.underlying_ticker || source.ticker || '',
@@ -1117,7 +1147,14 @@ function parseIBKRSectionedReport(allRows, filename) {
       const quantity = parseNum(row.Quantity);
       const price = parseNum(row.MarkPrice);
       const avgPrice = parseNum(row.CostBasisPrice || row.OpenPrice);
-      const marketValue = parseNum(row.PositionValue || row.PositionValueInBase) || quantity * price;
+      // PositionValue is in the security's trade currency; PositionValueInBase
+      // is in the account base currency. Using the InBase fallback silently
+      // mixes units when the row's `currency` field is set to CurrencyPrimary
+      // (trade currency) below — a USD position in a CAD account ends up
+      // with market_value in CAD but tagged USD. Don't fall back across
+      // currencies; compute from quantity × price instead when PositionValue
+      // is absent. Both inputs are already in the security's trade currency.
+      const marketValue = parseNum(row.PositionValue) || quantity * price;
       const costBasis = parseNum(row.CostBasisMoney) || quantity * avgPrice;
       const realizedGL = parseNum(fifo.TotalRealizedPnl);
       return resolveSecurityIdentity({
@@ -1150,7 +1187,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         dailyPnl: 0,
         daily_pnl_percent: 0,
         dailyPct: 0,
-        currency: row.CurrencyPrimary || security.CurrencyPrimary || account.currency || 'USD',
+        currency: row.CurrencyPrimary || security.CurrencyPrimary || getSecurityCurrency(security.Symbol || row.Symbol),
         account: row.ClientAccountID || account.clientAccountId,
         account_id: row.ClientAccountID || account.clientAccountId,
         accountId: row.ClientAccountID || account.clientAccountId,
@@ -1192,7 +1229,13 @@ function parseIBKRSectionedReport(allRows, filename) {
       price: parseNum(row.TradePrice),
       grossAmount: parseNum(row.TradeMoney || row.Proceeds),
       fees: Math.abs(parseNum(row.IBCommission || row.Taxes)),
-      netAmount: parseNum(row.NetCash || row.NetCashInBase),
+      // NetCash is in the trade's currency (CurrencyPrimary). NetCashInBase
+      // is in the account base currency. The old NetCashInBase fallback
+      // silently broke the unit invariant — see transactionEngine.js (commit
+      // 6794f8b) for the ratio guard that catches the symptom downstream.
+      // Drop the InBase fallback so we never persist a row whose netAmount
+      // is in a different currency than the `currency` field below.
+      netAmount: parseNum(row.NetCash),
       currency: (row.IBCommissionCurrency || row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
       account: row.ClientAccountID || account.clientAccountId,
       accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,

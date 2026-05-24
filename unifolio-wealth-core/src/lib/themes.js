@@ -4,6 +4,51 @@
 // ============================================================
 
 export const themes = {
+  // ── Unifolio default — free for everyone. A clean, white, frosted-glass
+  // aesthetic: institution-grade, minimal, classy. One calm graphite accent;
+  // green/red reserved strictly for financial up/down.
+  liquidglass: {
+    name: "Liquid Glass",
+    description: "The Unifolio default — clean white frosted glass, classy and minimal",
+    glassSurfaces: true,
+    chartColors: ['#3a4a6b', '#3f9d8f', '#c0883e', '#7c6cae', '#5b8fb0', '#b0726a', '#6a8a6f', '#8a93a3'],
+    swatches: ["#f6f8fa", "#1c2333", "#3a4a6b", "#3f9d8f"],
+    colors: {
+      // Near-white base; cards sit a half-step brighter so panels float.
+      "--background": "220 20% 98%",
+      "--foreground": "222 24% 13%",
+      "--card": "0 0% 100%",
+      "--card-foreground": "222 24% 13%",
+      "--popover": "0 0% 100%",
+      "--popover-foreground": "222 24% 13%",
+      // One calm accent — refined graphite ink, never a loud colour.
+      "--primary": "222 28% 17%",
+      "--primary-foreground": "0 0% 100%",
+      "--secondary": "220 16% 95%",
+      "--secondary-foreground": "222 16% 30%",
+      "--muted": "220 16% 95%",
+      "--muted-foreground": "220 10% 46%",
+      "--accent": "220 16% 93%",
+      "--accent-foreground": "222 24% 13%",
+      "--destructive": "0 70% 50%",
+      "--destructive-foreground": "0 0% 100%",
+      // Soft hairline borders.
+      "--border": "220 16% 90%",
+      "--input": "220 16% 89%",
+      "--ring": "222 28% 17%",
+      // Calm, legible chart palette for a white surface.
+      "--chart-1": "222 40% 42%",
+      "--chart-2": "168 42% 42%",
+      "--chart-3": "36 58% 50%",
+      "--chart-4": "262 38% 56%",
+      "--chart-5": "205 36% 52%",
+      // The only saturated colours — financial semantics.
+      "--gain": "152 52% 38%",
+      "--loss": "0 66% 48%",
+      "--sidebar-background": "0 0% 100%",
+      "--sidebar-foreground": "222 16% 32%",
+    },
+  },
   unifoliolight: {
     name: "Unifolio Dark",
     description: "Default dark navy, blue accents, balanced charts",
@@ -2968,6 +3013,9 @@ export function applyTheme(themeId) {
   });
   applyThemePaletteVariables(theme, themeId);
   root.style.setProperty('--logo-hue-base', `${theme.logoHue || 0}deg`);
+  // Expose the active theme id so CSS can opt into per-theme treatments
+  // (e.g. real Apple-style Liquid Glass surfaces). See index.css.
+  root.setAttribute('data-theme', themeId);
 }
 
 export function getThemeById(themeId) {

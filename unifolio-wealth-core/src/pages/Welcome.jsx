@@ -15,10 +15,72 @@ import MfaChallenge from '@/components/auth/MfaChallenge';
 
 const REMEMBERED_EMAIL_KEY = 'unifolio_remembered_email';
 
+// ─── Email input charset gate ──────────────────────────────────
+// Owner direction: the email field accepts only letters, numbers,
+// periods, underscores, and dashes — plus the at-sign so valid
+// addresses can be entered. Any other keystroke is silently dropped.
+// (Password field has no charset restriction — every character allowed.)
+const EMAIL_ALLOWED = /[A-Za-z0-9._\-@]/;
+function sanitizeEmailInput(raw) {
+  return String(raw || '').split('').filter(ch => EMAIL_ALLOWED.test(ch)).join('');
+}
+
+// ─── Failed-login lockout ─────────────────────────────────────
+// After 3 failed sign-in attempts within the window, block further
+// attempts for 10 minutes. State is persisted in localStorage so a
+// page refresh doesn't reset it. Per-email tracking would be easy to
+// circumvent (just type a different address), so we track at the
+// browser level — a determined attacker can clear localStorage, but
+// that buys us nothing against a basic brute-force or a frustrated
+// user mashing the wrong password.
+const LOCKOUT_KEY = 'unifolio_login_lockout_v1';
+const LOCKOUT_THRESHOLD = 3;
+const LOCKOUT_MS = 10 * 60 * 1000; // 10 minutes
+const FAIL_WINDOW_MS = 10 * 60 * 1000; // failures expire after 10 min idle
+
+function readLockoutState() {
+  try {
+    const raw = localStorage.getItem(LOCKOUT_KEY);
+    if (!raw) return { fails: 0, firstFailAt: 0, lockedUntil: 0 };
+    const parsed = JSON.parse(raw);
+    return {
+      fails: Number(parsed?.fails) || 0,
+      firstFailAt: Number(parsed?.firstFailAt) || 0,
+      lockedUntil: Number(parsed?.lockedUntil) || 0,
+    };
+  } catch {
+    return { fails: 0, firstFailAt: 0, lockedUntil: 0 };
+  }
+}
+function writeLockoutState(state) {
+  try { localStorage.setItem(LOCKOUT_KEY, JSON.stringify(state)); } catch { /* ignore */ }
+}
+function clearLockoutState() {
+  try { localStorage.removeItem(LOCKOUT_KEY); } catch { /* ignore */ }
+}
+function recordLoginFailure() {
+  const now = Date.now();
+  const cur = readLockoutState();
+  // Reset the failure counter when the user idled out of the window —
+  // a stale 2-fail count from yesterday shouldn't lock them after one
+  // bad keystroke today.
+  const stale = cur.firstFailAt && (now - cur.firstFailAt > FAIL_WINDOW_MS);
+  const fails = stale ? 1 : cur.fails + 1;
+  const firstFailAt = stale || !cur.firstFailAt ? now : cur.firstFailAt;
+  const lockedUntil = fails >= LOCKOUT_THRESHOLD ? now + LOCKOUT_MS : 0;
+  const next = { fails, firstFailAt, lockedUntil };
+  writeLockoutState(next);
+  return next;
+}
+
 export default function Welcome() {
   const navigate = useNavigate();
   const { signIn, signUp, enterDemoMode, authNotice, clearAuthNotice, sendPasswordReset, getAuthenticatorAssuranceLevel } = useAuth();
-  const { setRandomTheme, chartColors } = useTheme();
+  const { chartColors, selectedTheme } = useTheme();
+  // Decorative dark backgrounds (iridescent wash, ribbon wave) were designed
+  // for the old dark themes — on Liquid Glass they grey out the page. Skip
+  // them on the white default; non-default themes keep the dramatic intro.
+  const useDecorativeBg = selectedTheme !== 'liquidglass';
 
   const [tab, setTab] = useState('signin'); // 'signin' | 'signup' | 'forgot'
   const [forgotSent, setForgotSent] = useState(false);
@@ -37,6 +99,27 @@ export default function Welcome() {
   const [logoHovered, setLogoHovered] = useState(false);
   const [logoFlung, setLogoFlung] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
+  // Live lockout countdown — null when not locked, otherwise ms remaining.
+  // Re-read every second while locked so the UI counts down without a
+  // full refresh.
+  const [lockMsLeft, setLockMsLeft] = useState(() => {
+    const s = readLockoutState();
+    return s.lockedUntil > Date.now() ? s.lockedUntil - Date.now() : null;
+  });
+  useEffect(() => {
+    if (lockMsLeft == null) return;
+    const id = setInterval(() => {
+      const s = readLockoutState();
+      const left = s.lockedUntil - Date.now();
+      if (left <= 0) {
+        clearLockoutState();
+        setLockMsLeft(null);
+      } else {
+        setLockMsLeft(left);
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [lockMsLeft != null]);
 
   useEffect(() => {
     if (!authNotice) return;
@@ -46,7 +129,7 @@ export default function Welcome() {
   }, [authNotice]);
 
   const handleEnterDemo = () => {
-    setRandomTheme();
+    // Demo / guest users get the Liquid Glass default — no random theme.
     clearAuthNotice?.();
     enterDemoMode();
     navigate('/holdings');
@@ -55,11 +138,22 @@ export default function Welcome() {
   const handleSignIn = async (e) => {
     e?.preventDefault?.();
     if (loading) return;
+    // Hard-stop while locked out.
+    const lockState = readLockoutState();
+    if (lockState.lockedUntil > Date.now()) {
+      const min = Math.ceil((lockState.lockedUntil - Date.now()) / 60000);
+      setError(`Too many failed attempts. Try again in about ${min} minute${min === 1 ? '' : 's'}.`);
+      setLockMsLeft(lockState.lockedUntil - Date.now());
+      return;
+    }
     setError('');
     clearAuthNotice?.();
     setLoading(true);
     try {
       await signIn(email, password);
+      // Success — clear any prior failure record.
+      clearLockoutState();
+      setLockMsLeft(null);
       try {
         if (rememberMe) localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim());
         else localStorage.removeItem(REMEMBERED_EMAIL_KEY);
@@ -81,7 +175,16 @@ export default function Welcome() {
         navigate('/holdings');
       }
     } catch (err) {
-      setError(err.message || 'Sign in failed. Check your email and password.');
+      // Record the failure and surface a count-down on the third miss.
+      const next = recordLoginFailure();
+      if (next.lockedUntil) {
+        setLockMsLeft(next.lockedUntil - Date.now());
+        setError(`Too many failed attempts. Sign-in is locked for 10 minutes.`);
+      } else {
+        const remaining = LOCKOUT_THRESHOLD - next.fails;
+        const tail = remaining > 0 ? ` (${remaining} attempt${remaining === 1 ? '' : 's'} left before lockout)` : '';
+        setError((err.message || 'Sign in failed. Check your email and password.') + tail);
+      }
     } finally {
       setLoading(false);
     }
@@ -139,10 +242,12 @@ export default function Welcome() {
       className="min-h-screen bg-background text-foreground flex flex-col items-center justify-start sm:justify-center p-4 sm:p-6 pt-8 sm:pt-6 relative overflow-x-hidden overflow-y-auto"
       style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
     >
-      <LoginIridescentBackground lineColors={chartColors} />
-      <div className="absolute inset-0 z-0" style={{ opacity: 0.3, pointerEvents: 'none' }}>
-        <ThemedWaveBackground variant="ribbon" />
-      </div>
+      {useDecorativeBg && <LoginIridescentBackground lineColors={chartColors} />}
+      {useDecorativeBg && (
+        <div className="absolute inset-0 z-0" style={{ opacity: 0.3, pointerEvents: 'none' }}>
+          <ThemedWaveBackground variant="ribbon" />
+        </div>
+      )}
       <div className="hidden md:block"><LoginBackgroundWheel hovered={logoHovered} /></div>
       <LoginBrandReveal hovered={logoHovered} flung={logoFlung} />
 
@@ -218,7 +323,7 @@ export default function Welcome() {
                 type="email"
                 placeholder="Email address"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => setEmail(sanitizeEmailInput(e.target.value))}
                 required
                 className="bg-background/55 border-border/70 text-foreground placeholder:text-muted-foreground focus:border-primary/50"
               />
@@ -249,9 +354,14 @@ export default function Welcome() {
                 </button>
               </div>
               {error && <p className="text-red-400 text-xs">{error}</p>}
+              {lockMsLeft != null && (
+                <p className="text-amber-400 text-xs">
+                  Sign-in locked. Try again in {Math.floor(lockMsLeft / 60000)}m {Math.ceil((lockMsLeft % 60000) / 1000)}s.
+                </p>
+              )}
               <Button
                 type="submit"
-                disabled={loading}
+                disabled={loading || lockMsLeft != null}
                 className="w-full h-11 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
               >
                 {loading ? 'Signing in…' : 'Sign In'}
@@ -273,7 +383,7 @@ export default function Welcome() {
                 type="email"
                 placeholder="Email address"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => setEmail(sanitizeEmailInput(e.target.value))}
                 required
                 className="bg-background/55 border-border/70 text-foreground placeholder:text-muted-foreground focus:border-primary/50"
               />
@@ -334,7 +444,7 @@ export default function Welcome() {
                 type="email"
                 placeholder="Email address"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => setEmail(sanitizeEmailInput(e.target.value))}
                 required
                 className="bg-background/55 border-border/70 text-foreground placeholder:text-muted-foreground focus:border-primary/50"
               />

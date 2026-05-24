@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Clock, Plus, Upload, Trash2, Loader2, Pencil, AlertTriangle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Clock, Plus, Upload, Trash2, Loader2, Pencil, AlertTriangle, Building2, FileUp } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import ImportCenter from '@/pages/ImportCenter';
 import { formatCurrency, PnlValue } from '@/components/shared/ValueDisplay';
 import PageHeader from '@/components/shared/PageHeader';
 import { useCurrency } from '@/lib/CurrencyContext';
@@ -26,7 +27,9 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import usePersistentTableColumns from '@/hooks/usePersistentTableColumns';
+import usePlanCap from '@/hooks/usePlanCap';
 import DraggableTableHeader, { TableColumnGrip } from '@/components/shared/DraggableTableHeader';
+import PlanCapBanner from '@/components/accounts/PlanCapBanner';
 import { cn } from '@/lib/utils';
 
 const ACCOUNT_TABLE_ID = 'accounts_connected_table';
@@ -57,6 +60,20 @@ const DEFAULT_CUSTOM_ASSET_ORDER = ['asset', 'type', 'gross', 'liability', 'net'
 
 export default function Accounts() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // 'connected' = the existing accounts/custom-assets dashboard.
+  // 'add'       = the merged Import Center flow (Plaid + CSV upload).
+  // Persisted in the URL query so /import can redirect deep-link users
+  // straight into the upload step without losing the page identity.
+  const initialTab = searchParams.get('tab') === 'add' ? 'add' : 'connected';
+  const [view, setView] = useState(initialTab);
+  // Keep URL state and local state in sync when the user changes tabs.
+  const switchView = (next) => {
+    setView(next);
+    const params = new URLSearchParams(searchParams);
+    if (next === 'add') params.set('tab', 'add'); else params.delete('tab');
+    setSearchParams(params, { replace: true });
+  };
   const { convert, displayCurrency } = useCurrency();
   const { privacyMode } = usePrivacy();
   const PM = '••••••';
@@ -114,12 +131,22 @@ export default function Accounts() {
     if (!pendingDeleteAcc) return;
     setDeletingAcc(true);
     try {
+      // deleteImportedAccountData does the local tombstone synchronously,
+      // fires the server-side cleanup as void-async, AND dispatches a
+      // 'unifolio:portfolio-imported' event that PortfolioDataContext is
+      // already subscribed to (it triggers refreshPortfolioData in the
+      // background). So this whole call resolves in ~10ms and the refresh
+      // happens automatically — no need to await it here. Previously we
+      // awaited refreshPortfolioData (5 Supabase queries + market-data
+      // enrichment, 5-15s) which kept the modal spinner up the whole time
+      // and looked like an infinite hang.
       await deleteImportedAccountData(pendingDeleteAcc.id, user?.id);
-      await refreshPortfolioData?.();
     } catch (err) {
       console.error('[Accounts] delete failed:', err);
       alert(err?.message || 'Account deletion failed. Please try again.');
     } finally {
+      // Always clear modal state — even on error — so the spinner can't get
+      // stuck. The page already shows an alert with the failure reason.
       setDeletingAcc(false);
       setPendingDeleteAcc(null);
     }
@@ -171,9 +198,14 @@ export default function Accounts() {
     queryKey: ['customAssets', user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
+      // Belt-and-braces user_id filter. Supabase RLS should already scope
+      // these rows to the current user, but an explicit filter prevents
+      // accidental data leakage if RLS policies are ever weakened or
+      // migrated incorrectly.
       const { data, error } = await supabase
         .from('custom_assets')
         .select('*')
+        .eq('user_id', user.id)
         .order('created_at', { ascending: false });
       if (error) {
         console.warn('[Accounts] custom_assets fetch failed:', error.message);
@@ -293,6 +325,11 @@ export default function Accounts() {
     sum + convert(safeNumber(value.deposited) - safeNumber(value.withdrawn), currency)
   ), 0), [contributionTotals, convert, displayCurrency]);
 
+  // Plan-cap check uses the count of connected investment accounts only
+  // (custom assets are unmetered — they're rows the user types in, not
+  // institutional connections that cost us anything to maintain).
+  const planCap = usePlanCap(safeAccounts.length);
+
   const includedAssets = customAssets.filter(a => a.include_in_net_value !== false);
   const customAssetsGross = useMemo(() => includedAssets.reduce((s, a) => s + convert(a.chosen_value || 0, a.currency || 'USD'), 0), [includedAssets, convert, displayCurrency]);
   const customAssetsLiability = useMemo(() => includedAssets.reduce((s, a) => s + convert(a.liability_amount || 0, a.currency || 'USD'), 0), [includedAssets, convert, displayCurrency]);
@@ -311,19 +348,59 @@ export default function Accounts() {
     <div className="space-y-6">
       <PageHeader
         title="Accounts"
-        description="Connected accounts and custom assets"
+        description="Connect brokers, upload CSV, and manage custom assets — all in one place."
         actions={
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => navigate('/import')} className="gap-1.5">
-              <Upload className="w-3.5 h-3.5" /> Import CSV
-            </Button>
-            <Button size="sm" onClick={() => { setEditingAsset(null); setShowModal(true); }} className="gap-1.5">
-              <Plus className="w-3.5 h-3.5" /> Add Custom Asset
-            </Button>
+            {view === 'connected' ? (
+              <>
+                <Button size="sm" variant="outline" onClick={() => switchView('add')} className="gap-1.5">
+                  <Plus className="w-3.5 h-3.5" /> Add accounts
+                </Button>
+                <Button size="sm" onClick={() => { setEditingAsset(null); setShowModal(true); }} className="gap-1.5">
+                  <Plus className="w-3.5 h-3.5" /> Add Custom Asset
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => switchView('connected')} className="gap-1.5">
+                ← Back to accounts
+              </Button>
+            )}
           </div>
         }
       />
 
+      {/* Sub-nav between the two halves of the page. Render even when only
+          one tab is meaningful so the user always knows where they are. */}
+      <div className="flex items-center gap-2 border-b border-border/40">
+        <button
+          type="button"
+          onClick={() => switchView('connected')}
+          className={cn(
+            'inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors',
+            view === 'connected'
+              ? 'border-primary text-foreground'
+              : 'border-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          <Building2 className="w-3.5 h-3.5" /> Connected
+        </button>
+        <button
+          type="button"
+          onClick={() => switchView('add')}
+          className={cn(
+            'inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors',
+            view === 'add'
+              ? 'border-primary text-foreground'
+              : 'border-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          <FileUp className="w-3.5 h-3.5" /> Add accounts
+        </button>
+      </div>
+
+      {view === 'add' && <ImportCenter embedded />}
+
+      {view === 'connected' && <>
       <NetValueSummary
         investmentTotal={investmentTotal}
         customAssetsGross={customAssetsGross}
@@ -331,6 +408,8 @@ export default function Accounts() {
         customAssetsNet={customAssetsNet}
         customAssetsCount={customAssets.length}
       />
+
+      <PlanCapBanner cap={planCap} />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-card rounded-xl border border-border p-4">
@@ -573,6 +652,7 @@ export default function Accounts() {
       )}
 
       <MetalsBreakdownSection customAssets={customAssets} />
+      </>}
 
       {showModal && (
         <AssetAppraisalModal

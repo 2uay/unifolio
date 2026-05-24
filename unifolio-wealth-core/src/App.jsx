@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
-import { BrowserRouter as Router, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Route, Routes, useLocation, Navigate } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { SidebarProvider } from '@/lib/SidebarContext';
@@ -10,6 +10,7 @@ import { CurrencyProvider } from '@/lib/CurrencyContext';
 import { PrivacyProvider } from '@/lib/PrivacyContext.jsx';
 import { ResearchWindowProvider } from '@/lib/ResearchWindowContext';
 import { ThemeProvider } from '@/lib/ThemeContext';
+import { MotionProvider } from '@/lib/MotionContext';
 import { LiveDataProvider } from '@/lib/LiveDataContext';
 import { SecondaryColorsProvider } from '@/lib/SecondaryColorsContext';
 import { AccentBarsProvider } from '@/lib/AccentBarsContext';
@@ -31,8 +32,12 @@ import Insights from '@/pages/Insights';
 // import Institutions from '@/pages/Institutions';
 import Instructions from '@/pages/Instructions';
 import PrivacyAndData from '@/pages/PrivacyAndData';
-import ImportCenter from '@/pages/ImportCenter';
+// ImportCenter is rendered as a tab inside Accounts now (see /accounts route)
+// rather than as its own top-level page. The /import path redirects to it.
 import TaxReport from '@/pages/TaxReport';
+import TaxOptimizer from '@/pages/TaxOptimizer';
+import HarvestCenter from '@/pages/HarvestCenter';
+import BehavioralInsights from '@/pages/BehavioralInsights';
 import Settings from '@/pages/Settings';
 import Profile from '@/pages/Profile';
 import ProLanding from '@/pages/ProLanding';
@@ -42,6 +47,8 @@ import Welcome from '@/pages/Welcome';
 import Community from '@/pages/Community';
 import Learn from '@/pages/Learn';
 import Checkout from '@/pages/Checkout';
+import CheckoutSuccess from '@/pages/CheckoutSuccess';
+import HouseholdAccept from '@/pages/HouseholdAccept';
 
 const isProDomain = typeof window !== 'undefined' &&
   (window.location.hostname === 'unifolio.pro' || window.location.hostname === 'www.unifolio.pro');
@@ -53,7 +60,9 @@ const AuthenticatedApp = () => {
   // unifolio.pro shows the Plans/pricing page (or the Checkout flow when
   // the CTA was clicked) regardless of auth state.
   if (isProDomain) {
-    return location.pathname === '/checkout' ? <Checkout /> : <Plans />;
+    if (location.pathname === '/checkout') return <Checkout />;
+    if (location.pathname === '/checkout/success') return <CheckoutSuccess />;
+    return <Plans />;
   }
 
   // Password reset link — must be reachable without auth
@@ -91,8 +100,16 @@ const AuthenticatedApp = () => {
         <Route path="/learn" element={<Learn />} />
         <Route path="/plans" element={<Plans />} />
         <Route path="/checkout" element={<Checkout />} />
-        <Route path="/import" element={<ImportCenter />} />
+        <Route path="/checkout/success" element={<CheckoutSuccess />} />
+        <Route path="/household/accept" element={<HouseholdAccept />} />
+        {/* /import was the standalone Import Center; it now lives as a tab
+            inside /accounts. Redirect with `replace` so the back button
+            doesn't bounce the user into a 404. */}
+        <Route path="/import" element={<Navigate to="/accounts?tab=add" replace />} />
         <Route path="/tax" element={<TaxReport />} />
+        <Route path="/optimize" element={<TaxOptimizer />} />
+        <Route path="/harvest" element={<HarvestCenter />} />
+        <Route path="/behavioral" element={<BehavioralInsights />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
@@ -104,6 +121,7 @@ const AuthenticatedApp = () => {
 function App() {
   return (
     <ErrorBoundary>
+      <MotionProvider>
       <ThemeProvider>
         <SecondaryColorsProvider>
           <AccentBarsProvider>
@@ -139,6 +157,7 @@ function App() {
           </AccentBarsProvider>
         </SecondaryColorsProvider>
       </ThemeProvider>
+      </MotionProvider>
     </ErrorBoundary>
   );
 }

@@ -36,9 +36,6 @@ export const hoverClasses = {
   // Watchlist rows
   watchlistRow: 'row-hover',
 
-  // Prediction market cards
-  pmCard: 'card-hover',
-
   // Account cards
   accountCard: 'card-hover',
 

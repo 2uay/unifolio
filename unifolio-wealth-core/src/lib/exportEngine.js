@@ -3,10 +3,12 @@
 // All data export functions — CSV, JSON backup
 // ============================================================
 
+// Quote a CSV cell when it contains a comma, double-quote, or newline (incl. a
+// bare carriage return) so a value can never shift or corrupt later columns.
 function escapeCSV(val) {
   if (val == null) return '';
   const s = String(val);
-  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+  if (/[",\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;
@@ -14,7 +16,7 @@ function escapeCSV(val) {
 
 function buildCSV(headers, rows) {
   const lines = [
-    headers.join(','),
+    headers.map(escapeCSV).join(','),
     ...rows.map(row => row.map(escapeCSV).join(',')),
   ];
   return lines.join('\n');
