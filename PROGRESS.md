@@ -700,3 +700,26 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - `StockChart` lazy split: because other files (MobileResearchPopup, FloatingResearchWindow, ResearchPanel) still import StockChart statically, it bundles with those components' chunks rather than forming its own isolated chunk. The lazy pattern in HoldingDetailRow/WatchlistRow is still correct and will resolve once those other consumers are also migrated.
 - DashboardPortfolioChart intentionally excluded (visible on first render).
 - Build passes, 3 pre-existing lint errors (unchanged), 182/182 tests passing.
+
+---
+
+### 2026-05-24 — I11: Add T5008 preview step in TaxExportModal before download
+
+**Task:** I11 — Add T5008 preview step in TaxExportModal before download (IMPROVEMENTS I11, UX/correctness)
+
+**Changes:**
+- `src/components/transactions/TaxExportModal.jsx`:
+  - Added `step` state (`'configure'` | `'preview'`) and `hasPreviewedRef = useRef(false)`.
+  - Step 1 (Configure): the existing date-range picker, account selector, FX warning, TaxSummary, and disclaimer — "Preview" button replaces the direct export buttons.
+  - Step 2 (Preview): renders a T5008-specific view before download:
+    - Aggregate totals strip: Net Capital G/L, Taxable Inclusion (50%), FX Rate in use (with "est." amber badge when rate is estimated).
+    - Overflow notice when more than 200 sell rows exist (full export includes all).
+    - Scrollable table of sell-only rows: Tax Year, Ticker, ACB/Share (cost_basis / quantity), Proceeds, Realized G/L (color-coded), FX rate.
+    - "Back" button returns to step 1; "Export CSV" and "Export PDF" buttons are disabled until `hasPreviewedRef.current === true` (set on first entry to step 2 — prevents downloading without viewing the preview).
+  - Modal subtitle updates to reflect the current step.
+  - All existing T5008 format, ACB logic, FX-rate source, `buildRows`, `exportCSV`, `exportPDF` functions unchanged.
+
+**Decisions for future runs:**
+- Preview table shows sell-only rows (those with `realized_gl !== null`) since those are the T5008-relevant capital-gains transactions; buys, dividends, and interest are still included in the CSV/PDF export.
+- `hasPreviewedRef.current` is set before `setStep('preview')`, so when React re-renders on step 2 the export buttons are always enabled — the ref guards against programmatic bypasses to step 2.
+- Build passes, 3 pre-existing lint errors (unchanged), 182/182 tests passing.

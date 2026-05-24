@@ -527,7 +527,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/pages/Holdings.jsx`, `src/components/watchlist/WatchlistRow.jsx`,
   `src/components/charts/StockChart.jsx`, `src/components/charts/FullscreenChart.jsx`
 
-- [ ] **I11 — Add T5008 preview step in TaxExportModal before download (IMPROVEMENTS I11, UX/correctness).**
+- [x] **I11 — Add T5008 preview step in TaxExportModal before download (IMPROVEMENTS I11, UX/correctness).**
   `src/components/transactions/TaxExportModal.jsx` builds T5008 rows and immediately downloads
   without any preview. A user cannot catch errors (wrong ACB, missing lots, stale FX) before the
   file lands with their accountant. Fix: add a two-step flow inside the modal — step 1: "Preview"

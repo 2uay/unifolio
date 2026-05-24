@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { X, FileText, Download, FileSpreadsheet, Calendar, ChevronDown, Check, AlertTriangle, Info } from 'lucide-react';
+import React, { useState, useMemo, useRef } from 'react';
+import { X, FileText, Download, FileSpreadsheet, Calendar, ChevronDown, Check, AlertTriangle, Info, ChevronLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { useCurrency } from '@/lib/CurrencyContext';
@@ -309,6 +309,8 @@ function exportPDF(txns, dateLabel, userEmail, displayCurrency, helpers, isImpor
 
 // ─── Main Modal ───────────────────────────────────────────────────────────────
 
+const PREVIEW_MAX = 200;
+
 export default function TaxExportModal({ onClose }) {
   const { displayCurrency, fxRates } = useCurrency();
   const cadToUsd = fxRates?.cadToUsd ?? FX_CAD_USD_FALLBACK;
@@ -316,6 +318,9 @@ export default function TaxExportModal({ onClose }) {
   const { user } = useAuth();
   const { transactions, accounts, institutions, getAccount, getInstitutionForAccount, isImported } = usePortfolioData();
   const helpers = useMemo(() => ({ getAccount, getInstitutionForAccount }), [getAccount, getInstitutionForAccount]);
+
+  const [step, setStep] = useState('configure'); // 'configure' | 'preview'
+  const hasPreviewedRef = useRef(false);
 
   const [dateRangeId, setDateRangeId] = useState('ytd');
   const [customStart, setCustomStart] = useState('');
@@ -354,7 +359,24 @@ export default function TaxExportModal({ onClose }) {
     ? (customStart && customEnd ? `${customStart} to ${customEnd}` : 'Custom Range')
     : dateRange.label;
 
-  const canExport = filteredTxns.length > 0 && accountIds.length > 0;
+  const canPreview = filteredTxns.length > 0 && accountIds.length > 0;
+
+  const goToPreview = () => {
+    hasPreviewedRef.current = true;
+    setStep('preview');
+  };
+
+  // Sell rows only — the T5008-relevant transactions
+  const previewRows = useMemo(() => {
+    const allRows = buildRows(filteredTxns, helpers, isImported, cadToUsd);
+    return allRows.filter(r => r.realized_gl !== null);
+  }, [filteredTxns, helpers, isImported, cadToUsd]);
+
+  const shownPreviewRows = previewRows.slice(0, PREVIEW_MAX);
+  const overflowCount = Math.max(0, previewRows.length - PREVIEW_MAX);
+
+  const totalCapGains = previewRows.reduce((s, r) => s + (r.realized_gl ?? 0), 0);
+  const taxableInclusion = totalCapGains > 0 ? totalCapGains * 0.5 : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -370,7 +392,9 @@ export default function TaxExportModal({ onClose }) {
             </div>
             <div>
               <h2 className="text-sm font-semibold">Export for Taxes</h2>
-              <p className="text-[10px] text-muted-foreground">Generate a tax-ready transaction report</p>
+              <p className="text-[10px] text-muted-foreground">
+                {step === 'configure' ? 'Configure your export settings' : 'Review before downloading'}
+              </p>
             </div>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground">
@@ -378,154 +402,273 @@ export default function TaxExportModal({ onClose }) {
           </button>
         </div>
 
-        <div className="overflow-y-auto flex-1 px-5 py-4 space-y-5">
-          {/* Date Range */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5" /> Date Range
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {DATE_RANGE_OPTIONS.map(opt => (
-                <button
-                  key={opt.id}
-                  onClick={() => setDateRangeId(opt.id)}
-                  className={cn(
-                    'text-xs px-3 py-2 rounded-lg border text-left transition-colors',
-                    dateRangeId === opt.id
-                      ? 'border-primary bg-primary/10 text-primary font-medium'
-                      : 'border-border bg-secondary text-muted-foreground hover:text-foreground hover:border-border/80'
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            {dateRangeId === 'custom' && (
-              <div className="grid grid-cols-2 gap-2 mt-2">
-                <div>
-                  <label className="text-[10px] text-muted-foreground mb-1 block">Start Date</label>
-                  <input type="date" value={customStart} onChange={e => setCustomStart(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-border bg-secondary text-foreground focus:outline-none focus:border-primary/50" />
-                </div>
-                <div>
-                  <label className="text-[10px] text-muted-foreground mb-1 block">End Date</label>
-                  <input type="date" value={customEnd} onChange={e => setCustomEnd(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-border bg-secondary text-foreground focus:outline-none focus:border-primary/50" />
-                </div>
+        {/* ── Step 1: Configure ── */}
+        {step === 'configure' && (
+          <div className="overflow-y-auto flex-1 px-5 py-4 space-y-5">
+            {/* Date Range */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" /> Date Range
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {DATE_RANGE_OPTIONS.map(opt => (
+                  <button
+                    key={opt.id}
+                    onClick={() => setDateRangeId(opt.id)}
+                    className={cn(
+                      'text-xs px-3 py-2 rounded-lg border text-left transition-colors',
+                      dateRangeId === opt.id
+                        ? 'border-primary bg-primary/10 text-primary font-medium'
+                        : 'border-border bg-secondary text-muted-foreground hover:text-foreground hover:border-border/80'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
-            )}
-          </div>
-
-          {/* Account Selection */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Accounts</label>
-            <div className="relative">
-              <button
-                onClick={() => setAccountDropOpen(o => !o)}
-                className={cn(
-                  'w-full flex items-center justify-between text-xs px-3 py-2.5 rounded-lg border transition-colors',
-                  accountDropOpen || !selectedAccounts.includes('__all__')
-                    ? 'border-primary/50 bg-primary/10 text-primary'
-                    : 'border-border bg-secondary text-foreground hover:border-border/80'
-                )}
-              >
-                <span>{acctLabel}</span>
-                <ChevronDown className={cn('w-3.5 h-3.5 transition-transform', accountDropOpen && 'rotate-180')} />
-              </button>
-
-              {accountDropOpen && (
-                <div className="absolute top-full left-0 right-0 mt-1 z-10 bg-card border border-border rounded-xl shadow-2xl overflow-hidden">
-                  <div className="flex items-center justify-between px-3 py-2 border-b border-border/50">
-                    <button onClick={() => toggleAccount('__all__')} className="text-[11px] text-primary hover:underline">All</button>
-                    <button onClick={() => toggleAccount('__clear__')} className="text-[11px] text-muted-foreground hover:text-foreground">Clear</button>
+              {dateRangeId === 'custom' && (
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  <div>
+                    <label className="text-[10px] text-muted-foreground mb-1 block">Start Date</label>
+                    <input type="date" value={customStart} onChange={e => setCustomStart(e.target.value)}
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-border bg-secondary text-foreground focus:outline-none focus:border-primary/50" />
                   </div>
-                  <div className="max-h-52 overflow-y-auto py-1">
-                    <p className="px-3 pt-1.5 pb-0.5 text-[9px] uppercase tracking-widest text-muted-foreground/50">Groups</p>
-                    {groups.map(g => (
-                      <button key={g.id} onClick={() => toggleAccount(g.id)}
-                        className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs hover:bg-secondary transition-colors text-left">
-                        <span className={cn('w-3.5 h-3.5 rounded border flex items-center justify-center flex-shrink-0',
-                          selectedAccounts.includes(g.id) ? 'bg-primary border-primary' : 'border-border')}>
-                          {selectedAccounts.includes(g.id) && <Check className="w-2.5 h-2.5 text-white" />}
-                        </span>
-                        <span className={selectedAccounts.includes(g.id) ? 'text-foreground font-medium' : 'text-muted-foreground'}>{g.label}</span>
-                      </button>
-                    ))}
-                    <p className="px-3 pt-2.5 pb-0.5 text-[9px] uppercase tracking-widest text-muted-foreground/50">Individual</p>
-                    {individuals.map(a => (
-                      <button key={a.id} onClick={() => toggleAccount(a.id)}
-                        className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs hover:bg-secondary transition-colors text-left">
-                        <span className={cn('w-3.5 h-3.5 rounded border flex items-center justify-center flex-shrink-0',
-                          selectedAccounts.includes(a.id) ? 'bg-primary border-primary' : 'border-border')}>
-                          {selectedAccounts.includes(a.id) && <Check className="w-2.5 h-2.5 text-white" />}
-                        </span>
-                        <span className={selectedAccounts.includes(a.id) ? 'text-foreground font-medium' : 'text-muted-foreground'}>{a.label}</span>
-                      </button>
-                    ))}
+                  <div>
+                    <label className="text-[10px] text-muted-foreground mb-1 block">End Date</label>
+                    <input type="date" value={customEnd} onChange={e => setCustomEnd(e.target.value)}
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-border bg-secondary text-foreground focus:outline-none focus:border-primary/50" />
                   </div>
                 </div>
               )}
             </div>
-          </div>
 
-          {/* FX rate warning */}
-          {!fxIsLive && (
-            <div className="flex items-center gap-1.5 text-[10px] text-amber-400 rounded-lg bg-amber-400/10 border border-amber-400/20 px-3 py-2">
-              <AlertTriangle className="w-3 h-3 flex-shrink-0" />
-              Using estimated FX rate — live rate unavailable. CAD/USD equivalent values may not be accurate.
+            {/* Account Selection */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Accounts</label>
+              <div className="relative">
+                <button
+                  onClick={() => setAccountDropOpen(o => !o)}
+                  className={cn(
+                    'w-full flex items-center justify-between text-xs px-3 py-2.5 rounded-lg border transition-colors',
+                    accountDropOpen || !selectedAccounts.includes('__all__')
+                      ? 'border-primary/50 bg-primary/10 text-primary'
+                      : 'border-border bg-secondary text-foreground hover:border-border/80'
+                  )}
+                >
+                  <span>{acctLabel}</span>
+                  <ChevronDown className={cn('w-3.5 h-3.5 transition-transform', accountDropOpen && 'rotate-180')} />
+                </button>
+
+                {accountDropOpen && (
+                  <div className="absolute top-full left-0 right-0 mt-1 z-10 bg-card border border-border rounded-xl shadow-2xl overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-2 border-b border-border/50">
+                      <button onClick={() => toggleAccount('__all__')} className="text-[11px] text-primary hover:underline">All</button>
+                      <button onClick={() => toggleAccount('__clear__')} className="text-[11px] text-muted-foreground hover:text-foreground">Clear</button>
+                    </div>
+                    <div className="max-h-52 overflow-y-auto py-1">
+                      <p className="px-3 pt-1.5 pb-0.5 text-[9px] uppercase tracking-widest text-muted-foreground/50">Groups</p>
+                      {groups.map(g => (
+                        <button key={g.id} onClick={() => toggleAccount(g.id)}
+                          className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs hover:bg-secondary transition-colors text-left">
+                          <span className={cn('w-3.5 h-3.5 rounded border flex items-center justify-center flex-shrink-0',
+                            selectedAccounts.includes(g.id) ? 'bg-primary border-primary' : 'border-border')}>
+                            {selectedAccounts.includes(g.id) && <Check className="w-2.5 h-2.5 text-white" />}
+                          </span>
+                          <span className={selectedAccounts.includes(g.id) ? 'text-foreground font-medium' : 'text-muted-foreground'}>{g.label}</span>
+                        </button>
+                      ))}
+                      <p className="px-3 pt-2.5 pb-0.5 text-[9px] uppercase tracking-widest text-muted-foreground/50">Individual</p>
+                      {individuals.map(a => (
+                        <button key={a.id} onClick={() => toggleAccount(a.id)}
+                          className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs hover:bg-secondary transition-colors text-left">
+                          <span className={cn('w-3.5 h-3.5 rounded border flex items-center justify-center flex-shrink-0',
+                            selectedAccounts.includes(a.id) ? 'bg-primary border-primary' : 'border-border')}>
+                            {selectedAccounts.includes(a.id) && <Check className="w-2.5 h-2.5 text-white" />}
+                          </span>
+                          <span className={selectedAccounts.includes(a.id) ? 'text-foreground font-medium' : 'text-muted-foreground'}>{a.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
-          )}
 
-          {/* Summary Preview */}
-          <TaxSummary
-            txns={filteredTxns}
-            accountIds={accountIds}
-            dateRange={dateRange}
-            customStart={customStart}
-            customEnd={customEnd}
-            accounts={accounts}
-            helpers={helpers}
-            isImported={isImported}
-            cadToUsd={cadToUsd}
-          />
+            {/* FX rate warning */}
+            {!fxIsLive && (
+              <div className="flex items-center gap-1.5 text-[10px] text-amber-400 rounded-lg bg-amber-400/10 border border-amber-400/20 px-3 py-2">
+                <AlertTriangle className="w-3 h-3 flex-shrink-0" />
+                Using estimated FX rate — live rate unavailable. CAD/USD equivalent values may not be accurate.
+              </div>
+            )}
 
-          {/* Disclaimer */}
-          <div className="flex items-start gap-2 text-[10px] text-muted-foreground/70 rounded-lg bg-secondary/30 px-3 py-2.5">
-            <Info className="w-3 h-3 flex-shrink-0 mt-0.5" />
-            <span>This report is for informational purposes only and should be reviewed with a qualified tax professional.</span>
+            {/* Summary Preview */}
+            <TaxSummary
+              txns={filteredTxns}
+              accountIds={accountIds}
+              dateRange={dateRange}
+              customStart={customStart}
+              customEnd={customEnd}
+              accounts={accounts}
+              helpers={helpers}
+              isImported={isImported}
+              cadToUsd={cadToUsd}
+            />
+
+            {/* Disclaimer */}
+            <div className="flex items-start gap-2 text-[10px] text-muted-foreground/70 rounded-lg bg-secondary/30 px-3 py-2.5">
+              <Info className="w-3 h-3 flex-shrink-0 mt-0.5" />
+              <span>This report is for informational purposes only and should be reviewed with a qualified tax professional.</span>
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* Footer actions */}
-        <div className="flex items-center gap-2 px-5 py-4 border-t border-border bg-secondary/20 flex-shrink-0">
-          <Button variant="outline" size="sm" onClick={onClose} className="mr-auto">Cancel</Button>
+        {/* ── Step 2: Preview ── */}
+        {step === 'preview' && (
+          <div className="overflow-y-auto flex-1 px-5 py-4 space-y-4">
+            {/* Aggregate totals */}
+            <div className="grid grid-cols-3 gap-3 rounded-xl border border-border bg-secondary/20 p-4">
+              <div className="space-y-0.5">
+                <p className="text-[10px] text-muted-foreground">Net Capital G/L</p>
+                <p className={cn('text-sm font-mono font-semibold',
+                  totalCapGains >= 0 ? 'text-emerald-400' : 'text-red-400'
+                )}>
+                  {formatCurrency(totalCapGains)}
+                </p>
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-[10px] text-muted-foreground">Taxable Inclusion (50%)</p>
+                <p className="text-sm font-mono font-semibold text-foreground">
+                  {taxableInclusion > 0 ? formatCurrency(taxableInclusion) : '—'}
+                </p>
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-[10px] text-muted-foreground">FX Rate (CAD/USD)</p>
+                <p className="text-sm font-mono font-semibold text-foreground">
+                  {cadToUsd.toFixed(4)}
+                  {!fxIsLive && <span className="ml-1 text-amber-400 text-[9px]">est.</span>}
+                </p>
+              </div>
+            </div>
 
-          {!canExport && (
-            <span className="text-xs text-muted-foreground">
-              {accountIds.length === 0 ? 'No accounts selected' : 'No transactions in range'}
-            </span>
-          )}
+            {/* Overflow notice */}
+            {overflowCount > 0 && (
+              <div className="flex items-center gap-1.5 text-[10px] text-amber-400">
+                <AlertTriangle className="w-3 h-3 flex-shrink-0" />
+                Showing {PREVIEW_MAX} of {previewRows.length} sale rows — the full export includes all.
+              </div>
+            )}
 
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!canExport}
-            onClick={() => exportCSV(filteredTxns, dateLabel, user?.email, helpers, isImported, cadToUsd)}
-            className="gap-1.5"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            CSV
-          </Button>
-          <Button
-            size="sm"
-            disabled={!canExport}
-            onClick={() => exportPDF(filteredTxns, dateLabel, user?.email, displayCurrency, helpers, isImported, cadToUsd)}
-            className="gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" />
-            PDF
-          </Button>
-        </div>
+            {/* T5008 rows table */}
+            {shownPreviewRows.length === 0 ? (
+              <div className="rounded-lg bg-secondary/40 border border-border p-6 text-center text-xs text-muted-foreground">
+                No realized sales in this selection.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-border">
+                <table className="w-full text-xs min-w-[480px]">
+                  <thead>
+                    <tr className="border-b border-border bg-secondary/40">
+                      <th className="text-left px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Year</th>
+                      <th className="text-left px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Ticker</th>
+                      <th className="text-right px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">ACB/Share</th>
+                      <th className="text-right px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Proceeds</th>
+                      <th className="text-right px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Realized G/L</th>
+                      <th className="text-right px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">FX</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shownPreviewRows.map((r, i) => {
+                      const acbPerShare = typeof r.cost_basis === 'number' && r.quantity > 0
+                        ? r.cost_basis / r.quantity
+                        : null;
+                      const taxYear = r.date ? r.date.slice(0, 4) : '—';
+                      return (
+                        <tr key={i} className={cn('border-b border-border/50 last:border-0',
+                          i % 2 === 0 ? '' : 'bg-secondary/20'
+                        )}>
+                          <td className="px-3 py-2 text-muted-foreground">{taxYear}</td>
+                          <td className="px-3 py-2 font-mono font-semibold">{r.ticker}</td>
+                          <td className="px-3 py-2 text-right font-mono">
+                            {acbPerShare !== null ? formatCurrency(acbPerShare) : '—'}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono">
+                            {typeof r.proceeds === 'number' ? formatCurrency(r.proceeds) : '—'}
+                          </td>
+                          <td className={cn('px-3 py-2 text-right font-mono',
+                            r.realized_gl >= 0 ? 'text-emerald-400' : 'text-red-400'
+                          )}>
+                            {formatCurrency(r.realized_gl)}
+                          </td>
+                          <td className="px-3 py-2 text-right text-muted-foreground font-mono">{r.exchange_rate}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Disclaimer */}
+            <div className="flex items-start gap-2 text-[10px] text-muted-foreground/70 rounded-lg bg-secondary/30 px-3 py-2.5">
+              <Info className="w-3 h-3 flex-shrink-0 mt-0.5" />
+              <span>This report is for informational purposes only and should be reviewed with a qualified tax professional.</span>
+            </div>
+          </div>
+        )}
+
+        {/* ── Footer: Configure step ── */}
+        {step === 'configure' && (
+          <div className="flex items-center gap-2 px-5 py-4 border-t border-border bg-secondary/20 flex-shrink-0">
+            <Button variant="outline" size="sm" onClick={onClose} className="mr-auto">Cancel</Button>
+
+            {!canPreview && (
+              <span className="text-xs text-muted-foreground">
+                {accountIds.length === 0 ? 'No accounts selected' : 'No transactions in range'}
+              </span>
+            )}
+
+            <Button
+              size="sm"
+              disabled={!canPreview}
+              onClick={goToPreview}
+              className="gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Preview
+            </Button>
+          </div>
+        )}
+
+        {/* ── Footer: Preview step ── */}
+        {step === 'preview' && (
+          <div className="flex items-center gap-2 px-5 py-4 border-t border-border bg-secondary/20 flex-shrink-0">
+            <Button variant="outline" size="sm" onClick={() => setStep('configure')} className="gap-1.5 mr-auto">
+              <ChevronLeft className="w-3.5 h-3.5" />
+              Back
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!hasPreviewedRef.current}
+              onClick={() => exportCSV(filteredTxns, dateLabel, user?.email, helpers, isImported, cadToUsd)}
+              className="gap-1.5"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              CSV
+            </Button>
+            <Button
+              size="sm"
+              disabled={!hasPreviewedRef.current}
+              onClick={() => exportPDF(filteredTxns, dateLabel, user?.email, displayCurrency, helpers, isImported, cadToUsd)}
+              className="gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              PDF
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
