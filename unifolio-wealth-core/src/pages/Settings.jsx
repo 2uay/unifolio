@@ -11,7 +11,8 @@ import { useCurrency } from '@/lib/CurrencyContext';
 import { getCurrencyRates, FX_PROVIDER, FX_IS_SAMPLE } from '@/lib/exchangeRates';
 import { useAuth } from '@/lib/AuthContext';
 import { useLiveData } from '@/lib/LiveDataContext';
-import { useAccentBars } from '@/lib/AccentBarsContext';
+// Accent Bars setting removed — feature was not wired to visible UI.
+// import { useAccentBars } from '@/lib/AccentBarsContext';
 import { useMotion } from '@/lib/MotionContext';
 import Avatar from '@/components/shared/Avatar';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
@@ -26,7 +27,7 @@ export default function Settings() {
   const { accounts, holdings, transactions, institutions, getInstitution } = usePortfolioData();
   const { user, fullName, logout, sendPasswordReset, isAuthenticated } = useAuth();
   const { liveDataEnabled, setLiveDataEnabled } = useLiveData();
-  const { accentBarsEnabled, toggleAccentBars } = useAccentBars();
+  // const { accentBarsEnabled, toggleAccentBars } = useAccentBars();
   const { lowMotion, setLowMotion } = useMotion();
   const [excludedAccounts, setExcludedAccounts] = useState([]);
   const [emailAlerts, setEmailAlerts] = useState(true);
@@ -119,13 +120,6 @@ export default function Settings() {
            <Palette className="w-3 h-3 sm:w-4 sm:h-4" /> Themes
          </div>
          <ThemeSelector />
-         <div className="flex items-center justify-between rounded-lg border border-border/50 bg-secondary/20 px-3 py-2">
-           <div>
-             <p className="text-sm font-medium">Accent Bars</p>
-             <p className="text-xs text-muted-foreground">Theme-aware accent lines around the app shell.</p>
-           </div>
-           <ThemedSwitch checked={accentBarsEnabled} onCheckedChange={toggleAccentBars} />
-         </div>
          <div className="flex items-center justify-between rounded-lg border border-border/50 bg-secondary/20 px-3 py-2">
            <div>
              <p className="text-sm font-medium">Custom Cursor</p>

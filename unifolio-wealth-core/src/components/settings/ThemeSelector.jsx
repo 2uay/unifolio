@@ -313,14 +313,6 @@ export default function ThemeSelector() {
              <Check className="w-3 h-3" /> Set as Default
            </Button>
           </div>
-          <Button
-           onClick={handleResetToDefault}
-           size="sm"
-           variant="outline"
-           className="w-full text-xs gap-1.5"
-          >
-           <RotateCcw className="w-3 h-3" /> Reset to Default Theme
-          </Button>
           </div>
           </div>
           );

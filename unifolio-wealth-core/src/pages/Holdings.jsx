@@ -1250,7 +1250,15 @@ export default function Holdings() {
                       onClick={() => toggleExpandedId(h.id)}
                     >
                       {visibleColumns.map(colId => (
-                        <td key={`${h.id}-${colId}`} className={compressTable ? 'px-1.5 py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2'}>
+                        // whitespace-nowrap + truncate at the cell level so
+                        // long display values (long company names, multi-
+                        // word ticker variants like "META CDR") never wrap
+                        // to a second line. Every row in the Holdings table
+                        // is the same height regardless of cell contents.
+                        <td key={`${h.id}-${colId}`} className={cn(
+                          'whitespace-nowrap',
+                          compressTable ? 'px-1.5 py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2',
+                        )}>
                           {renderColumnValue(h, colId, acc, inst, nativeCurrency, convertedMarketValue, convertedAcctTotal, unrealizedAmt, unrealizedPct, dailyPct, sparkArr, lp, changePct, changeAmt)}
                         </td>
                       ))}
