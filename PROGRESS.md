@@ -500,3 +500,23 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 **Decisions for future runs:**
 - All three packages confirmed to have zero imports in `src/` and `api/`.
 - Build passes, 0 lint errors, 139/139 tests passing.
+
+---
+
+### 2026-05-24 — B5: Surface Plaid reconnect errors in the Accounts page
+
+**Task:** B5 — Surface Plaid reconnect errors in Accounts.jsx (BUG-AUDIT B5, UX/reliability)
+
+**Root cause:** `PlaidReconnectButton` was rendered without an `onError` prop (`onError?.()` was undefined), so every failure — link-token fetch error, network error, Plaid Link exit, post-reconnect sync error — silently no-oped with the button returning to idle and no user feedback.
+
+**Changes:**
+- `src/pages/Accounts.jsx`:
+  - Added `const [reconnectErrors, setReconnectErrors] = useState({})` — map of `instId` → error string.
+  - Passed `onError={(msg) => setReconnectErrors(prev => ({ ...prev, [instId]: msg }))}` to `PlaidReconnectButton`.
+  - In `onReconnected`, clear the error for that institution before refreshing data.
+  - Added a red error banner below the amber attention panel that renders `reconnectErrors[instId]` when non-empty.
+
+**Decisions for future runs:**
+- No changes to `PlaidReconnectButton` internals — the prop was already wired inside it; only the caller was missing.
+- The error banner is dismissed automatically on successful reconnect (cleared in `onReconnected`); it persists on retry attempts so the user can see the last failure.
+- Build passes, 0 lint errors, 139/139 tests passing.

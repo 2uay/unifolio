@@ -243,6 +243,7 @@ export default function Accounts() {
   ];
   const [editingAccountTypeId, setEditingAccountTypeId] = useState(null);
   const [savingAccountTypeId, setSavingAccountTypeId] = useState(null);
+  const [reconnectErrors, setReconnectErrors] = useState({});
   const handleAccountTypeChange = async (accountId, newType) => {
     setSavingAccountTypeId(accountId);
     setEditingAccountTypeId(null);
@@ -413,8 +414,20 @@ export default function Accounts() {
                 </div>
                 <PlaidReconnectButton
                   itemId={plaidItem.item_id}
-                  onReconnected={() => { refreshPortfolioData?.(); refreshPlaidItems?.(); }}
+                  onReconnected={() => {
+                    setReconnectErrors(prev => { const n = { ...prev }; delete n[instId]; return n; });
+                    refreshPortfolioData?.();
+                    refreshPlaidItems?.();
+                  }}
+                  onError={(msg) => setReconnectErrors(prev => ({ ...prev, [instId]: msg }))}
                 />
+              </div>
+            )}
+
+            {reconnectErrors[instId] && (
+              <div className="flex items-start gap-2 border-b border-red-500/30 bg-red-500/10 px-4 py-3 text-red-300">
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                <p className="text-xs">{reconnectErrors[instId]}</p>
               </div>
             )}
 

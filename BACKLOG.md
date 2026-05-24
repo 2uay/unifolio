@@ -438,7 +438,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 7 — Correctness, UX & Reliability (replenish batch 2026-05-24)
 
-- [ ] **B5 — Surface Plaid reconnect errors in the Accounts page (BUG-AUDIT B5, UX/reliability).**
+- [x] **B5 — Surface Plaid reconnect errors in the Accounts page (BUG-AUDIT B5, UX/reliability).**
   `src/pages/Accounts.jsx` renders `<PlaidReconnectButton itemId=... onReconnected=.../>` with
   no `onError` prop. `PlaidReconnectButton` reports every failure (link-token fetch error, network
   error, Plaid Link exit, post-reconnect sync error) exclusively through `onError?.()` — which is
