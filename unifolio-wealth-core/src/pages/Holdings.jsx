@@ -556,6 +556,7 @@ export default function Holdings() {
         case 'realizedGainContrib': aVal = safeNumber(a._realizedGainContribution); bVal = safeNumber(b._realizedGainContribution); break;
         case 'pctPortfolio': aVal = safeNumber(a._portfolioWeight); bVal = safeNumber(b._portfolioWeight); break;
         case 'pctAccount': aVal = safeNumber(a._accountWeight); bVal = safeNumber(b._accountWeight); break;
+        case 'pctAssetClass': aVal = safeNumber(a._assetClassWeight); bVal = safeNumber(b._assetClassWeight); break;
         case 'currency': aVal = a.currency ?? ''; bVal = b.currency ?? ''; break;
         case 'assetClass': aVal = (a.asset_class ?? a.assetClass ?? ''); bVal = (b.asset_class ?? b.assetClass ?? ''); break;
         case 'sector': aVal = a.sector ?? ''; bVal = b.sector ?? ''; break;
@@ -578,14 +579,36 @@ export default function Holdings() {
     });
   }, [enrichedForHeatmap, effectiveAccountFilter, effectiveInstitutionFilter, effectiveAssetClassFilter, effectiveCurrencyFilter, sortField, sortDir]);
 
-  // Stack same-ticker holdings across accounts when toggle is on
+  // Stack same-ticker holdings across accounts when toggle is on.
+  // After stacking, enrich every row with `_assetClassWeight` (% of its
+  // asset-class total in display currency) so the pctAssetClass column
+  // can render a real number instead of "N/A".
   const displayHoldings = useMemo(() => {
-    if (!stackAssets) return filteredCurrent;
-    let stacked = stackHoldings(filteredCurrent, { getAccount, getInstitutionForAccount });
-    if (stackCDRs) {
-      stacked = stackCDRGroups(stacked, { convert, displayCurrency, getAccount, getInstitutionForAccount });
+    let rows = filteredCurrent;
+    if (stackAssets) {
+      rows = stackHoldings(rows, { getAccount, getInstitutionForAccount });
+      if (stackCDRs) {
+        rows = stackCDRGroups(rows, { convert, displayCurrency, getAccount, getInstitutionForAccount });
+      }
     }
-    return stacked;
+    // Sum market value per asset class (in display currency) so each
+    // row can compute its share. Skip rows without a positive value to
+    // avoid pulling the denominator down with 0-quantity ghosts.
+    const classTotals = {};
+    rows.forEach(h => {
+      const cls = h.asset_class ?? h.assetClass ?? 'Other';
+      const mv = convert(safeNumber(h.market_value ?? h.marketValue ?? 0), h.currency || 'USD');
+      if (mv > 0) classTotals[cls] = (classTotals[cls] || 0) + mv;
+    });
+    return rows.map(h => {
+      const cls = h.asset_class ?? h.assetClass ?? 'Other';
+      const mv = convert(safeNumber(h.market_value ?? h.marketValue ?? 0), h.currency || 'USD');
+      const total = classTotals[cls];
+      return {
+        ...h,
+        _assetClassWeight: total > 0 ? (mv / total) * 100 : 0,
+      };
+    });
   }, [filteredCurrent, stackAssets, stackCDRs, convert, displayCurrency, getAccount, getInstitutionForAccount]);
 
   const compressTable = visibleColumns.length >= 9;
@@ -973,8 +996,10 @@ export default function Holdings() {
         }
         return <span className="text-right font-mono tabular-nums">{formatCurrency(cPrimary)}</span>;
       }
-      case 'pctAssetClass':
-        return <span className="text-right font-mono tabular-nums text-muted-foreground">N/A</span>;
+      case 'pctAssetClass': {
+        const w = safeNumber(h._assetClassWeight);
+        return <span className="text-right font-mono tabular-nums">{w > 0 ? `${w.toFixed(2)}%` : '—'}</span>;
+      }
       case 'currency':
         return <span className="text-xs font-mono">{nativeCurrency}</span>;
       case 'assetClass':
