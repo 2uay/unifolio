@@ -435,3 +435,68 @@ This is the queue the `/next-task` command works through. Run it on a loop
   sidebar and topbar intact. Wrap each `<Route element={...}>` (or each page's top-level
   return) in `<PageErrorBoundary>`. The root `ErrorBoundary` stays as a last resort.
   **Files:** new `src/components/shared/PageErrorBoundary.jsx`, `src/App.jsx`
+
+## Tier 7 — Correctness, UX & Reliability (replenish batch 2026-05-24)
+
+- [ ] **B5 — Surface Plaid reconnect errors in the Accounts page (BUG-AUDIT B5, UX/reliability).**
+  `src/pages/Accounts.jsx` renders `<PlaidReconnectButton itemId=... onReconnected=.../>` with
+  no `onError` prop. `PlaidReconnectButton` reports every failure (link-token fetch error, network
+  error, Plaid Link exit, post-reconnect sync error) exclusively through `onError?.()` — which is
+  undefined so every failure silently no-ops. The user sees the button return to idle with zero
+  feedback after a failed reconnect. Fix: add per-institution error state inside
+  `Object.entries(grouped).map(...)` in Accounts.jsx; pass an `onError` handler to
+  `PlaidReconnectButton` that sets it; render the error message near the affected institution card.
+  No change to PlaidReconnectButton internals — just wire the prop that already exists.
+  **Files:** `src/pages/Accounts.jsx` (~line 390), `src/components/plaid/PlaidReconnectButton.jsx`
+
+- [ ] **R6 — Fix stackHoldings cross-currency grouping key (CALC-AUDIT R6, MEDIUM).**
+  `src/lib/stackingEngine.js` — `stackHoldings` groups by `asset_id || security_key || ticker || name`
+  (lowercased). The `ticker`/`name` fallback can group the same symbol held in different currencies
+  (e.g. a US listing and a CAD-quoted version) into one row whose financials are summed with no FX
+  conversion — violating HOLDINGS_MATH §13. Fix: restrict the grouping key so it always includes
+  the holding's `currency` when falling back to `ticker` or `name` (append `|${currency}` to the
+  key in those branches). This prevents cross-currency merges without touching the common case
+  (same ticker, same currency, same `asset_id`). Add a unit test for the ticker+currency grouping.
+  **Files:** `src/lib/stackingEngine.js` (groupKey derivation), `test/stackingEngine.test.js`
+
+- [ ] **R8 — Fix unifiedAssetEngine daily-P/L % denominator (CALC-AUDIT R8, LOW).**
+  `src/lib/unifiedAssetEngine.js` — `calculateUnifiedPortfolioMetrics` computes
+  `totalDailyPnlPercent = totalDailyPnl / portfolioValue * 100`, dividing by today's value.
+  HOLDINGS_MATH §10 requires `daily_pnl / value_yesterday`. Fix: change the denominator to
+  `portfolioValue - totalDailyPnl` (yesterday's portfolio value, consistent with
+  `portfolioEngine.js` and `stackingEngine.js` which both use this formula).
+  **Files:** `src/lib/unifiedAssetEngine.js` (`calculateUnifiedPortfolioMetrics` function)
+
+- [ ] **I03 — Add file-size and cell-value validation to CSV import (IMPROVEMENTS I03, security/robustness).**
+  `src/lib/csvParser.js` loads the entire CSV file into memory with no size cap and no cell-level
+  validation. A 100 MB CSV can OOM the browser tab; a malformed ticker field can poison the
+  holdings store silently. Fix: (1) In `src/pages/ImportCenter.jsx` drag-drop/file-input handler,
+  reject files > 20 MB before parsing — show an inline error. (2) In `csvParser.js`
+  `parseCSVText()`, after column mapping, validate each data row: ticker must be ≤ 20 chars and
+  match `/^[A-Z0-9.\-]+$/i`; quantity must be a finite number; date fields must be ISO-parseable
+  (or blank). Collect row-level validation errors in a `warnings[]` array instead of throwing;
+  return them alongside the parsed data so the import review UI can surface them. Do not silently
+  drop invalid rows — include them with a flag so the user can decide.
+  **Files:** `src/pages/ImportCenter.jsx` (file handler ~line 150), `src/lib/csvParser.js`
+
+- [ ] **I06 — Surface live-data freshness indicator in Dashboard/Holdings topbar (IMPROVEMENTS I06, UX).**
+  `src/lib/LiveDataContext.jsx` already tracks `apiLastFetched` (a timestamp updated on each price
+  fetch), but this value is never exposed to the UI. Users have no way to tell if prices are stale
+  after a tab has been backgrounded for hours. Fix: expose `apiLastFetched` from `LiveDataContext`
+  (add it to the context value). In `src/components/layout/Topbar.jsx` (or wherever the currency/
+  privacy toggles live), render a "Last updated X min ago" badge — using a relative-time formatter
+  that re-ticks every minute. Change the badge color to amber when data is > 15 min old. Add a
+  manual refresh icon-button that calls `refreshLiveData` (already exposed from the context) to
+  trigger an immediate update. Keep the badge hidden when live data is disabled.
+  **Files:** `src/lib/LiveDataContext.jsx`, `src/components/layout/Topbar.jsx` (or Sidebar area)
+
+- [ ] **I24 — Write unit tests for csvParser.js IBKR + Wealthsimple paths (IMPROVEMENTS I24, correctness).**
+  `src/lib/csvParser.js` is 1,874 lines and the entry point for all imported portfolio data, but has
+  zero test coverage. A regression in column mapping silently corrupts every portfolio loaded from
+  CSV. Fix: add `test/csvParser.test.js` (or `src/lib/__tests__/csvParser.test.js`) with
+  embedded minimal fixture strings (no external files) for IBKR and Wealthsimple formats. Tests
+  must cover: column auto-mapping (correct header detection), currency derivation (security currency
+  never inherits account currency per T00/T00c fixes), dotted ticker handling (`.TO` tickers are
+  NOT filtered from `buildRealizedPositionsFromTrades` per C2 fix), duplicate-row deduplication,
+  and at least one buy+sell pair producing the expected FIFO realized P/L.
+  **Files:** `src/lib/csvParser.js`, new `test/csvParser.test.js`
