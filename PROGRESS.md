@@ -520,3 +520,24 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - No changes to `PlaidReconnectButton` internals — the prop was already wired inside it; only the caller was missing.
 - The error banner is dismissed automatically on successful reconnect (cleared in `onReconnected`); it persists on retry attempts so the user can see the last failure.
 - Build passes, 0 lint errors, 139/139 tests passing.
+
+---
+
+### 2026-05-24 — R6: Fix stackHoldings cross-currency grouping key
+
+**Task:** R6 — Fix stackHoldings cross-currency grouping key (CALC-AUDIT R6, MEDIUM)
+
+**Findings:** The `stackingEngine.js` fix (appending `|${currency}` to the ticker/name fallback key) was already applied in a prior run. The missing deliverable was the unit test.
+
+**Changes:**
+- `test/stackingEngine.test.js` (new): 6 unit tests covering:
+  - Same ticker in different currencies is NOT merged (the CALC-AUDIT R6 invariant).
+  - Same ticker+currency across multiple accounts IS merged.
+  - `asset_id`-based grouping still works correctly.
+  - `name+currency` fallback groups correctly and keeps currencies separate.
+  - Single-holding passthrough sets `_isStacked: false`.
+  - Aggregated daily P/L and unrealized gain sum correctly.
+
+**Decisions for future runs:**
+- The `stackingEngine.js` code change was already complete; only the test was added in this run.
+- Build passes, 0 lint errors, 145/145 tests passing.

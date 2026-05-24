@@ -449,7 +449,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   No change to PlaidReconnectButton internals — just wire the prop that already exists.
   **Files:** `src/pages/Accounts.jsx` (~line 390), `src/components/plaid/PlaidReconnectButton.jsx`
 
-- [ ] **R6 — Fix stackHoldings cross-currency grouping key (CALC-AUDIT R6, MEDIUM).**
+- [x] **R6 — Fix stackHoldings cross-currency grouping key (CALC-AUDIT R6, MEDIUM).**
   `src/lib/stackingEngine.js` — `stackHoldings` groups by `asset_id || security_key || ticker || name`
   (lowercased). The `ticker`/`name` fallback can group the same symbol held in different currencies
   (e.g. a US listing and a CAD-quoted version) into one row whose financials are summed with no FX
