@@ -467,7 +467,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   `portfolioEngine.js` and `stackingEngine.js` which both use this formula).
   **Files:** `src/lib/unifiedAssetEngine.js` (`calculateUnifiedPortfolioMetrics` function)
 
-- [ ] **I03 — Add file-size and cell-value validation to CSV import (IMPROVEMENTS I03, security/robustness).**
+- [x] **I03 — Add file-size and cell-value validation to CSV import (IMPROVEMENTS I03, security/robustness).**
   `src/lib/csvParser.js` loads the entire CSV file into memory with no size cap and no cell-level
   validation. A 100 MB CSV can OOM the browser tab; a malformed ticker field can poison the
   holdings store silently. Fix: (1) In `src/pages/ImportCenter.jsx` drag-drop/file-input handler,

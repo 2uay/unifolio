@@ -251,6 +251,11 @@ function UploadStep({ onParsed }) {
         setError('Please upload only CSV, TSV, or TXT files. Excel (.xlsx) support coming soon.');
         return;
       }
+      const oversized = files.filter(file => file.size > 20 * 1024 * 1024);
+      if (oversized.length) {
+        setError(`File too large: ${oversized[0].name} exceeds the 20 MB limit. Split the file or remove unused rows.`);
+        return;
+      }
       const parsedFiles = await Promise.all(files.map(async (file) => {
         const text = await file.text();
         return { ...parseFile(text, file.name), filename: file.name, fileSize: file.size };
@@ -530,11 +535,12 @@ function applyAccountResolutions(parsed, resolutions) {
 
 
 function MapPreviewStep({ parsed, onUpdateMap, onNext, onBack }) {
-  const { broker, headers, columnMap, valid, errors, isHoldings, filename, isSectioned, importBundle } = parsed;
+  const { broker, headers, columnMap, valid, errors, warnings, isHoldings, filename, isSectioned, importBundle } = parsed;
   const brokerInfo = BROKER_LABELS[broker] || BROKER_LABELS.generic;
   const [previewTab, setPreviewTab] = useState('holdings');
   const sourceFiles = parsed.sourceFiles || importBundle?.sourceFiles || [];
   const reconciliationWarnings = parsed.reconciliationWarnings || importBundle?.reconciliationWarnings || [];
+  const rowWarnings = warnings || [];
 
   const openHoldings = importBundle?.openHoldings || importBundle?.positions || valid;
   const realizedPositions = importBundle?.realizedPositions || [];
@@ -589,6 +595,7 @@ function MapPreviewStep({ parsed, onUpdateMap, onNext, onBack }) {
         </div>
         <div className="flex gap-3 text-xs text-muted-foreground">
           <span className="text-emerald-400 font-medium">{valid.length} rows ready</span>
+          {rowWarnings.length > 0 && <span className="text-amber-400 font-medium">{rowWarnings.length} warnings</span>}
           {errors.length > 0 && <span className="text-red-400 font-medium">{errors.length} errors</span>}
         </div>
       </div>
@@ -621,6 +628,18 @@ function MapPreviewStep({ parsed, onUpdateMap, onNext, onBack }) {
                 <p className="text-[10px] text-primary mt-1">{file.rowCount} rows · {file.errorCount || 0} issues</p>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {rowWarnings.length > 0 && (
+        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+          <p className="text-xs font-semibold text-amber-300 mb-2">Row validation warnings — rows are included; review before importing</p>
+          <div className="space-y-1">
+            {rowWarnings.slice(0, 8).map((w, index) => (
+              <p key={index} className="text-[11px] text-amber-200/80">Row {w.rowIndex}{w.ticker ? ` (${w.ticker})` : ''}: {w.messages.join('; ')}</p>
+            ))}
+            {rowWarnings.length > 8 && <p className="text-[11px] text-muted-foreground">+{rowWarnings.length - 8} more</p>}
           </div>
         </div>
       )}

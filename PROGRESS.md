@@ -557,3 +557,27 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 **Decisions for future runs:**
 - The build was broken due to a missing export introduced during the merge of origin/main into claude/autodev. Adding `simulateProbabilityMovement` restores the broken import.
 - Build passes, 0 lint errors, 145/145 tests passing.
+
+---
+
+### 2026-05-24 — I03: Add file-size and cell-value validation to CSV import
+
+**Task:** I03 — Add file-size and cell-value validation to CSV import (IMPROVEMENTS I03, security/robustness)
+
+**Changes:**
+- `src/pages/ImportCenter.jsx` (processFiles):
+  - Added a 20 MB per-file size gate before reading file text. Any file exceeding the limit triggers an inline error: "File too large: [name] exceeds the 20 MB limit. Split the file or remove unused rows." The check runs after the file-type check and before `file.text()` is called.
+- `src/lib/csvParser.js`:
+  - Added `TICKER_RE = /^[A-Z0-9.\-]+$/i` constant for ticker format validation.
+  - `parseRows`: added a `warnings[]` array. For each data row, checks (1) ticker: length > 20 chars or fails `TICKER_RE` → `rowWarnings`; (2) quantity: non-empty but not `isFinite` → `rowWarnings`. Rows with warnings are still included in `valid` with a `_warnings: [...]` property. Warnings are collected in a top-level `warnings[]` return value (`{ rowIndex, ticker, messages }`). Return signature changed from `{ valid, errors }` to `{ valid, errors, warnings }`.
+  - `parseHoldingsRows`: same ticker and quantity validation with same `warnings[]` return value.
+  - `parseFile`: destructures `warnings` from both parse functions; returns `warnings: warnings || []` alongside existing fields. IBKR sectioned reports and Wealthsimple reports don't pass through these paths so their warnings default to `[]`.
+- `src/pages/ImportCenter.jsx` (MapPreviewStep):
+  - Destructures `warnings` from `parsed`; aliases as `rowWarnings`.
+  - Row count badge: shows amber "N warnings" count alongside green "N rows ready" and red "N errors".
+  - Added a new amber warning panel listing up to 8 row-level warnings by row number and ticker, with overflow count. Text: "Row validation warnings — rows are included; review before importing."
+
+**Decisions for future runs:**
+- The existing `errors` path (rows with hard parse errors like invalid dates) is unchanged. The new `warnings` path is additive — valid-but-suspicious rows remain in `valid` with the flag.
+- 3 pre-existing lint errors in untouched files (Sidebar.jsx, DashboardPortfolioChart.jsx, PortfolioChart.jsx) — not introduced here.
+- Build passes, 0 new lint errors, 145/145 tests passing.

@@ -341,9 +341,12 @@ function parseDate(s) {
   return null;
 }
 
+const TICKER_RE = /^[A-Z0-9.\-]+$/i;
+
 export function parseRows(rows, headers, columnMap) {
   const valid = [];
   const errors = [];
+  const warnings = [];
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -367,6 +370,14 @@ export function parseRows(rows, headers, columnMap) {
     // Skip completely empty meaningful rows
     if (!ticker && !rawDate && quantity === 0) continue;
 
+    const rowWarnings = [];
+    if (ticker && (ticker.length > 20 || !TICKER_RE.test(ticker))) {
+      rowWarnings.push(`Unusual ticker format: "${ticker}"`);
+    }
+    if (rawQty && !Number.isFinite(quantity)) {
+      rowWarnings.push(`Non-numeric quantity: "${rawQty}"`);
+    }
+
     const record = {
       date: date || rawDate,
       type,
@@ -386,7 +397,10 @@ export function parseRows(rows, headers, columnMap) {
       proceeds: parseNum(getCell(row, columnMap, 'proceeds')),
       realizedGL: parseNum(getCell(row, columnMap, 'realizedGL')),
       notes: getCell(row, columnMap, 'notes') || '',
+      ...(rowWarnings.length > 0 ? { _warnings: rowWarnings } : {}),
     };
+
+    if (rowWarnings.length > 0) warnings.push({ rowIndex: i + 1, ticker, messages: rowWarnings });
 
     if (rowErrors.length > 0) {
       errors.push({ rowIndex: i, row: record, errors: rowErrors });
@@ -395,7 +409,7 @@ export function parseRows(rows, headers, columnMap) {
     }
   }
 
-  return { valid, errors };
+  return { valid, errors, warnings };
 }
 
 // ─── HOLDINGS PARSING ─────────────────────────────────────────
@@ -403,6 +417,7 @@ export function parseRows(rows, headers, columnMap) {
 export function parseHoldingsRows(rows, headers, columnMap) {
   const valid = [];
   const errors = [];
+  const warnings = [];
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -423,6 +438,15 @@ export function parseHoldingsRows(rows, headers, columnMap) {
       errors.push({ rowIndex: i, errors: ['Missing ticker'] });
       continue;
     }
+
+    const rowWarnings = [];
+    if (ticker.length > 20 || !TICKER_RE.test(ticker)) {
+      rowWarnings.push(`Unusual ticker format: "${ticker}"`);
+    }
+    if (rawQty && !Number.isFinite(quantity)) {
+      rowWarnings.push(`Non-numeric quantity: "${rawQty}"`);
+    }
+    if (rowWarnings.length > 0) warnings.push({ rowIndex: i + 1, ticker, messages: rowWarnings });
 
     // A holding's currency is the security's native currency: take the broker's
     // per-security currency column, else derive it from the listing exchange.
@@ -450,10 +474,11 @@ export function parseHoldingsRows(rows, headers, columnMap) {
       account: getCell(row, columnMap, 'account') || '',
       accountType: getCell(row, columnMap, 'accountType') || '',
       institution: getCell(row, columnMap, 'institution') || '',
+      ...(rowWarnings.length > 0 ? { _warnings: rowWarnings } : {}),
     }));
   }
 
-  return { valid, errors };
+  return { valid, errors, warnings };
 }
 
 // ─── IBKR FLEX SECTIONED REPORT PARSING ──────────────────────
@@ -2009,14 +2034,14 @@ export function parseFile(text, filename) {
   const columnMap = autoMapColumns(headers, broker);
   const isHoldings = broker === 'unifolio_holdings' || (filename || '').toLowerCase().includes('holding') || (filename || '').toLowerCase().includes('position');
 
-  let valid, errors;
+  let valid, errors, warnings;
   if (isHoldings) {
-    ({ valid, errors } = parseHoldingsRows(dataRows, headers, columnMap));
+    ({ valid, errors, warnings } = parseHoldingsRows(dataRows, headers, columnMap));
   } else {
-    ({ valid, errors } = parseRows(dataRows, headers, columnMap));
+    ({ valid, errors, warnings } = parseRows(dataRows, headers, columnMap));
   }
 
-  return { broker, headers, rawRows: dataRows, columnMap, valid, errors, isHoldings, headerRowIndex };
+  return { broker, headers, rawRows: dataRows, columnMap, valid, errors, warnings: warnings || [], isHoldings, headerRowIndex };
 }
 
 // ─── BROKER DISPLAY NAMES ─────────────────────────────────────
