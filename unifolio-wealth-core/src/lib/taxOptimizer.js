@@ -119,6 +119,11 @@ export function calcAssetLocationOpportunities({
   const hasRRSP = ownedClasses.has('rrsp_like');
   const hasTFSA = ownedClasses.has('tfsa_like');
   const hasTaxable = ownedClasses.has('taxable');
+  // FHSA is treated as tfsa_like by the classifier (tax-free growth +
+  // tax-free withdrawal for first home), but we also surface a
+  // FHSA-specific recommendation when the user has one — growth in
+  // FHSA is the optimal placement during the 15-year window.
+  const hasFHSA = (accounts || []).some(a => (a.account_type ?? a.type) === 'FHSA');
 
   const recommendations = [];
 
@@ -186,6 +191,113 @@ export function calcAssetLocationOpportunities({
             rationale: `Interest income ($${income.annualDividend.toFixed(0)}/yr) is fully taxed at your marginal rate (${(marginalTaxRate * 100).toFixed(0)}%) when held in a non-registered account. Sheltering it eliminates the tax.`,
             action: `Hold fixed-income (bonds, GICs, HISA ETFs) inside ${hasTFSA ? 'TFSA' : 'RRSP'} first; keep growth equities in non-registered to use the lower capital-gains rate.`,
             caveat: 'TFSA contribution room is needed. RRSP contribution gets a deduction at your marginal rate.',
+          });
+        }
+      }
+
+      // RULE 4: Growth equity in NON-REGISTERED → move INTO TFSA/FHSA.
+      // The bidirectional case the owner asked for: surface "this stock
+      // should be IN your TFSA" when it's currently sitting in taxable.
+      // Growth = low dividend yield (<0.5%/yr); capital gains tax in
+      // non-reg is ~25% × marginal at realization; TFSA = 0% forever.
+      if (
+        currentClass === 'taxable'
+        && income.isGrowth
+        && !income.isFixedIncome
+        && (hasTFSA || hasFHSA)
+      ) {
+        // Conservative estimate: expected long-run equity return ~7%/yr,
+        // half realized eventually, taxed at 50% inclusion × marginalRate.
+        // Per-year deferred-tax savings on the unrealized gain.
+        const expectedAnnualReturn = income.marketValueNative * 0.07;
+        const annualSavings = expectedAnnualReturn * 0.5 * marginalTaxRate;
+        if (annualSavings >= 25 && income.marketValueNative >= 1000) {
+          const targetAccount = hasFHSA ? 'FHSA' : 'TFSA';
+          recommendations.push({
+            id: `loc-tax-growth-${holding.id || ticker}`,
+            kind: 'asset_location',
+            severity: annualSavings >= 200 ? 'high' : 'medium',
+            ticker,
+            holdingId: holding.id,
+            name: holding.name || holding.asset_name || ticker,
+            fromAccount: acct.account_name || currentType,
+            fromAccountId: acct.id,
+            toAccountType: targetAccount,
+            estimatedAnnualSavings: annualSavings,
+            estimatedAnnualSavingsCurrency: income.dividendCurrency,
+            rationale: `${ticker} pays little/no dividend (${(income.estimatedYield * 100).toFixed(2)}% yield) so the tax burden is almost entirely on the eventual capital gain. Inside a ${targetAccount} that gain is tax-free; in your current account it'll be taxed at ~${(marginalTaxRate * 50).toFixed(0)}% of marginal at sale.`,
+            action: `Move ${ticker} into your ${targetAccount} on your next contribution opportunity. ${hasFHSA ? 'FHSA fills first if you intend to buy a home in 15 years.' : 'TFSA gains never get taxed, even at withdrawal.'}`,
+            caveat: `Need ${targetAccount} contribution room. In-kind transfers from non-reg to ${targetAccount} are a deemed sale — capital gain triggers immediately, but capital LOSSES are denied. Only do this when sitting on a gain or near break-even.`,
+          });
+        }
+      }
+
+      // RULE 5: REIT or income-trust in NON-REGISTERED → move to RRSP/TFSA.
+      // REIT distributions are typically taxed as ordinary income (return
+      // of capital + other-than-eligible-dividends mix) and don't qualify
+      // for the dividend tax credit. Sheltering eliminates that drag.
+      const isReit = /^(VNQ|REM|XRE|ZRE|VRE|RIT|VRP|REZ|MORT)/i.test(ticker)
+        || String(holding.sector || '').toLowerCase().includes('real estate');
+      if (
+        currentClass === 'taxable'
+        && isReit
+        && income.annualDividend > 0
+        && (hasTFSA || hasRRSP)
+      ) {
+        // Average effective tax drag on REIT distributions ≈ 70% of marginal
+        // (mostly fully-taxable income, sometimes partial ROC reduces ACB).
+        const annualSavings = income.annualDividend * marginalTaxRate * 0.7;
+        if (annualSavings >= 25) {
+          const target = hasTFSA ? 'TFSA' : 'RRSP';
+          recommendations.push({
+            id: `loc-tax-reit-${holding.id || ticker}`,
+            kind: 'asset_location',
+            severity: 'high',
+            ticker,
+            holdingId: holding.id,
+            name: holding.name || holding.asset_name || ticker,
+            fromAccount: acct.account_name || currentType,
+            fromAccountId: acct.id,
+            toAccountType: target,
+            estimatedAnnualSavings: annualSavings,
+            estimatedAnnualSavingsCurrency: income.dividendCurrency,
+            rationale: `REIT distributions are taxed as ordinary income (not eligible dividends) — no dividend tax credit applies. At your marginal rate that's ~${(marginalTaxRate * 100).toFixed(0)}% on the cash distribution you receive.`,
+            action: `Move ${ticker} into your ${target}. REITs are the canonical "shelter first" holding for Canadian investors.`,
+            caveat: target === 'TFSA' ? 'Check that the REIT pays in CAD — US REITs in TFSA still suffer the 15% US withholding (RRSP is better for US REITs).' : 'Inside RRSP all distributions compound tax-deferred.',
+          });
+        }
+      }
+
+      // RULE 6: Pure growth in RRSP → consider TFSA instead. Both shelter
+      // gains; TFSA wins on withdrawal (RRSP withdrawals taxed as income).
+      // Only fire when TFSA exists and the holding is high-growth low-yield.
+      if (
+        currentClass === 'rrsp_like'
+        && currentType !== 'RESP' // RESP has the CESG grant; keep growth there
+        && income.isGrowth
+        && !income.isFixedIncome
+        && hasTFSA
+      ) {
+        // Soft signal — savings here are on withdrawal-time tax, hard to
+        // estimate annually. Use 1% of position value as a placeholder so
+        // it sorts below the harder-saving rules.
+        const annualSavings = income.marketValueNative * 0.01;
+        if (annualSavings >= 50 && income.marketValueNative >= 5000) {
+          recommendations.push({
+            id: `loc-rrsp-growth-${holding.id || ticker}`,
+            kind: 'asset_location',
+            severity: 'medium',
+            ticker,
+            holdingId: holding.id,
+            name: holding.name || holding.asset_name || ticker,
+            fromAccount: acct.account_name || currentType,
+            fromAccountId: acct.id,
+            toAccountType: 'TFSA',
+            estimatedAnnualSavings: annualSavings,
+            estimatedAnnualSavingsCurrency: income.dividendCurrency,
+            rationale: `${ticker} is low-dividend growth. Both RRSP and TFSA shelter gains, but RRSP withdrawals are taxed as income at withdrawal — TFSA isn't. For decades-long growth holdings, TFSA wins on withdrawal-time tax.`,
+            action: `Prefer TFSA over RRSP for growth equities going forward. RRSP is best for higher-marginal-rate-now-than-later situations and US-dividend payers.`,
+            caveat: 'Use TFSA room first if available; otherwise the RRSP placement is still fine — this is a "where to put NEW money" optimization more than a "move existing".',
           });
         }
       }
