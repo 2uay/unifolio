@@ -90,7 +90,7 @@ function AllocationChart({ data, title, colors, privacyMode }) {
         </div>
         <div className="space-y-1.5 flex-1 min-w-0 max-h-32 overflow-y-auto">
           {data.map((item, i) => (
-            <div key={item.name} className="flex items-center justify-between gap-2">
+            <div key={`${item.name}-${i}`} className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: colors[i % colors.length] }} />
                 <span className="truncate text-muted-foreground text-[11px]">{item.name || 'Unknown'}</span>

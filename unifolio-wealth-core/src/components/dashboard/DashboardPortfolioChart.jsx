@@ -157,8 +157,11 @@ export default function DashboardPortfolioChart() {
     [allSnapshots, period, customFrom, customTo]
   );
 
+  // Benchmarks only make sense against a rebased % return — a raw-$ index
+  // line vs the portfolio is unreadable (different scales). Only fetch +
+  // draw them in % mode.
   useEffect(() => {
-    if (activeBenchmarks.length === 0 || baseSnapshots.length === 0) {
+    if (viewMode !== 'pct' || activeBenchmarks.length === 0 || baseSnapshots.length === 0) {
       setBenchmarkStatus({});
       return;
     }
@@ -181,7 +184,7 @@ export default function DashboardPortfolioChart() {
       });
 
     return () => { cancelled = true; };
-  }, [activeBenchmarks, baseSnapshots.length]);
+  }, [activeBenchmarks, baseSnapshots.length, viewMode]);
 
   const chartData = useMemo(() => {
     const dates = baseSnapshots.map(snap => snap.date);
@@ -201,13 +204,27 @@ export default function DashboardPortfolioChart() {
 
   const displayData = useMemo(() => {
     if (viewMode === 'dollar') return chartData;
-    const startRow = chartData[0] || {};
+    // Per-key first-non-null base + null-passthrough — see the same fix
+    // in PortfolioChart.jsx. Without this, missing benchmark points get
+    // coerced to 0 → become -100% in the percent rebase → Recharts
+    // draws a dead line at -100 that crushes the y-axis and makes every
+    // other line look broken.
+    const baseByKey = {};
+    chartData.forEach(row => {
+      Object.keys(row).forEach(k => {
+        if (k === 'date' || baseByKey[k] != null) return;
+        const v = safeNumber(row[k], null);
+        if (v != null && v !== 0) baseByKey[k] = v;
+      });
+    });
     return chartData.map(row => {
       const out = { date: row.date };
       Object.keys(row).forEach(k => {
         if (k === 'date') return;
-        const base = safeNumber(startRow[k], 1) || 1;
-        out[k] = parseFloat((safeDivide(safeNumber(row[k]) - base, base) * 100).toFixed(3));
+        const base = baseByKey[k];
+        const raw = safeNumber(row[k], null);
+        if (raw == null || base == null || base === 0) { out[k] = null; return; }
+        out[k] = parseFloat(((raw - base) / base * 100).toFixed(3));
       });
       return out;
     });
@@ -224,7 +241,7 @@ export default function DashboardPortfolioChart() {
     return viewMode === 'pct' ? [val.toFixed(2) + '%', label] : [formatCurrency(val), label];
   };
 
-  const lineKeys = ['portfolio', ...activeBenchmarks];
+  const lineKeys = ['portfolio', ...(viewMode === 'pct' ? activeBenchmarks : [])];
   const portfolioColor = chartColors[0] || '#3b82f6';
   const benchmarkColors = Object.fromEntries(BENCHMARKS.map((b, i) => [b.id, chartColors[(i + 1) % chartColors.length] || b.color]));
   const lineColors = { portfolio: portfolioColor, ...benchmarkColors };
@@ -243,7 +260,7 @@ export default function DashboardPortfolioChart() {
               <span className="hidden sm:inline">Sample FX rate</span>
             </span>
           )}
-          {activeBenchmarks.length > 0 && (
+          {viewMode === 'pct' && activeBenchmarks.length > 0 && (
             <span className={cn(
               'flex items-center gap-1 text-[10px]',
               Object.values(benchmarkStatus).includes('fallback') ? 'text-amber-400/80' : 'text-emerald-400/80'
@@ -268,7 +285,9 @@ export default function DashboardPortfolioChart() {
               className={cn('px-3 py-1.5 transition-colors', viewMode === 'pct' ? 'bg-primary text-white' : 'bg-secondary text-muted-foreground hover:text-foreground')}
             >% Return</button>
           </div>
-          <BenchmarksDropdown activeBenchmarks={activeBenchmarks} onToggle={toggleBenchmark} benchmarkColors={benchmarkColors} />
+          {viewMode === 'pct' && (
+            <BenchmarksDropdown activeBenchmarks={activeBenchmarks} onToggle={toggleBenchmark} benchmarkColors={benchmarkColors} />
+          )}
         </div>
       </div>
 
@@ -360,6 +379,7 @@ export default function DashboardPortfolioChart() {
                 strokeWidth={key === 'portfolio' ? 2 : 1.5}
                 dot={false}
                 strokeDasharray={key === 'portfolio' ? undefined : '4 2'}
+                connectNulls
               />
             ))}
           </LineChart>
@@ -372,7 +392,7 @@ export default function DashboardPortfolioChart() {
           <div className="w-4 h-0.5 rounded" style={{ backgroundColor: portfolioColor }} />
           <span className="text-muted-foreground">Portfolio</span>
         </div>
-        {activeBenchmarks.map(id => {
+        {viewMode === 'pct' && activeBenchmarks.map(id => {
           const b = BENCHMARKS.find(x => x.id === id);
           return b ? (
             <div key={id} className="flex items-center gap-1.5">

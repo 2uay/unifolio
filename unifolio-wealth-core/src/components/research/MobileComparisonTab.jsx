@@ -167,7 +167,7 @@ export default function MobileComparisonTab({ initialTicker }) {
       <div className="space-y-2">
         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Performance</p>
         {currentPrices.map((item, i) => (
-          <div key={item.ticker} className="flex items-center justify-between px-3 py-2 rounded-lg bg-secondary/30 border border-border">
+          <div key={`${item.ticker}-${i}`} className="flex items-center justify-between px-3 py-2 rounded-lg bg-secondary/30 border border-border">
             <div className="flex items-center gap-2 min-w-0">
               <div
                 className="w-2.5 h-2.5 rounded-full flex-shrink-0"

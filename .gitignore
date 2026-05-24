@@ -10,8 +10,10 @@ unifolio-wealth-core/CLAUDE.md
 unifolio-wealth-core/EXPENDITURES.md
 unifolio-wealth-core/UNIFOLIO_STRATEGIC_MASTER_DOCUMENT*
 
-# Agent worktrees (created by background task isolation)
-.claude/worktrees/
+# Claude Code agent worktrees + local state (.claude/ ignores worktrees
+# subdir and any other local agent state). Kept broader than the prior
+# .claude/worktrees/ rule so .claude/local/* and similar are caught too.
+.claude/
 
 # Generated proposal PDF preview — the HTML in proposal/ is the source of truth
 proposal/*.pdf

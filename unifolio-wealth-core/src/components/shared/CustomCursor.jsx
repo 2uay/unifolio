@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import UnifolioWheelLogo from '@/components/shared/UnifolioWheelLogo';
+import { useMotion } from '@/lib/MotionContext';
 
 const SIZE = 12;
 const HALF = SIZE / 2;
@@ -14,6 +15,7 @@ function readCursorPref() {
 export default function CustomCursor() {
   const cursorRef = useRef(null);
   const [enabled, setEnabled] = useState(readCursorPref);
+  const { lowMotion } = useMotion();
 
   useEffect(() => {
     const onPrefChange = () => setEnabled(readCursorPref());
@@ -23,7 +25,7 @@ export default function CustomCursor() {
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || lowMotion) return;
     if (typeof window === 'undefined') return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     if (window.matchMedia('(pointer: coarse)').matches) return;
@@ -91,9 +93,9 @@ export default function CustomCursor() {
       document.removeEventListener('pointerdown', onDown);
       window.removeEventListener('blur', onLeave);
     };
-  }, [enabled]);
+  }, [enabled, lowMotion]);
 
-  if (!enabled) return null;
+  if (!enabled || lowMotion) return null;
 
   return (
     <div

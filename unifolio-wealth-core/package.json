@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "screenshot": "node scripts/capture-pages.mjs",
+    "ui:tour": "node scripts/visual-tour.mjs",
     "policies:pdf": "node scripts/policies-to-pdf.mjs",
     "plaid:smoke": "node scripts/plaid-sandbox-smoke.mjs"
   },

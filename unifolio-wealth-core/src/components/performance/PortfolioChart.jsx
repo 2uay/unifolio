@@ -259,10 +259,11 @@ export default function PortfolioChart() {
     setActiveBenchmarks(prev => prev.filter(id => validBenchmarkIds.has(id)));
   }, [validBenchmarkIds]);
 
-  // Fetch real candle data when benchmarks are enabled
+  // Fetch real candle data when benchmarks are enabled — only in % mode,
+  // where a rebased comparison against the portfolio is meaningful.
   useEffect(() => {
     const enabledBenchmarks = activeBenchmarks.filter(id => validBenchmarkIds.has(id));
-    if (enabledBenchmarks.length === 0 || !hasChartData) {
+    if (viewMode !== 'pct' || enabledBenchmarks.length === 0 || !hasChartData) {
       setBenchmarkStatus({});
       return;
     }
@@ -285,7 +286,7 @@ export default function PortfolioChart() {
       });
 
     return () => { cancelled = true; };
-  }, [activeBenchmarks, days, hasChartData, validBenchmarkIds]);
+  }, [activeBenchmarks, days, hasChartData, validBenchmarkIds, viewMode]);
 
   const chartData = useMemo(() => {
     const dates = baseSnapshots.map(snap => snap.date);
@@ -309,15 +310,34 @@ export default function PortfolioChart() {
     });
   }, [baseSnapshots, activeBenchmarks, activeAccountIds, selectedAccounts, accountSnapshotMap, realBenchmarkSeries]);
 
+  // Benchmarks are only meaningful as a % comparison — a raw-$ index line vs
+  // the portfolio is unreadable (different scales). The Benchmarks dropdown +
+  // lines are shown only in % mode.
   const displayData = useMemo(() => {
     if (viewMode === 'dollar') return chartData;
-    const startRow = chartData[0] || {};
+    // First-non-null per key — a benchmark whose series only starts mid-window
+    // shouldn't be rebased to the portfolio's start date (would skew the %).
+    // Find the first usable value PER KEY independently.
+    const baseByKey = {};
+    chartData.forEach(row => {
+      Object.keys(row).forEach(k => {
+        if (k === 'date' || baseByKey[k] != null) return;
+        const v = safeNumber(row[k], null);
+        if (v != null && v !== 0) baseByKey[k] = v;
+      });
+    });
     return chartData.map(row => {
       const out = { date: row.date };
       Object.keys(row).forEach(k => {
         if (k === 'date') return;
-        const base = safeNumber(startRow[k], 1) || 1;
-        out[k] = parseFloat((safeDivide(safeNumber(row[k]) - base, base) * 100).toFixed(3));
+        const base = baseByKey[k];
+        const raw = safeNumber(row[k], null);
+        // Critical: null in → null out. The old code coerced null to 0,
+        // which then computed (0 - base) / base × 100 = -100% for every
+        // missing point — Recharts rendered a dead line at -100 that
+        // dragged the y-axis and made every other benchmark look broken.
+        if (raw == null || base == null || base === 0) { out[k] = null; return; }
+        out[k] = parseFloat(((raw - base) / base * 100).toFixed(3));
       });
       return out;
     });
@@ -348,7 +368,7 @@ export default function PortfolioChart() {
     return viewMode === 'pct' ? [val.toFixed(2) + '%', label] : [formatCurrency(val), label];
   };
 
-  const lineKeys = ['portfolio', ...activeBenchmarks.filter(id => validBenchmarkIds.has(id))];
+  const lineKeys = ['portfolio', ...(viewMode === 'pct' ? activeBenchmarks.filter(id => validBenchmarkIds.has(id)) : [])];
   const benchmarkColors = Object.fromEntries(BENCHMARKS.map((b, i) => [b.id, chartColors[(i + 1) % chartColors.length] || b.color]));
   const lineColors = { portfolio: chartColors[0] || 'hsl(var(--primary))', ...benchmarkColors };
   const xInterval = Math.floor(displayData.length / 6);
@@ -366,7 +386,7 @@ export default function PortfolioChart() {
               <span className="hidden sm:inline">Uses latest available FX rate</span>
             </span>
           )}
-          {activeBenchmarks.length > 0 && (
+          {viewMode === 'pct' && activeBenchmarks.length > 0 && (
             <span className={cn(
               'flex items-center gap-1 text-[10px]',
               Object.values(benchmarkStatus).includes('fallback') ? 'text-amber-400/80' : 'text-emerald-400/80'
@@ -407,7 +427,9 @@ export default function PortfolioChart() {
           accounts={safeAccounts}
           institutions={safeInstitutions}
         />
-        <BenchmarksDropdown activeBenchmarks={activeBenchmarks} onToggle={toggleBenchmark} benchmarkColors={benchmarkColors} />
+        {viewMode === 'pct' && (
+          <BenchmarksDropdown activeBenchmarks={activeBenchmarks} onToggle={toggleBenchmark} benchmarkColors={benchmarkColors} />
+        )}
       </div>
 
       {/* Chart */}
@@ -427,7 +449,8 @@ export default function PortfolioChart() {
               {lineKeys.map(key => (
                 <Line key={key} type="monotone" dataKey={key} stroke={lineColors[key] || 'hsl(var(--muted-foreground))'}
                   strokeWidth={key === 'portfolio' ? 2 : 1.5} dot={false}
-                  strokeDasharray={key === 'portfolio' ? undefined : '4 2'} />
+                  strokeDasharray={key === 'portfolio' ? undefined : '4 2'}
+                  connectNulls />
               ))}
             </LineChart>
           </ResponsiveContainer>
@@ -440,7 +463,7 @@ export default function PortfolioChart() {
           <div className="w-4 h-0.5 rounded bg-primary" />
           <span className="text-muted-foreground">Portfolio</span>
         </div>
-        {activeBenchmarks.map(id => {
+        {viewMode === 'pct' && activeBenchmarks.map(id => {
           const b = BENCHMARKS.find(x => x.id === id);
           return b ? (
             <div key={id} className="flex items-center gap-1.5">

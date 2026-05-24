@@ -17,8 +17,6 @@ export {
   holdings,
   portfolioSnapshots,
   rawHoldings,
-  predictionMarketAccounts,
-  predictionMarketPositions,
   DATA_IS_SAMPLE,
   SAMPLE_DATA_LABEL,
 

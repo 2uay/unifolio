@@ -15,17 +15,22 @@ export default function TickerWithStar({
   const isStarred = isStar(ticker);
 
   return (
-    <div className={cn('inline-flex items-center gap-1', className)}>
-      <span>{ticker}</span>
+    <div className={cn('inline-flex items-center gap-1 whitespace-nowrap', className)}>
+      {/* whitespace-nowrap so tickers with embedded spaces like
+          "LLY CDR" / "META CDR" / "BRK B" never wrap to a second line.
+          Every Holdings row must be the same height regardless of ticker
+          format — wrapping was making CDR rows visually taller than
+          their neighbours. */}
+      <span className="whitespace-nowrap">{ticker}</span>
       {interactive ? (
-        <StarIcon 
+        <StarIcon
           isStarred={isStarred}
           onClick={onStarClick}
           className={starClassName}
           interactive
         />
       ) : (
-        <StarIcon 
+        <StarIcon
           isStarred={isStarred}
           className={starClassName}
           interactive={false}

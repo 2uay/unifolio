@@ -79,7 +79,10 @@ export const ALL_INDICATORS = [
 
 export const DEFAULT_LAYOUT = {
   range: '1M',
-  chartType: 'area',
+  // Default to candlesticks per owner direction — OHLCV view is more
+  // informative than area, and we no longer ever render simulated data
+  // so the wicks/bodies are always meaningful.
+  chartType: 'candle',
   interval: '1d',
   activeIndicators: [],
   compareLines: [],
@@ -108,6 +111,12 @@ export function loadChartLayout() {
 }
 
 // ─── OHLCV Data Generation ────────────────────────────────────────────
+//
+// SYNTHETIC, NOT REAL. Used ONLY by the demo-mode sample bundle so
+// signed-out tours have something to render. Real charts go through
+// `fetchStockCandles` in src/lib/stockApi.js → /api/chart (Yahoo with
+// Stooq fallback). DO NOT call this from any signed-in/imported-data
+// code path — the user has explicitly said real data only.
 
 export function generateOHLC(basePrice, seed, points) {
   const rng = (s) => {
