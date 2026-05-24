@@ -7,6 +7,7 @@ import { safeNumber, safeDivide } from '@/lib/safeNum';
 import PageHeader from '@/components/shared/PageHeader';
 import { cn } from '@/lib/utils';
 import { calcSectorDrift, SPY_WEIGHTS, XIC_WEIGHTS } from '@/lib/benchmarkSectorWeights';
+import { stackHoldings } from '@/lib/stackingEngine';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
@@ -149,12 +150,20 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
 export default function Insights() {
   const { privacyMode } = usePrivacy();
   const { convert, displayCurrency } = useCurrency();
-  const { accounts, holdings, portfolioSnapshots, isEmptyPortfolio } = usePortfolioData();
+  const { accounts, holdings, portfolioSnapshots, isEmptyPortfolio, getAccount, getInstitutionForAccount } = usePortfolioData();
   const [search, setSearch] = useState('');
   const [selectedEtf, setSelectedEtf] = useState(null);
 
   const allAccountIds = useMemo(() => accounts.filter(a => a.included_in_portfolio !== false && !a.excluded).map(a => a.id), [accounts]);
-  const activeHoldings = useMemo(() => holdings.filter(h => h.quantity > 0 && allAccountIds.includes(h.account_id ?? h.accountId)), [holdings, allAccountIds]);
+  // Stack by ticker across accounts (NOT CDR groups — VOO and VFV.TO
+  // stay separate). The Insights page reasons about one security at a
+  // time, so an ETF held in 3 accounts should count as one position,
+  // not three. Per owner direction: every non-Holdings page treats
+  // multi-account holdings as a single stacked row.
+  const activeHoldings = useMemo(() => {
+    const live = holdings.filter(h => h.quantity > 0 && allAccountIds.includes(h.account_id ?? h.accountId));
+    return stackHoldings(live, { getAccount, getInstitutionForAccount });
+  }, [holdings, allAccountIds, getAccount, getInstitutionForAccount]);
 
   const { totalValue, cashTotal } = useMemo(() => {
     let tv = 0, ct = 0;

@@ -12,6 +12,7 @@ import { useTheme } from '@/lib/ThemeContext';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { useLiveData } from '@/lib/LiveDataContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
+import { stackHoldings } from '@/lib/stackingEngine';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 
 export default function Dashboard() {
@@ -23,6 +24,12 @@ export default function Dashboard() {
   const PM = '••••••';
 
   const allAccountIds = useMemo(() => accounts.filter((a) => a.included_in_portfolio !== false && !a.excluded).map((a) => a.id), [accounts]);
+  // Per-account rows for the live-data mapping below. After live values
+  // are applied, we stack-by-ticker for everything Dashboard renders so
+  // the same security held in 3 accounts counts as one position in the
+  // sector pie, the top-movers list, the unique-tickers metric, etc.
+  // (Stack CDRs stays OFF — VOO and VFV.TO remain separate per owner
+  // direction; Holdings is the only page that lets you toggle that.)
   const baseActiveHoldings = useMemo(() => holdings.filter((h) => h.quantity > 0 && allAccountIds.includes(h.account_id ?? h.accountId)), [holdings, allAccountIds]);
 
   // Register all tickers
@@ -32,8 +39,9 @@ export default function Dashboard() {
     });
   }, [registerTicker, baseActiveHoldings]);
 
-  // Enhanced live holdings with recalculated values
-  const activeHoldings = useMemo(() => {
+  // Enhanced live holdings with recalculated values — per-account rows
+  // first, then stacked-by-ticker below.
+  const liveOverlay = useMemo(() => {
     return baseActiveHoldings.map((holding) => {
       const ticker = holding.quote_symbol || holding.ticker;
       const liveData = liveHoldings[ticker];
@@ -74,6 +82,14 @@ export default function Dashboard() {
       };
     });
   }, [baseActiveHoldings, liveHoldings]);
+
+  // Stack-by-ticker. Same security across multiple accounts collapses
+  // to a single row for every page-level aggregation (sector pie,
+  // top-movers, unique tickers). CDR groups stay separate.
+  const activeHoldings = useMemo(
+    () => stackHoldings(liveOverlay, { getAccount, getInstitutionForAccount }),
+    [liveOverlay, getAccount, getInstitutionForAccount],
+  );
 
   // For imported portfolios use the Yahoo-enriched base values (stable, real prices).
   // For demo/sample mode use the live-simulated values so the animation feels alive.
