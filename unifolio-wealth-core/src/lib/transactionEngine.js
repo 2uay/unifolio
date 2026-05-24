@@ -241,14 +241,27 @@ export function buildHoldingsFromTransactions({
         //      reported a value with the transfer line.
         //   3. Historical close on the transfer date (Yahoo /api/chart),
         //      treating the transfer as a "fictional buy" at market on the
-        //      day the shares landed. This prevents 0-cost VOO/TTWO style
-        //      bugs when neither broker chain nor totalCash exists.
+        //      day the shares landed.
+        //   4. (NEW) The position's CURRENT weighted average price. If the
+        //      user already owns shares at, say, $231 avg and 4 more land
+        //      via untraceable transfer, the conservative thing to assume
+        //      is that those 4 shares share the same cost basis — leaving
+        //      the avg unchanged. The OLD behavior was to push the lot at
+        //      price=0, which silently dragged the avg down. (User report:
+        //      TTWO showing 17 shares at $171.63 avg instead of $231 was
+        //      4 transferred shares pulling the weighted avg.)
         const linked = tx._linkedSource;
         const linkedPrice = safeNumber(linked?.price);
         const linkedDate = linked?.date || date;
         const cashFallbackPrice = qty !== 0 ? Math.abs(totalCash) / Math.abs(qty) : 0;
         const histFallbackPrice = (linkedPrice <= 0 && cashFallbackPrice <= 0)
           ? safeNumber(priceFor(historicalPrices, ticker, date))
+          : 0;
+        // Existing weighted avg, used as the LAST RESORT pricing source.
+        const existingQty = lots.reduce((s, l) => s + l.qty, 0);
+        const existingCost = lots.reduce((s, l) => s + l.qty * l.price, 0);
+        const inheritedAvg = existingQty > 0 && existingCost > 0
+          ? existingCost / existingQty
           : 0;
 
         let lotPrice = 0;
@@ -264,25 +277,39 @@ export function buildHoldingsFromTransactions({
         } else if (histFallbackPrice > 0) {
           lotPrice = histFallbackPrice;
           pricingSource = 'historical_close_on_transfer_date';
+        } else if (inheritedAvg > 0) {
+          lotPrice = inheritedAvg;
+          pricingSource = 'inherited_position_avg';
         }
 
-        lots.push({
-          qty: Math.abs(qty),
-          price: lotPrice,
-          clean_price: lotPrice,
-          date: lotDate,
-          fees: 0,
-          fx_to_base: fxToBase,
-          is_transfer: true,
-          linked_source: linked || null,
-          transfer_date: date, // when it landed in this account
-          pricing_source: pricingSource,
-        });
-        // Without this, a position held entirely through a transfer-in (e.g.
-        // an ACATS in from another broker) has buyCostBase=0, and the
-        // total_return_pct denominator divides by zero — UI shows 0% even
-        // though the holding has real unrealized P/L.
-        if (lotPrice > 0) buyCostBase += Math.abs(qty) * lotPrice * fxToBase;
+        // If we STILL have no price (transfer is the very first event for
+        // this position and every source failed), skip the qty too rather
+        // than poisoning the cost basis with a zero-cost lot. Under-
+        // reporting quantity is recoverable (the broker reconcile-gap
+        // banner surfaces it); silent zero-cost is not.
+        if (lotPrice <= 0) {
+          if (typeof console !== 'undefined') {
+            console.warn(`[transactionEngine] transfer-in for ${ticker} on ${date} has no pricing source — skipping lot to avoid zero-cost basis pollution.`);
+          }
+        } else {
+          lots.push({
+            qty: Math.abs(qty),
+            price: lotPrice,
+            clean_price: lotPrice,
+            date: lotDate,
+            fees: 0,
+            fx_to_base: fxToBase,
+            is_transfer: true,
+            linked_source: linked || null,
+            transfer_date: date, // when it landed in this account
+            pricing_source: pricingSource,
+          });
+          // Without this, a position held entirely through a transfer-in
+          // (e.g. an ACATS in from another broker) has buyCostBase=0, and
+          // the total_return_pct denominator divides by zero — UI shows
+          // 0% even though the holding has real unrealized P/L.
+          buyCostBase += Math.abs(qty) * lotPrice * fxToBase;
+        }
       } else if (type === TX_TRANSFER_OUT) {
         // Shares delivered out — consume FIFO without realizing P/L (cost
         // basis travels with the security to the receiving account)
