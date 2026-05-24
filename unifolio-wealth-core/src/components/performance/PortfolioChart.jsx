@@ -315,13 +315,29 @@ export default function PortfolioChart() {
   // lines are shown only in % mode.
   const displayData = useMemo(() => {
     if (viewMode === 'dollar') return chartData;
-    const startRow = chartData[0] || {};
+    // First-non-null per key — a benchmark whose series only starts mid-window
+    // shouldn't be rebased to the portfolio's start date (would skew the %).
+    // Find the first usable value PER KEY independently.
+    const baseByKey = {};
+    chartData.forEach(row => {
+      Object.keys(row).forEach(k => {
+        if (k === 'date' || baseByKey[k] != null) return;
+        const v = safeNumber(row[k], null);
+        if (v != null && v !== 0) baseByKey[k] = v;
+      });
+    });
     return chartData.map(row => {
       const out = { date: row.date };
       Object.keys(row).forEach(k => {
         if (k === 'date') return;
-        const base = safeNumber(startRow[k], 1) || 1;
-        out[k] = parseFloat((safeDivide(safeNumber(row[k]) - base, base) * 100).toFixed(3));
+        const base = baseByKey[k];
+        const raw = safeNumber(row[k], null);
+        // Critical: null in → null out. The old code coerced null to 0,
+        // which then computed (0 - base) / base × 100 = -100% for every
+        // missing point — Recharts rendered a dead line at -100 that
+        // dragged the y-axis and made every other benchmark look broken.
+        if (raw == null || base == null || base === 0) { out[k] = null; return; }
+        out[k] = parseFloat(((raw - base) / base * 100).toFixed(3));
       });
       return out;
     });
@@ -433,7 +449,8 @@ export default function PortfolioChart() {
               {lineKeys.map(key => (
                 <Line key={key} type="monotone" dataKey={key} stroke={lineColors[key] || 'hsl(var(--muted-foreground))'}
                   strokeWidth={key === 'portfolio' ? 2 : 1.5} dot={false}
-                  strokeDasharray={key === 'portfolio' ? undefined : '4 2'} />
+                  strokeDasharray={key === 'portfolio' ? undefined : '4 2'}
+                  connectNulls />
               ))}
             </LineChart>
           </ResponsiveContainer>
