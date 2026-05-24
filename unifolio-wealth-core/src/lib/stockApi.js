@@ -127,25 +127,50 @@ function isUsablePrice(value) {
 // Strict policy: never invent a `.NE` CDR ticker. A CDR symbol is only emitted
 // when the row actually identifies as a CDR (via cdrRegistry-aware
 // resolveSecurityIdentity) and the underlying has a real CIBC CDR.
-function inferQuoteSymbol(row = {}) {
-  // Prefer broker-provided quote_symbol if present.
-  const explicit = String(row.quote_symbol || row.quoteSymbol || '').trim();
-  if (explicit) return explicit.toUpperCase();
+// Strip any " CDR" qualifier and any exchange suffix from a display
+// ticker, leaving just the underlying symbol. "META CDR" → "META",
+// "LLY.NE" → "LLY", "VFV.TO" → "VFV". Used for both Yahoo symbol
+// resolution and as a fallback when underlying_ticker isn't recorded.
+function stripToBaseTicker(s) {
+  return String(s || '')
+    .toUpperCase()
+    .replace(/\s+CDR$/i, '')
+    .replace(/\.(NE|NEO|TO|TSX|V|CN|CSE|AQ|L|HK|AX|DE|F|MU|BE|PA|MI|AS|MC)$/i, '')
+    .replace(/:(NEO|TSX|TSXV|NYSE|NASDAQ)$/i, '')
+    .trim();
+}
 
-  const ticker = String(row.ticker || '').trim().toUpperCase();
-  if (!ticker || ticker.includes('.') || ticker.includes(':')) return ticker;
+export function inferQuoteSymbol(row = {}) {
+  const explicit = String(row.quote_symbol || row.quoteSymbol || '').trim();
+  const rawTicker = String(row.ticker || row.display_ticker || '').trim().toUpperCase();
+
+  // If a stored quote_symbol exists and already looks like a valid Yahoo
+  // symbol (no spaces, no commas), trust it. The OLD code trusted ANY
+  // stored value, including poisoned ones like "META CDR" or "META CDR.NE"
+  // — those would 404 against Yahoo, leaving the broker price as a stale
+  // fallback that looks like "live data" to the user.
+  if (explicit && !/[\s,]/.test(explicit)) return explicit.toUpperCase();
+
+  // Strip any CDR / exchange suffix already on the ticker so we can re-
+  // apply the right one based on the row's currency + identity hints.
+  const base = stripToBaseTicker(explicit || rawTicker);
+  if (!base) return rawTicker;
 
   const currency = String(row.currency || row.listing_currency || '').toUpperCase();
   const identity = String(row.security_identity || '').toLowerCase();
   const listingExch = String(row.listing_exchange || row.exchange || '').toUpperCase();
 
-  // Real CDR (resolved upstream by securityIdentity + cdrRegistry).
-  if (identity === 'cdr' || /NEO|CBOE/.test(listingExch)) return `${ticker}.NE`;
+  // CDR — base ticker on Cboe Canada (NEO). Caught by either an explicit
+  // CDR identity, a " CDR" suffix on the raw display ticker, or a
+  // NEO/CBOE listing exchange.
+  if (identity === 'cdr' || /\bCDR\b/i.test(rawTicker) || /NEO|CBOE/.test(listingExch)) {
+    return `${base}.NE`;
+  }
   // Native TSX listing.
-  if (identity === 'tsx' || /TSX|XTSE/.test(listingExch)) return `${ticker}.TO`;
+  if (identity === 'tsx' || /TSX|XTSE/.test(listingExch)) return `${base}.TO`;
   // Plain CAD with no CDR signal — assume native TSX listing.
-  if (currency === 'CAD' && ticker !== 'CASH') return `${ticker}.TO`;
-  return ticker;
+  if (currency === 'CAD' && base !== 'CASH') return `${base}.TO`;
+  return base;
 }
 
 function normalizeBrokerRows(rows = []) {

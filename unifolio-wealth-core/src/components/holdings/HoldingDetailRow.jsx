@@ -10,6 +10,7 @@ import { normalizeTicker } from '@/lib/etfHoldings';
 import { supabase } from '@/lib/supabaseClient';
 import { cn } from '@/lib/utils';
 import StockChart from '@/components/charts/StockChart';
+import { inferQuoteSymbol } from '@/lib/stockApi';
 
 export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal, showChart = false, showLots = false }) {
   const { privacyMode } = usePrivacy();
@@ -454,7 +455,7 @@ export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal,
           {showChart && (holding.quote_symbol || holding.ticker) && (
             <div className="mt-1 rounded-md border border-border/40 bg-card/40 overflow-hidden">
               <StockChart
-                ticker={holding.quote_symbol || holding.ticker}
+                ticker={inferQuoteSymbol(holding)}
                 name={holding.asset_name || holding.name || holding.ticker}
                 lastPrice={currentPrice}
                 compact

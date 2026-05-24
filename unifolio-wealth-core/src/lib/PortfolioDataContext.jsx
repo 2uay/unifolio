@@ -16,7 +16,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { safeNumber, safeDivide } from '@/lib/safeNum';
 import { IMPORT_PORTFOLIO_KEY } from '@/lib/importPersistence';
 import { getSecurityCurrency } from '@/lib/securityCurrency';
-import { fetchValidatedPrices, fetchHistoricalPricesForTickers, fetchManyProfiles } from '@/lib/stockApi';
+import { fetchValidatedPrices, fetchHistoricalPricesForTickers, fetchManyProfiles, inferQuoteSymbol } from '@/lib/stockApi';
 import { getLocallyDeletedAccountIds, isLocalDeleteAllPending } from '@/lib/dataDeletion';
 import { displayTicker, securityKey } from '@/lib/securityIdentity';
 import { buildHoldingsFromTransactions } from '@/lib/transactionEngine';
@@ -609,6 +609,17 @@ async function buildHistoricalSnapshots(holdings, accounts, transactions) {
 }
 
 async function enrichHoldingsWithMarketData(holdings) {
+  // Always recompute quote_symbol via inferQuoteSymbol — stored values
+  // can be wrong ("META CDR", "VFV") from older parser versions and
+  // would silently 404 against Yahoo, leaving the broker price (= the
+  // user's average cost) sitting as a fake "live" current_price.
+  // inferQuoteSymbol now strips " CDR" / exchange suffixes and re-applies
+  // the right one based on identity + currency.
+  const holdingsWithFreshSymbol = holdings.map(h => ({
+    ...h,
+    quote_symbol: inferQuoteSymbol(h),
+  }));
+  holdings = holdingsWithFreshSymbol;
   const activeTickers = [...new Set(holdings
     .filter(h => safeNumber(h.quantity) > 0)
     .map(h => h.quote_symbol || h.ticker)
