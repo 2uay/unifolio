@@ -562,3 +562,68 @@ This is the queue the `/next-task` command works through. Run it on a loop
   (call the same `setExpandedRow(null)` handler). These changes require no visual changes and no
   behavior change beyond keyboard accessibility.
   **Files:** `src/pages/Holdings.jsx` (column headers, row click handler, detail panel close)
+
+## Tier 9 — Correctness, Robustness & UX (replenish batch 2026-05-25)
+
+- [ ] **P1 — Fix IBKR flex TRNT dotted-ticker misclassification (data correctness, HIGH).**
+  `src/lib/csvParser.js` line 1311 — in the IBKR Activity flex-report TRNT section the isFx
+  detector is: `(row.AssetClass || '').toUpperCase() === 'CASH' || ticker.includes('.')`. The
+  `ticker.includes('.')` branch misclassifies every Canadian-listed equity (`.TO`, `.NE`, `.V`,
+  `.CN`) and US dual-class ticker (`BRK.B`, `BRK.A`) as `Currency Conversion`, corrupting the
+  transaction type for all Canadian IBKR users. The correct signal is `AssetClass === 'CASH'`
+  alone — the same approach used in the existing `isFxRow` helper at line 544 (which was fixed
+  in C2 for a different code path). Fix: remove `|| ticker.includes('.')` from the TRNT `isFx`
+  expression. Add a unit test in `test/csvParser.test.js` for an IBKR flex report with a `.TO`
+  trade row that verifies the type is `Buy` or `Sell`, not `Currency Conversion`.
+  **Files:** `src/lib/csvParser.js` (~line 1311), `test/csvParser.test.js`
+
+- [ ] **P2 — Strip UTF-8 BOM from CSV input before column mapping (robustness).**
+  `src/lib/csvParser.js` — `parseCSVText` at line 62 replaces CRLF/CR line endings but does
+  not strip the UTF-8 Byte Order Mark (`﻿`) that Microsoft Excel prepends to every CSV it
+  exports. When a user imports an Excel-generated CSV the first column header is `﻿Date`
+  or `﻿Ticker` (not `Date` / `Ticker`), so `autoMapColumns` fails to map it and the column
+  is silently treated as absent — no date, no ticker for every row. Fix: add
+  `text = text.replace(/^﻿/, '')` as the first line of `parseCSVText` before the CRLF
+  normalisation. Add a unit test with a BOM-prefixed header row verifying that `date` and
+  `ticker` columns are correctly mapped and data rows parse successfully.
+  **Files:** `src/lib/csvParser.js` (`parseCSVText` function, line 62), `test/csvParser.test.js`
+
+- [ ] **P3 — Page-specific loading, empty, and error states for Insights and TaxReport (UX).**
+  Both `src/pages/Insights.jsx` and `src/pages/TaxReport.jsx` fall back to the generic
+  `<EmptyPortfolioState />` when the portfolio is empty, and neither surfaces `loadError` to the
+  user (it is destructured but unused). Fix both pages:
+  - Replace `<EmptyPortfolioState />` with page-specific inline empty states:
+    - Insights: "Nothing to analyse yet — import a CSV or connect Plaid to see your ETF X-Ray
+      and security-identity graph." (with Import CTA)
+    - TaxReport: "No transactions yet — import a CSV or connect Plaid to generate your T5008
+      and capital-gains summary." (with Import CTA)
+  - Add a loading skeleton (3–4 stat-card skeletons) shown when `isLoadingPortfolio` is true,
+    matching the pattern already used on Performance.jsx (T08).
+  - When `loadError` is truthy, render a red error banner with a "Retry" button that calls
+    `refreshPortfolioData()`, matching the pattern in D5 (Dashboard load error).
+  No behavior change — pure state-surface improvement.
+  **Files:** `src/pages/Insights.jsx`, `src/pages/TaxReport.jsx`
+
+- [ ] **P4 — Pre-normalise CSV automap candidate strings at module load (IMPROVEMENTS I17, performance).**
+  `src/lib/csvParser.js` — `autoMapColumns` defines a `find(...candidates)` closure that calls
+  `c.toLowerCase()` on each candidate string on every invocation. With ~30 column fields, each
+  calling `find` with up to 4 candidates, this runs `toLowerCase()` ~120 times per `autoMapColumns`
+  call — once per file import. Fix: extract the column-candidate arrays to module-level constants
+  pre-lowercased (e.g. `const DATE_CANDIDATES = ['trade date', 'date/time', 'date']`). The `find`
+  function then compares pre-normalised strings with no per-call allocations. The broker-specific
+  maps in `autoMapColumns` stay structurally identical; only the string literals move up and are
+  pre-lowercased. No behavior change — pure performance and code-clarity improvement.
+  **Files:** `src/lib/csvParser.js` (`autoMapColumns` function, lines 125–260)
+
+- [ ] **P5 — Unit tests for unifiedAssetEngine.js (correctness coverage).**
+  `src/lib/unifiedAssetEngine.js` exports `calculateUnifiedPortfolioMetrics` — the engine that
+  aggregates holdings across custom assets, Plaid accounts, and imported positions into one
+  portfolio-level summary (total value, daily P/L, daily P/L %, allocation breakdown). It has
+  zero test coverage despite containing non-trivial aggregation logic and the R8 fix (yesterday's
+  value as daily P/L % denominator). Add `test/unifiedAssetEngine.test.js` with tests covering:
+  (1) total market value sums all holding market values via the convert function; (2) daily P/L %
+  uses `totalDailyPnl / (portfolioValue - totalDailyPnl)` as the denominator (R8 invariant),
+  not `portfolioValue`; (3) a holding with null daily P/L contributes 0 to the aggregate daily
+  P/L; (4) currency conversion is applied — a USD holding in a CAD-base portfolio uses the
+  provided convert function. Keep fixtures minimal (2–3 synthetic holdings).
+  **Files:** new `test/unifiedAssetEngine.test.js`, `src/lib/unifiedAssetEngine.js`
