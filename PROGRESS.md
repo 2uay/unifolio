@@ -821,3 +821,24 @@ The `ticker.includes('.')` branch misclassified every Canadian-listed equity (`.
 **Decisions for future runs:**
 - The fix is a one-line removal — no other code paths are affected. The `AssetClass === 'CASH'` check is the canonical signal already used everywhere else in this file.
 - Build passes, 3 pre-existing lint errors (unchanged), 185/185 tests passing.
+
+---
+
+### 2026-05-25 — P2: Strip UTF-8 BOM from CSV input before column mapping
+
+**Task:** P2 — Strip UTF-8 BOM from CSV input before column mapping (robustness)
+
+**Root cause:** `parseCSVText` in `src/lib/csvParser.js` normalised CRLF/CR line endings but did not strip the UTF-8 Byte Order Mark (`﻿`, U+FEFF) that Microsoft Excel prepends to every CSV it exports. An Excel-generated CSV would have its first column header read as `﻿Date` (or `﻿Ticker`, etc.) instead of `Date` — causing `autoMapColumns` to fail the header mapping and silently produce rows with no date, no ticker for every row.
+
+**Changes:**
+- `src/lib/csvParser.js` (`parseCSVText`): Added `text = text.replace(/^﻿/, '')` as the first line before CRLF normalisation. One-line fix covering all CSV formats (IBKR, Wealthsimple, generic) — every CSV import path goes through `parseCSVText`.
+- `test/csvParser.test.js`: Added a new describe block (10. UTF-8 BOM stripping) with 5 unit tests:
+  - BOM-prefixed Wealthsimple-style CSV parses with `valid.length > 0`.
+  - Date column maps correctly (first row has a truthy `.date`) when BOM is present.
+  - Ticker column maps correctly (first row's `.ticker` includes "SHOP").
+  - BOM-prefixed IBKR-style CSV maps the Symbol column to `.ticker === "AAPL"`.
+  - `parseCSVText` with BOM produces the same first header cell as without BOM.
+
+**Decisions for future runs:**
+- The BOM replace targets only the very start of the string (`^`), so it cannot accidentally strip characters from the body of the file.
+- Build passes, 3 pre-existing lint errors (unchanged), 190/190 tests passing.

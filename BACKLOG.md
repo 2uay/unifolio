@@ -577,7 +577,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   trade row that verifies the type is `Buy` or `Sell`, not `Currency Conversion`.
   **Files:** `src/lib/csvParser.js` (~line 1311), `test/csvParser.test.js`
 
-- [ ] **P2 — Strip UTF-8 BOM from CSV input before column mapping (robustness).**
+- [x] **P2 — Strip UTF-8 BOM from CSV input before column mapping (robustness).**
   `src/lib/csvParser.js` — `parseCSVText` at line 62 replaces CRLF/CR line endings but does
   not strip the UTF-8 Byte Order Mark (`﻿`) that Microsoft Excel prepends to every CSV it
   exports. When a user imports an Excel-generated CSV the first column header is `﻿Date`

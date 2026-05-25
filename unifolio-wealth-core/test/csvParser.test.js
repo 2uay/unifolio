@@ -413,3 +413,55 @@ describe('Wealthsimple holdings CSV (parseFile path)', () => {
     expect(qqq.currency).toBe('USD');
   });
 });
+
+// ─── 10. UTF-8 BOM STRIPPING (P2) ─────────────────────────────────────────────
+
+// Excel prepends a UTF-8 BOM (U+FEFF / ﻿) to every CSV it saves.
+// Without stripping, the first header becomes "﻿Date" and autoMapColumns fails it.
+const BOM = '﻿';
+
+const BOM_WS_ACTIVITY = `${BOM}date,action,symbol,quantity,price,amount,currency,account_type
+2024-01-10,buy,SHOP.TO,10,80.00,-800.00,CAD,TFSA
+2024-02-15,sell,SHOP.TO,5,100.00,500.00,CAD,TFSA
+`;
+
+const BOM_IBKR_GENERIC = `${BOM}Symbol,Date/Time,Quantity,T. Price,Currency,Realized P/L
+AAPL,2024-01-10,10,150.00,USD,0
+`;
+
+describe('UTF-8 BOM stripping (parseCSVText)', () => {
+  it('strips BOM so first column header maps correctly (Wealthsimple activity)', () => {
+    const result = parseFile(BOM_WS_ACTIVITY, 'bom_ws.csv');
+    // With BOM stripped, "date" maps correctly and rows parse.
+    expect(result.valid.length).toBeGreaterThan(0);
+  });
+
+  it('date column is correctly mapped when BOM is present', () => {
+    const result = parseFile(BOM_WS_ACTIVITY, 'bom_ws.csv');
+    // Every parsed row must have a date — this would be null/undefined if the first
+    // header was "﻿Date" (BOM not stripped) and failed to map.
+    const firstRow = result.valid[0];
+    expect(firstRow).toBeDefined();
+    expect(firstRow.date).toBeTruthy();
+  });
+
+  it('ticker is correctly mapped when BOM is present', () => {
+    const result = parseFile(BOM_WS_ACTIVITY, 'bom_ws.csv');
+    const row = result.valid[0];
+    expect(row).toBeDefined();
+    expect(row.ticker || '').toMatch(/SHOP/i);
+  });
+
+  it('strips BOM from IBKR-style CSV and maps Symbol column', () => {
+    const result = parseFile(BOM_IBKR_GENERIC, 'bom_ibkr.csv');
+    expect(result.valid.length).toBeGreaterThan(0);
+    const aapl = result.valid.find(r => (r.ticker || '').toUpperCase().includes('AAPL'));
+    expect(aapl).toBeDefined();
+  });
+
+  it('parseCSVText without BOM returns same headers as with BOM stripped', () => {
+    const withBom = parseCSVText(`${BOM}Date,Ticker,Quantity\n2024-01-01,AAPL,10`);
+    const withoutBom = parseCSVText('Date,Ticker,Quantity\n2024-01-01,AAPL,10');
+    expect(withBom[0][0]).toBe(withoutBom[0][0]); // first header cell is identical
+  });
+});

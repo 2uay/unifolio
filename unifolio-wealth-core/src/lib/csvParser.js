@@ -59,6 +59,9 @@ function deriveTransactionCurrency(opts = {}) {
 // ─── RAW CSV PARSING ──────────────────────────────────────────
 
 export function parseCSVText(text) {
+  // Strip UTF-8 BOM that Excel prepends to every CSV export (﻿).
+  // Without this the first column header is "﻿Date" (not "Date") and autoMapColumns fails it.
+  text = text.replace(/^﻿/, '');
   const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
   const rows = [];
   for (const line of lines) {
