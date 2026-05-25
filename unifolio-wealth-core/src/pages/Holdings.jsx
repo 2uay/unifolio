@@ -963,14 +963,17 @@ export default function Holdings() {
         return <PnlValue value={uVal} className="text-xs" />;
       }
       case 'dailyPnl': {
-        const dVal = convert(safeNumber(h.daily_pnl_amount ?? h.dailyPnl), nativeCurrency);
+        const rawDailyAmt = h.daily_pnl_amount ?? h.dailyPnl;
+        if (rawDailyAmt == null) return <span className="text-xs text-muted-foreground">—</span>;
+        const dVal = convert(safeNumber(rawDailyAmt), nativeCurrency);
         if (bothMode) {
-          const dSec = convertSecondary(safeNumber(h.daily_pnl_amount ?? h.dailyPnl), nativeCurrency);
+          const dSec = convertSecondary(safeNumber(rawDailyAmt), nativeCurrency);
           return <span className="flex flex-col items-end leading-tight"><PnlValue value={dVal} className="text-xs" /><PnlValue value={dSec} className="text-[9px] opacity-60" /></span>;
         }
         return <PnlValue value={dVal} className="text-xs" />;
       }
       case 'dailyPnlPct':
+        if (dailyPct === null) return <span className="text-xs text-muted-foreground">—</span>;
         return <PnlValue value={dailyPct} isCurrency={false} className="text-xs" />;
       case 'account':
         return <span className="text-[10px] px-1.5 py-0.5 rounded bg-secondary border border-border/40 text-foreground/70 font-medium whitespace-nowrap">{h._isStacked ? h._accountLabel : acctType}</span>;
@@ -1258,7 +1261,8 @@ export default function Holdings() {
                   const convertedAcctTotal = convert(acctTotal, acctNativeCurrency);
                   const unrealizedAmt = safeNumber(h.unrealized_gain_loss_amount ?? h.unrealizedAmt);
                   const unrealizedPct = safeNumber(h.unrealized_gain_loss_percent ?? h.unrealizedPct);
-                  const dailyPct = safeNumber(h.daily_pnl_percent ?? h.dailyPct);
+                  const rawDailyPct = h.daily_pnl_percent ?? h.dailyPct;
+                  const dailyPct = rawDailyPct != null ? safeNumber(rawDailyPct) : null;
                   const sparkArr = Array.isArray(h.sparkline) && h.sparkline.length > 1 ? h.sparkline : null;
                   const lp = h.current_price ?? h.lastPrice;
                   const changePct = sparkArr ? safeDivide(lp - sparkArr[0], sparkArr[0]) * 100 : 0;

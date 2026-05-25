@@ -538,7 +538,12 @@ async function enrichHoldingsWithMarketData(holdings) {
     const marketValue = safeNumber(qty * currentPrice, safeNumber(holding.market_value ?? holding.marketValue));
     const previousClose = safeNumber(quote?.previous_close, brokerPrice || currentPrice);
     const unrealized = marketValue - costBasis;
-    const dailyPnl = quote?.previous_close ? (currentPrice - previousClose) * qty : safeNumber(holding.daily_pnl_amount ?? holding.dailyPnl);
+    const hasBrokerDaily = holding.daily_pnl_amount != null || holding.dailyPnl != null;
+    const dailyPnl = quote?.previous_close
+      ? (currentPrice - previousClose) * qty
+      : hasBrokerDaily
+        ? safeNumber(holding.daily_pnl_amount ?? holding.dailyPnl)
+        : null;
     // Daily % is relative to yesterday's market value (HOLDINGS_MATH §10), not
     // cost basis — using cost basis distorts the % for any position whose price
     // has moved materially from cost.
@@ -568,8 +573,8 @@ async function enrichHoldingsWithMarketData(holdings) {
       unrealizedPct: safeDivide(unrealized, costBasis) * 100,
       daily_pnl_amount: dailyPnl,
       dailyPnl,
-      daily_pnl_percent: safeDivide(dailyPnl, prevDayValue) * 100,
-      dailyPct: safeDivide(dailyPnl, prevDayValue) * 100,
+      daily_pnl_percent: dailyPnl === null ? null : safeDivide(dailyPnl, prevDayValue) * 100,
+      dailyPct: dailyPnl === null ? null : safeDivide(dailyPnl, prevDayValue) * 100,
       price_source: priceSource,
       valuation_status: valuationStatus,
       quote_rejected: quote?.rejected_quote || null,

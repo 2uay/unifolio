@@ -723,3 +723,28 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - Preview table shows sell-only rows (those with `realized_gl !== null`) since those are the T5008-relevant capital-gains transactions; buys, dividends, and interest are still included in the CSV/PDF export.
 - `hasPreviewedRef.current` is set before `setStep('preview')`, so when React re-renders on step 2 the export buttons are always enabled — the ref guards against programmatic bypasses to step 2.
 - Build passes, 3 pre-existing lint errors (unchanged), 182/182 tests passing.
+
+---
+
+### 2026-05-25 — B8: Render "—" for daily P/L when no live quote is available
+
+**Task:** B8 — Render "—" for daily P/L when no live quote is available (BUG-AUDIT B8, correctness)
+
+**Root cause:** `enrichHoldingsWithMarketData` in `PortfolioDataContext.jsx` fell back to `safeNumber(holding.daily_pnl_amount ?? holding.dailyPnl)` when `quote?.previous_close` was falsy. `safeNumber(null)` returns 0, so freshly imported holdings with no broker-provided daily P/L figure showed `0.00 (0.00%)` — a confident-looking zero that was actually unknown data.
+
+**Changes:**
+- `src/lib/PortfolioDataContext.jsx` (`enrichHoldingsWithMarketData`):
+  - Added `hasBrokerDaily = holding.daily_pnl_amount != null || holding.dailyPnl != null`.
+  - `dailyPnl` is now `null` when `!quote?.previous_close && !hasBrokerDaily` — the unknown-data case.
+  - `daily_pnl_percent` / `dailyPct` are set to `null` when `dailyPnl === null` instead of computing `0/0 = 0`.
+  - Positions with a real broker-provided `daily_pnl_amount` continue to use that value as before.
+- `src/pages/Holdings.jsx`:
+  - Line ~1261: Changed `const dailyPct = safeNumber(h.daily_pnl_percent ?? h.dailyPct)` to preserve `null` via `rawDailyPct != null ? safeNumber(rawDailyPct) : null`.
+  - `case 'dailyPnl'` renderer: returns `<span className="text-xs text-muted-foreground">—</span>` when `h.daily_pnl_amount ?? h.dailyPnl` is null.
+  - `case 'dailyPnlPct'` renderer: returns the same "—" span when `dailyPct === null`.
+
+**Decisions for future runs:**
+- Sorting uses `safeNumber(null) = 0` for null daily-P/L holdings — they sort with 0 value which is neutral and acceptable.
+- Heatmap aggregate totals treat null-daily-P/L holdings as contributing 0 to the daily total — the most neutral assumption.
+- The `liveUpdatedBaseHoldings` path in Holdings.jsx (where a live price is present) always computes a real dailyPnl from live data, so null never appears there.
+- Build passes, 0 new lint errors, 182/182 tests passing.

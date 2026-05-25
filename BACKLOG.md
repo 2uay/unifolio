@@ -539,7 +539,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   to the T5008 format, ACB logic, or FX-rate source (I01 already live-rates it).
   **Files:** `src/components/transactions/TaxExportModal.jsx`
 
-- [ ] **B8 — Render "—" for daily P/L when no live quote is available (BUG-AUDIT B8, correctness).**
+- [x] **B8 — Render "—" for daily P/L when no live quote is available (BUG-AUDIT B8, correctness).**
   `src/lib/PortfolioDataContext.jsx` `enrichHoldingsWithMarketData` — when `quote?.previous_close`
   is falsy (no live quote, API outage), `dailyPnl` falls back to `holding.daily_pnl_amount`, which
   is 0 for any freshly imported holding. The holding then shows `0.00 (0.00%)` for "Today" — a
