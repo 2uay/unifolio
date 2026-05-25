@@ -1226,8 +1226,9 @@ export default function Holdings() {
                       {isSortable ? (
                         <button
                           type="button"
-                          className="inline-flex items-center gap-1 hover:text-foreground"
+                          className="inline-flex items-center gap-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded"
                           onClick={() => handleSort(colId)}
+                          aria-sort={sortField === colId ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
                         >
                           <span>{colLabel}</span>
                           {sortField === colId ? (
@@ -1284,12 +1285,19 @@ export default function Holdings() {
                       key={`${h.id}-${hIdx}`}
                       style={heatmapEnabled ? heatmapStyle.bgStyle : {}}
                       className={cn(
-                        'row-hover border-b border-border/50',
+                        'row-hover border-b border-border/50 cursor-pointer',
                         isExpanded && 'bg-secondary/20',
                         h._isStacked && 'border-l-2 border-l-amber-400/50',
                       )}
                       title={heatmapStyle.label}
+                      tabIndex={0}
+                      role="row"
+                      aria-expanded={isExpanded}
                       onClick={() => toggleExpandedId(h.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleExpandedId(h.id); }
+                        else if (e.key === 'Escape' && isExpanded) { e.preventDefault(); toggleExpandedId(h.id); }
+                      }}
                     >
                       {visibleColumns.map(colId => (
                         // whitespace-nowrap + truncate at the cell level so
@@ -1338,7 +1346,14 @@ export default function Holdings() {
                             isChildExpanded ? 'bg-secondary/20' : 'bg-secondary/10 hover:bg-secondary/20',
                             isLastChild && !isChildExpanded ? 'border-b-2 border-b-border/30' : 'border-b border-border/20'
                           )}
+                          tabIndex={0}
+                          role="row"
+                          aria-expanded={isChildExpanded}
                           onClick={() => toggleExpandedChildId(child.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleExpandedChildId(child.id); }
+                            else if (e.key === 'Escape' && isChildExpanded) { e.preventDefault(); toggleExpandedChildId(child.id); }
+                          }}
                         >
                           <td colSpan={visibleColumns.length} className="px-3 py-2">
                             <div className="flex flex-wrap gap-x-4 gap-y-1 pl-4 text-xs text-muted-foreground items-center">

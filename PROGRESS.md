@@ -748,3 +748,20 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - Heatmap aggregate totals treat null-daily-P/L holdings as contributing 0 to the daily total — the most neutral assumption.
 - The `liveUpdatedBaseHoldings` path in Holdings.jsx (where a live price is present) always computes a real dailyPnl from live data, so null never appears there.
 - Build passes, 0 new lint errors, 182/182 tests passing.
+
+---
+
+### 2026-05-25 — I25: Keyboard navigation for Holdings table
+
+**Task:** I25 — Keyboard navigation for Holdings table (IMPROVEMENTS I25, accessibility)
+
+**Changes:**
+- `src/pages/Holdings.jsx`:
+  - **Sort buttons** (line ~1227): Added `aria-sort="ascending"/"descending"/"none"` to each sortable column header `<button>` (reflects current sort state for screen readers). Added `focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded` for visible keyboard focus ring.
+  - **Holding rows** (line ~1284): Added `tabIndex={0}`, `role="row"`, `aria-expanded={isExpanded}`, `cursor-pointer`, and `onKeyDown` handler — Enter/Space toggles the row detail open/close; Escape collapses an already-expanded row.
+  - **Stack-child rows** (line ~1342): Same treatment — `tabIndex={0}`, `role="row"`, `aria-expanded={isChildExpanded}`, and `onKeyDown` for Enter/Space/Escape.
+
+**Decisions for future runs:**
+- Realized position rows (`<tr>` with the `↳` indent) are intentionally not made keyboard-focusable — they are informational-only rows with no click action, not interactive controls.
+- `<button>` elements (sort headers) are already natively keyboard-accessible; the main addition was `aria-sort` and a focus ring.
+- Build passes, 3 pre-existing lint errors (unchanged), 182/182 tests passing.

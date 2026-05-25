@@ -552,7 +552,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/lib/PortfolioDataContext.jsx` (`enrichHoldingsWithMarketData`),
   `src/pages/Holdings.jsx` (daily P/L column rendering)
 
-- [ ] **I25 — Keyboard navigation for Holdings table (IMPROVEMENTS I25, accessibility).**
+- [x] **I25 — Keyboard navigation for Holdings table (IMPROVEMENTS I25, accessibility).**
   The Holdings table is entirely mouse-driven: column sort, row expand, and the detail panel have
   no keyboard bindings. Fix: (1) Column header sort buttons — add `tabIndex={0}` and
   `onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handleSort(col)}` to each sortable
