@@ -630,7 +630,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 10 — Correctness, Performance & Developer Experience (replenish batch 2026-05-25)
 
-- [ ] **Q1 — Add billing and Stripe/Coinbase env vars to `.env.example` (docs completeness).**
+- [x] **Q1 — Add billing and Stripe/Coinbase env vars to `.env.example` (docs completeness).**
   `unifolio-wealth-core/.env.example` documents the Plaid and Supabase server-side vars but omits
   the billing vars read by `api/billing/`. The four missing vars are `STRIPE_SECRET_KEY`,
   `STRIPE_WEBHOOK_SECRET`, `COINBASE_COMMERCE_API_KEY`, and `COINBASE_COMMERCE_WEBHOOK_SECRET`.

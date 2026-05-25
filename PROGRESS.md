@@ -937,3 +937,25 @@ uncovered Questrade CSV path).
 - Stripe webhook handler already has full signature verification via `verifyStripeSignature`.
   No security gap there.
 - 197/197 tests passing (190 from P4 + 7 from P5).
+
+---
+
+### 2026-05-25 — Q1: Add billing and Stripe/Coinbase env vars to `.env.example`
+
+**Task:** Q1 — Add billing and Stripe/Coinbase env vars to `.env.example` (docs completeness)
+
+**Findings:** Audited all `api/billing/` files for `process.env.*` references. Found 6 billing-specific env vars not documented in `.env.example`:
+- `STRIPE_SECRET_KEY` (checkout.js — Stripe Checkout Sessions)
+- `STRIPE_WEBHOOK_SECRET` (webhook.js — Stripe signature verification)
+- `COINBASE_COMMERCE_API_KEY` (checkout.js — Coinbase Commerce crypto charges)
+- `COINBASE_COMMERCE_WEBHOOK_SECRET` (webhook.js — Coinbase webhook verification)
+- `INTERAC_ETRANSFER_EMAIL` (checkout.js — Canadian bank-transfer receiving email)
+- `CRON_SHARED_SECRET` (cron-crypto-renewals.js — cron job auth)
+
+`STRIPE_PRICE_ID`, `APP_DOMAIN`, `SUCCESS_URL`, `CANCEL_URL` are not referenced in any billing file.
+
+**Changes:**
+- `unifolio-wealth-core/.env.example`: Appended a `# --- Billing ---` section with all 6 vars, one-line comment each, placeholder values only. No real secrets.
+
+**Decisions for future runs:**
+- Build passes, 197/197 tests passing.
