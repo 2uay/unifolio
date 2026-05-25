@@ -615,7 +615,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   pre-lowercased. No behavior change — pure performance and code-clarity improvement.
   **Files:** `src/lib/csvParser.js` (`autoMapColumns` function, lines 125–260)
 
-- [ ] **P5 — Unit tests for unifiedAssetEngine.js (correctness coverage).**
+- [x] **P5 — Unit tests for unifiedAssetEngine.js (correctness coverage).**
   `src/lib/unifiedAssetEngine.js` exports `calculateUnifiedPortfolioMetrics` — the engine that
   aggregates holdings across custom assets, Plaid accounts, and imported positions into one
   portfolio-level summary (total value, daily P/L, daily P/L %, allocation breakdown). It has

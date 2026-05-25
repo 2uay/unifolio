@@ -888,3 +888,23 @@ The `ticker.includes('.')` branch misclassified every Canadian-listed equity (`.
 - The COLS object uses abbreviated but clear names (e.g., `DATE_IBKR_FLEX`, `FEES_WS`, `ACCOUNT_WS_ACT`) to keep the maps readable without the noise of full inline strings.
 - `maps.generic` still doesn't exist in the maps object, so `maps[broker] || maps.generic || maps.unifolio` still falls through to `unifolio` for unknown brokers — unchanged behavior.
 - Build passes, 3 pre-existing lint errors (unchanged), 190/190 tests passing.
+
+---
+
+### 2026-05-25 — P5: Unit tests for unifiedAssetEngine.js
+
+**Task:** P5 — Unit tests for unifiedAssetEngine.js (correctness coverage)
+
+**Changes:**
+- New `test/unifiedAssetEngine.test.js` — 7 tests covering:
+  1. Total market value sums all holding market values into `portfolioValue`
+  2. Currency conversion via `convertFn` (USD holding scaled to CAD-base at 1.35x)
+  3. R8 invariant: daily P/L % denominator is yesterday's portfolio value (`portfolioValue - totalDailyPnl`), not today's; also verifies the result differs from the wrong formula
+  4. Edge case: daily P/L % is 0 when `prevValue` would be 0 (portfolio value equals today's gain)
+  5. A holding with `null` daily_pnl_amount contributes 0 to aggregate daily P/L (via `safeNumber`)
+  6. Inactive holdings (quantity 0) are excluded from all aggregations
+  7. Empty inputs return all-zero totals
+
+**Decisions for future runs:**
+- No changes to `unifiedAssetEngine.js` — the R8 fix (yesterday's value as denominator) was already applied in a prior run. Tests simply verify the invariant holds.
+- Build passes, 7/7 new tests pass, no new lint errors.
