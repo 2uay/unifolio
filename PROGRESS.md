@@ -753,6 +753,7 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 
 ### 2026-05-25 — I25: Keyboard navigation for Holdings table
 
+
 **Task:** I25 — Keyboard navigation for Holdings table (IMPROVEMENTS I25, accessibility)
 
 **Changes:**
@@ -765,3 +766,35 @@ contains all 25 individual task PRs' work plus the earlier cumulative additions.
 - Realized position rows (`<tr>` with the `↳` indent) are intentionally not made keyboard-focusable — they are informational-only rows with no click action, not interactive controls.
 - `<button>` elements (sort headers) are already natively keyboard-accessible; the main addition was `aria-sort` and a focus ring.
 - Build passes, 3 pre-existing lint errors (unchanged), 182/182 tests passing.
+
+---
+
+### 2026-05-25 — Backlog replenish (Tier 9)
+
+**Task:** Replenish pass — all Tier 8 tasks completed, 5 new tasks appended to BACKLOG.md.
+
+**Method:** Audited `docs/BUG-AUDIT.md`, `docs/CALC-AUDIT.md`, `docs/IMPROVEMENTS.md`, confirmed
+which CALC-AUDIT items (R9 ETF X-Ray FX) are already fixed (uses `convert()` correctly), and
+grepped the codebase for confirmed unaddressed issues.
+
+**New tasks added (Tier 9):**
+- P1: Fix IBKR flex TRNT dotted-ticker misclassification (csvParser.js:1311) — `ticker.includes('.')`
+  incorrectly marks .TO/.NE Canadian equities and BRK.B as Currency Conversion in IBKR flex reports.
+  Fix: remove the ticker dot-check; rely on `AssetClass === 'CASH'` only (same as the working isFxRow helper).
+- P2: Strip UTF-8 BOM from CSV before parsing — Excel-exported CSVs start with `﻿`; `parseCSVText`
+  does not strip it, so the first column header (`﻿Date`) fails automap → date/ticker silently missing.
+- P3: Page-specific loading/empty/error states for Insights and TaxReport — both use generic
+  `EmptyPortfolioState` and ignore `loadError` from `usePortfolioData()`.
+- P4: Pre-normalise CSV automap candidate strings at module load (I17) — `c.toLowerCase()` is called
+  inside `find()` per invocation instead of once at module init.
+- P5: Unit tests for `unifiedAssetEngine.js` — `calculateUnifiedPortfolioMetrics` has zero test coverage
+  despite containing the R8 fix (yesterday's value as daily P/L % denominator).
+
+**Decisions for future runs:**
+- R9 (ETF X-Ray FX gap): `buildEtfXRay` and `calcTrueExposure` both use `convert()` — already fixed.
+  Not added to backlog.
+- B10 (Plaid webhook stale token): webhook.js has proper JWT verification and re-queries DB on each
+  call. Not a real vulnerability. Not added to backlog.
+- I05 (CSV import error recovery): already implemented — `processFiles` has try/catch + `setError` state
+  rendered at line 316. Not added to backlog.
+- PR #39 (`[auto] INT: Integrated release`) remains open as the single cumulative draft PR.
