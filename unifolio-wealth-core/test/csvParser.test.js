@@ -349,6 +349,43 @@ describe('IBKR sectioned Flex report', () => {
   });
 });
 
+// ─── 9b. IBKR FLEX — dotted ticker (.TO) must not be Currency Conversion ────────
+// P1 fix: `ticker.includes('.')` was incorrectly marking .TO tickers as FX rows.
+// The only correct FX signal is `AssetClass === 'CASH'`.
+
+const IBKR_SECTIONED_DOTTED = `BOF,20250101,20251231,U123456
+BOS,TRNT,Trade Transactions
+HEADER,TRNT,ClientAccountID,Symbol,AssetClass,TradeDate,Buy/Sell,Quantity,TradePrice,Proceeds,IBCommission,CostBasis,FifoPnlRealized,CurrencyPrimary,LevelOfDetail
+DATA,TRNT,U123456,TD.TO,STK,2025-03-15,BUY,100,78.50,-7850.00,-1.50,7850.00,0,CAD,EXECUTION
+DATA,TRNT,U123456,BRK.B,STK,2025-03-15,BUY,5,395.00,-1975.00,-1.00,1975.00,0,USD,EXECUTION
+EOS,TRNT
+EOF`;
+
+describe('IBKR flex — dotted tickers are not Currency Conversion (P1 fix)', () => {
+  it('TD.TO trade type is Buy, not Currency Conversion', () => {
+    const result = parseFile(IBKR_SECTIONED_DOTTED, 'ibkr_flex.csv');
+    const transactions = result.transactions || [];
+    const td = transactions.find(r => (r.ticker || '').toUpperCase().includes('TD.TO'));
+    expect(td).toBeDefined();
+    expect(td.type).toBe('Buy');
+  });
+
+  it('BRK.B trade type is Buy, not Currency Conversion', () => {
+    const result = parseFile(IBKR_SECTIONED_DOTTED, 'ibkr_flex.csv');
+    const transactions = result.transactions || [];
+    const brk = transactions.find(r => (r.ticker || '').toUpperCase().includes('BRK.B'));
+    expect(brk).toBeDefined();
+    expect(brk.type).toBe('Buy');
+  });
+
+  it('TD.TO currency is CAD from CurrencyPrimary', () => {
+    const result = parseFile(IBKR_SECTIONED_DOTTED, 'ibkr_flex.csv');
+    const transactions = result.transactions || [];
+    const td = transactions.find(r => (r.ticker || '').toUpperCase().includes('TD.TO'));
+    expect(td?.currency).toBe('CAD');
+  });
+});
+
 // ─── 9. WEALTHSIMPLE HOLDINGS CSV (direct holdings export) ────────────────────
 
 const WS_HOLDINGS_FULL = `account_id,account_type,symbol,quantity,current_price,market_value,book_value,average_price,Market Price Currency,exchange

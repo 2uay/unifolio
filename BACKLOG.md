@@ -565,7 +565,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 9 — Correctness, Robustness & UX (replenish batch 2026-05-25)
 
-- [ ] **P1 — Fix IBKR flex TRNT dotted-ticker misclassification (data correctness, HIGH).**
+- [x] **P1 — Fix IBKR flex TRNT dotted-ticker misclassification (data correctness, HIGH).**
   `src/lib/csvParser.js` line 1311 — in the IBKR Activity flex-report TRNT section the isFx
   detector is: `(row.AssetClass || '').toUpperCase() === 'CASH' || ticker.includes('.')`. The
   `ticker.includes('.')` branch misclassifies every Canadian-listed equity (`.TO`, `.NE`, `.V`,

@@ -1308,7 +1308,7 @@ function parseIBKRSectionedReport(allRows, filename) {
   const tradeTransactions = tradeRows.map(row => {
     const side = (row['Buy/Sell'] || '').toUpperCase();
     const ticker = (row.Symbol || '').toUpperCase();
-    const isFx = (row.AssetClass || '').toUpperCase() === 'CASH' || ticker.includes('.');
+    const isFx = (row.AssetClass || '').toUpperCase() === 'CASH';
     const rawTxnType = row.TransactionType || row.ActivityCode || row['Notes/Codes'] || '';
     const inferredType = txnType(rawTxnType);
     const qty = parseNum(row.Quantity);

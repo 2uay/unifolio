@@ -798,3 +798,26 @@ grepped the codebase for confirmed unaddressed issues.
 - I05 (CSV import error recovery): already implemented — `processFiles` has try/catch + `setError` state
   rendered at line 316. Not added to backlog.
 - PR #39 (`[auto] INT: Integrated release`) remains open as the single cumulative draft PR.
+
+---
+
+### 2026-05-25 — P1: Fix IBKR flex TRNT dotted-ticker misclassification
+
+**Task:** P1 — Fix IBKR flex TRNT dotted-ticker misclassification (data correctness, HIGH)
+
+**Root cause:** `src/lib/csvParser.js` line 1311 — the `isFx` detector in the IBKR Activity flex-report TRNT section was:
+```js
+const isFx = (row.AssetClass || '').toUpperCase() === 'CASH' || ticker.includes('.');
+```
+The `ticker.includes('.')` branch misclassified every Canadian-listed equity (`.TO`, `.NE`, `.V`, `.CN`) and US dual-class ticker (`BRK.B`, `BRK.A`) as `Currency Conversion`, corrupting their transaction type. The working `isFxRow` helper at line 544 already uses `AssetClass === 'CASH'` alone — this was the same bug fixed for `buildRealizedPositionsFromTrades` in C2.
+
+**Changes:**
+- `src/lib/csvParser.js` line 1311: removed `|| ticker.includes('.')` from the `isFx` expression. Now `isFx = (row.AssetClass || '').toUpperCase() === 'CASH'` — only actual CASH asset-class rows are treated as currency conversions.
+- `test/csvParser.test.js`: added a new fixture `IBKR_SECTIONED_DOTTED` with a `TD.TO` (STK, CAD) row and a `BRK.B` (STK, USD) row in the TRNT section. Added 3 tests in a new describe block:
+  - TD.TO type is `Buy`, not `Currency Conversion`.
+  - BRK.B type is `Buy`, not `Currency Conversion`.
+  - TD.TO currency is `CAD` (from `CurrencyPrimary`).
+
+**Decisions for future runs:**
+- The fix is a one-line removal — no other code paths are affected. The `AssetClass === 'CASH'` check is the canonical signal already used everywhere else in this file.
+- Build passes, 3 pre-existing lint errors (unchanged), 185/185 tests passing.
