@@ -653,7 +653,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   glass/gradient background only, which is already defined. No visual regression on desktop.
   **Files:** `src/components/shared/ThemedWaveBackground.jsx`
 
-- [ ] **Q3 — Write dual-path fixture tests to diagnose R1 sell-commission double-count (CALC-AUDIT R1, HIGH).**
+- [x] **Q3 — Write dual-path fixture tests to diagnose R1 sell-commission double-count (CALC-AUDIT R1, HIGH).**
   `src/lib/transactionEngine.js` subtracts `fees` from `realizedNative` after computing
   `lotProceeds - lotCost`. CALC-AUDIT R1 warns this is correct only when `total_amount` is the
   **gross** trade value (fees in a separate field), but IBKR imports set `total_amount = netAmount`

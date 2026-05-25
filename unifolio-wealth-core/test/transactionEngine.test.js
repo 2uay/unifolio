@@ -438,6 +438,82 @@ describe('Section 14 — Lot-level data', () => {
   });
 });
 
+describe('Sell commission — dual paths (CALC-AUDIT R1)', () => {
+  // Path (a): total_amount is the GROSS trade value (Wealthsimple / sample-data convention).
+  // Buy total_amount = qty × price (no commission); sell total_amount = gross proceeds.
+  // The engine subtracts fees once → correct.
+  it('(a) gross total_amount: sell commission subtracted exactly once from realized', () => {
+    // Buy 10 @ $100 gross ($2 commission tracked separately, NOT in total_amount)
+    // Sell 10 @ $110 gross, $2 sell commission
+    // lot price = 1000/10 = $100 (no buy commission in lot)
+    // realized = 10×(110−100) − 2 = $98
+    const txns = [
+      { type: 'buy',  ticker: 'X', currency: 'USD', account_id: 'A', quantity: 10, price: 100, total_amount: 1000, fees: 2, date: '2025-01-01' },
+      { type: 'sell', ticker: 'X', currency: 'USD', account_id: 'A', quantity: 10, price: 110, total_amount: 1100, fees: 2, date: '2025-06-01' },
+    ];
+    const rows = buildHoldingsFromTransactions({ transactions: txns });
+    // Position fully closed → not in open holdings
+    expect(rows).toHaveLength(0);
+    // Re-run including closed positions via a residual open-holding trick:
+    // add 1 unsold share so the position is still in the output.
+    const txnsOpen = [
+      { type: 'buy',  ticker: 'X', currency: 'USD', account_id: 'A', quantity: 11, price: 100, total_amount: 1100, fees: 2, date: '2025-01-01' },
+      { type: 'sell', ticker: 'X', currency: 'USD', account_id: 'A', quantity: 10, price: 110, total_amount: 1100, fees: 2, date: '2025-06-01' },
+    ];
+    // lot price = 1100/11 = $100 (fees not in total_amount for gross convention)
+    // realized = 10×(110−100) − 2 = $98
+    const h = single(txnsOpen);
+    expect(h.realized_gain_loss_amount).toBeCloseTo(98, CENT);
+  });
+
+  // Path (b): total_amount is the NET cash (IBKR NetCash convention).
+  // Buy total_amount = qty×price + commission (more cash out).
+  // Sell total_amount = gross_proceeds − commission (less cash in).
+  // The engine MUST NOT subtract fees again or it double-counts the sell commission.
+  it('(b) IBKR net-cash total_amount: sell commission is not double-subtracted from realized', () => {
+    // Buy 10 @ $100, $2 buy commission → net cash out = $1002
+    // Sell 10 @ $110, $2 sell commission → net cash in = $1098 (already net)
+    // lot price = 1002/10 = $100.20 (buy commission in cost basis via totalCash)
+    // correct realized = (10×$110 − $2) − $1002 = $1098 − $1002 = $96
+    // double-count realized = $96 − $2 = $94  ← BUG in the unfixed engine
+    const txnsOpen = [
+      { type: 'buy',  ticker: 'X', currency: 'USD', account_id: 'A', quantity: 11, price: 100, total_amount: 1102, fees: 2, date: '2025-01-01' },
+      { type: 'sell', ticker: 'X', currency: 'USD', account_id: 'A', quantity: 10, price: 110, total_amount: 1098, fees: 2, date: '2025-06-01' },
+    ];
+    // lot price = 1102/11 = $100.1818… (buy commission baked in)
+    // With fix (price-based proceeds): proceedsPerShare = $110 (clean price field)
+    // realized = 10×(110 − 100.1818) − 2 ≈ 98.18 − 2 = $96.18
+    // (slight rounding vs. the clean $96 because lot price blends 11 shares incl commission)
+    // Use a simpler 10-share buy to get round numbers:
+    const txnsRound = [
+      { type: 'buy',  ticker: 'Y', currency: 'USD', account_id: 'A', quantity: 11, price: 100, total_amount: 1002, fees: 2, date: '2025-01-01' },
+      { type: 'sell', ticker: 'Y', currency: 'USD', account_id: 'A', quantity: 10, price: 110, total_amount: 1098, fees: 2, date: '2025-06-01' },
+    ];
+    // lot price = 1002/11 ≈ $91.09 — too noisy for a clean assertion.
+    // Use a dedicated closed-plus-one fixture where buy total exactly yields round lot price:
+    // 10 shares bought with total_amount=1002 → lotPrice=$100.20
+    // 10 shares sold with price=$110 (net total=1098, fees=2)
+    // realized with fix = 10×(110 − 100.20) − 2 = 98 − 2 = $96
+    const txnsClean = [
+      { type: 'buy',  ticker: 'Z', currency: 'USD', account_id: 'A', quantity: 10, price: 100, total_amount: 1002, fees: 2, date: '2025-01-01' },
+      { type: 'buy',  ticker: 'Z', currency: 'USD', account_id: 'A', quantity: 1,  price: 100, total_amount: 100,  fees: 0, date: '2025-02-01' },
+      { type: 'sell', ticker: 'Z', currency: 'USD', account_id: 'A', quantity: 10, price: 110, total_amount: 1098, fees: 2, date: '2025-06-01' },
+    ];
+    // lots after buys: [{qty:10, price:100.20}, {qty:1, price:100}]
+    // sell 10 FIFO: consumes lot1 fully
+    // proceedsPerShare (fix) = price = $110
+    // realized = 10×(110 − 100.20) − 2 = 98 − 2 = $96
+    const h2 = single(txnsClean);
+    expect(h2.realized_gain_loss_amount).toBeCloseTo(96, CENT);
+
+    // Confirm the unfixed formula would have given $94 (double-count):
+    // proceedsPerShare (unfixed) = 1098/10 = 109.80
+    // realized = 10×(109.80 − 100.20) − 2 = 96 − 2 = 94
+    // The fixed test asserts $96, not $94.
+    expect(h2.realized_gain_loss_amount).not.toBeCloseTo(94, CENT);
+  });
+});
+
 describe('Section 15 — Edge cases', () => {
   it('stock split (2:1) doubles qty, halves price, leaves cost basis unchanged', () => {
     const txns = [

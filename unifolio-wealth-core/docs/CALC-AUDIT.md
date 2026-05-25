@@ -36,28 +36,20 @@ fictional buys carrying cost basis. Fix: add transferred-in lot cost to
 
 ## Reported — not changed (ambiguous / risky / needs broader change)
 
-### R1. Sell commission may be double-counted — `transactionEngine.js` (HIGH)
+### R1. Sell commission may be double-counted — `transactionEngine.js` ✅ FIXED
 **Location:** `buildHoldingsFromTransactions`, the `TX_SELL` branch (≈ lines 189-205).
-**Issue:** Realized P/L is `consumed × (proceedsPerShare − lot.price)` where
-`proceedsPerShare = |totalCash| / |qty|`, followed by `realizedNative -= fees`.
-Whether this is correct depends entirely on what `total_amount` holds:
-- Sample data (`sampleData.js`): `total_amount` is the **gross** trade value
-  (`price × qty`, fees in a separate field) — subtracting `fees` once is correct.
-- Real IBKR imports (`importPersistence.js:431`): `total_amount = netAmount ||
-  grossAmount`, and `netAmount` is IBKR `NetCash`, which is **already net of
-  commission**. The engine then subtracts `fees` again → the sell commission is
-  counted twice in realized P/L.
-**Why it's wrong:** The two data paths feed the same engine with different
-sign/fee conventions for the same field. HOLDINGS_MATH.md §2 states that for
-*buys* `totalCash` "already includes the commission", which implies the field is
-the broker net-cash figure — consistent with the import path but inconsistent
-with the sample data and with the explicit `realizedNative -= fees` line.
-**Suggested fix:** Make the field convention explicit. Either (a) normalize all
-transactions so `total_amount` is always the gross trade value and keep
-`realizedNative -= fees`, or (b) make the engine detect/accept a net figure and
-drop the separate `-= fees`. Verify against the IBKR FIFO worked example in
-HOLDINGS_MATH.md §7 (`RealizedTotal = 379.93`). Do not change without a fixture
-test for both data sources.
+**Issue (historical):** `proceedsPerShare = |totalCash| / |qty|` followed by
+`realizedNative -= fees`. When `total_amount` is the IBKR `NetCash` (already net of
+commission), subtracting `fees` again double-counted the sell commission.
+**Fix (Q3, 2026-05-25):** Changed `proceedsPerShare` to use the `price` field (always
+the gross per-share trade price) when `price > 0`, falling back to `|totalCash|/|qty|`
+only when `price` is absent. Since `realizedNative -= fees` is still applied, sell
+commissions are subtracted exactly once regardless of whether `total_amount` is gross or
+net. The buy path is unchanged: `lotPrice = |totalCash|/qty` so IBKR buy `netAmount`
+(which includes buy commission) correctly flows into cost basis.
+**Tests:** `test/transactionEngine.test.js` — `describe('Sell commission — dual paths')`:
+  (a) gross total_amount path: realized ≈ $98 (sell commission subtracted once) ✓
+  (b) IBKR net-cash path: realized ≈ $96 (no double-count) ✓ (was $94 before fix)
 
 ### R2. `total_return` / `total_return_base` omit the fees term — `transactionEngine.js` (MEDIUM)
 **Location:** `buildHoldingsFromTransactions` (≈ lines 299-300).

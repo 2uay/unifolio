@@ -977,3 +977,25 @@ uncovered Questrade CSV path).
 **Decisions for future runs:**
 - The `key={`a-${renderKey}`}` pattern on each DotRingSVG causes full remounts every 4 animation frames, which partially neutralises the `React.memo` benefit for desktop. Removing the key-based forcing in favour of prop-driven re-renders would unlock the full memo benefit — but that's a separate refactor. The RINGS reduction and mobile skip are the primary wins here.
 - Build passes, 3 pre-existing lint errors (unchanged), 197/197 tests passing.
+
+---
+
+### 2026-05-25 — Q3: Fix sell-commission double-count (CALC-AUDIT R1, HIGH)
+
+**Task:** Q3 — Write dual-path fixture tests for CALC-AUDIT R1 and fix if the double-count is confirmed.
+
+**Root cause confirmed:** `transactionEngine.js` `TX_SELL` branch computed `proceedsPerShare = |totalCash| / |qty|` then applied `realizedNative -= fees`. When `total_amount` is the IBKR `NetCash` (already net of sell commission), this subtracts the commission twice. Verified with fixture: 10 shares @ $110, $2 commission, `total_amount = 1098` (net) → unfixed result was $94; correct is $96.
+
+**Fix:** Changed `proceedsPerShare` in the `TX_SELL` branch to use the `price` field (always the gross per-share trade price) when `price > 0`, falling back to `|totalCash|/|qty|` only when `price` is absent. The `realizedNative -= fees` line is retained and now always correct regardless of whether `total_amount` is gross or net. The buy path is unchanged (lotPrice = |totalCash|/qty so IBKR buy netAmount correctly bakes buy commission into cost basis).
+
+**Why `price` approach over `is_net_cash` flag:** Avoids adding a new Supabase column (schema change) and is simpler. The `price` field is always the gross per-share price regardless of broker conventions for `total_amount`.
+
+**Changes:**
+- `src/lib/transactionEngine.js`: Changed `proceedsPerShare` to `price > 0 ? price : (qty !== 0 ? Math.abs(totalCash) / Math.abs(qty) : 0)` in the `TX_SELL` branch. Added a comment referencing CALC-AUDIT R1.
+- `test/transactionEngine.test.js`: Added `describe('Sell commission — dual paths (CALC-AUDIT R1)')` with two tests: (a) gross convention asserts realized ≈ $98 (passes before and after fix); (b) IBKR net-cash convention asserts realized ≈ $96 and not ≈ $94 (fails before fix, passes after).
+- `docs/CALC-AUDIT.md`: Updated R1 from open HIGH to "✅ FIXED" with description of the fix and test coverage.
+
+**Decisions for future runs:**
+- The unfixed engine would have returned $94 for path (b) — double-counting $2 sell commission. The fix returns $96 which is the correct net gain (gross buy cost $1002 + sell proceeds $1098 = $96 net gain).
+- Existing NVO realized P/L tests (which use gross total_amount) are unaffected: `price == totalCash/qty` for gross convention so no regression.
+- Build passes, 3 pre-existing lint errors (unchanged), 199/199 tests passing.

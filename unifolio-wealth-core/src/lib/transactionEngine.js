@@ -189,7 +189,10 @@ export function buildHoldingsFromTransactions({
       } else if (type === TX_SELL) {
         // Consume oldest lots FIFO; realized = sale_proceeds − cost_of_consumed_lot
         let toConsume = Math.abs(qty);
-        const proceedsPerShare = qty !== 0 ? Math.abs(totalCash) / Math.abs(qty) : price;
+        // Use the clean per-share price (always gross) when available. Falling back to
+        // totalCash/qty would double-count sell commissions when total_amount is already
+        // net of commission (IBKR NetCash convention) — CALC-AUDIT R1.
+        const proceedsPerShare = price > 0 ? price : (qty !== 0 ? Math.abs(totalCash) / Math.abs(qty) : 0);
         while (toConsume > 0 && lots.length > 0) {
           const lot = lots[0];
           const consumed = Math.min(lot.qty, toConsume);
