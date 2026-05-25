@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X, Upload } from 'lucide-react';
 import { calcTrueExposure, getHeldETFs, buildEtfXRay } from '@/lib/etfOverlapEngine';
 import { calcHealthScore } from '@/lib/healthScore';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
@@ -9,8 +10,8 @@ import { cn } from '@/lib/utils';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 
 const PM = '••••';
@@ -149,7 +150,7 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
 export default function Insights() {
   const { privacyMode } = usePrivacy();
   const { convert, displayCurrency } = useCurrency();
-  const { accounts, holdings, portfolioSnapshots, isEmptyPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
+  const { accounts, holdings, portfolioSnapshots, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
   const [search, setSearch] = useState('');
   const [selectedEtf, setSelectedEtf] = useState(null);
 
@@ -230,6 +231,32 @@ export default function Insights() {
     return rows;
   }, [fullExposure, selectedEtf, search]);
 
+  if (isLoadingPortfolio) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Insights" description="ETF X-Ray: see what you really own" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="bg-card rounded-xl border border-border p-4 space-y-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-7 w-16" />
+            </div>
+          ))}
+        </div>
+        <Skeleton className="h-40 w-full rounded-2xl" />
+        <div className="grid lg:grid-cols-5 gap-4">
+          <div className="lg:col-span-3 space-y-3">
+            <Skeleton className="h-48 w-full rounded-2xl" />
+            <Skeleton className="h-48 w-full rounded-2xl" />
+          </div>
+          <div className="lg:col-span-2">
+            <Skeleton className="h-96 w-full rounded-2xl" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (loadError) {
     return (
       <div className="space-y-6">
@@ -243,7 +270,29 @@ export default function Insights() {
     return (
       <div className="space-y-6">
         <PageHeader title="Insights" description="ETF X-Ray: see what you really own" />
-        <EmptyPortfolioState />
+        <div className="glass-panel rounded-2xl px-6 py-14 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <Layers className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-semibold text-foreground">Nothing to analyse yet</h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
+            Import a CSV or connect Plaid to see your ETF X-Ray and security-identity graph.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <Link
+              to="/import"
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              <Upload className="h-4 w-4" /> Import CSV
+            </Link>
+            <Link
+              to="/import?tab=plaid"
+              className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-accent/50 transition-colors"
+            >
+              Connect Plaid
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }

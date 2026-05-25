@@ -588,7 +588,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   `ticker` columns are correctly mapped and data rows parse successfully.
   **Files:** `src/lib/csvParser.js` (`parseCSVText` function, line 62), `test/csvParser.test.js`
 
-- [ ] **P3 — Page-specific loading, empty, and error states for Insights and TaxReport (UX).**
+- [x] **P3 — Page-specific loading, empty, and error states for Insights and TaxReport (UX).**
   Both `src/pages/Insights.jsx` and `src/pages/TaxReport.jsx` fall back to the generic
   `<EmptyPortfolioState />` when the portfolio is empty, and neither surfaces `loadError` to the
   user (it is destructured but unused). Fix both pages:

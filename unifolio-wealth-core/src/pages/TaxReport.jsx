@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   TrendingUp, AlertTriangle, Download,
   DollarSign, Receipt, FileText, ChevronDown, ChevronUp,
-  Shield, Info,
+  Shield, Info, Upload,
 } from 'lucide-react';
 import PageHeader from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -12,8 +13,8 @@ import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -248,7 +249,7 @@ function ACBTable({ privacyMode, holdings, transactions }) {
 export default function TaxReport() {
   const { privacyMode } = usePrivacy();
   const { convert, displayCurrency } = useCurrency();
-  const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
+  const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
   const PM = '••••••';
 
   // Tax totals must be summed in a single currency. `convert` translates each
@@ -267,6 +268,28 @@ export default function TaxReport() {
   const totalDivs = taxSummary.reduce((s, d) => s + d.dividendIncome, 0);
   const totalSheltered = taxSummary.reduce((s, d) => s + d.shelteredAmount, 0);
   const allWarnings = taxSummary.flatMap(d => d.superficialWarnings);
+
+  if (isLoadingPortfolio) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title="Tax Report"
+          description="Capital gains, dividend income, ACB tracking, and superficial loss detection."
+        />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="bg-card rounded-xl border border-border p-4 space-y-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-7 w-32" />
+            </div>
+          ))}
+        </div>
+        <Skeleton className="h-16 w-full rounded-2xl" />
+        <Skeleton className="h-48 w-full rounded-2xl" />
+        <Skeleton className="h-48 w-full rounded-2xl" />
+      </div>
+    );
+  }
 
   if (loadError) {
     return (
@@ -287,7 +310,29 @@ export default function TaxReport() {
           title="Tax Report"
           description="Capital gains, dividend income, ACB tracking, and superficial loss detection."
         />
-        <EmptyPortfolioState />
+        <div className="glass-panel rounded-2xl px-6 py-14 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <FileText className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-semibold text-foreground">No transactions yet</h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
+            Import a CSV or connect Plaid to generate your T5008 and capital-gains summary.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <Link
+              to="/import"
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              <Upload className="h-4 w-4" /> Import CSV
+            </Link>
+            <Link
+              to="/import?tab=plaid"
+              className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-accent/50 transition-colors"
+            >
+              Connect Plaid
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }

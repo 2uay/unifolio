@@ -842,3 +842,28 @@ The `ticker.includes('.')` branch misclassified every Canadian-listed equity (`.
 **Decisions for future runs:**
 - The BOM replace targets only the very start of the string (`^`), so it cannot accidentally strip characters from the body of the file.
 - Build passes, 3 pre-existing lint errors (unchanged), 190/190 tests passing.
+
+---
+
+### 2026-05-25 — P3: Page-specific loading, empty, and error states for Insights and TaxReport
+
+**Task:** P3 — Page-specific loading, empty, and error states for Insights and TaxReport (UX)
+
+**Changes:**
+- `src/pages/Insights.jsx`:
+  - Removed `EmptyPortfolioState` import; added `Link` from `react-router-dom`, `Upload` icon, `Skeleton` from `@/components/ui/skeleton`.
+  - Added `isLoadingPortfolio` to `usePortfolioData()` destructure.
+  - Added loading skeleton (4 stat-card skeletons + HealthScore skeleton + two-column ETF/exposure skeletons) shown before `loadError` check.
+  - Replaced `<EmptyPortfolioState />` with page-specific inline empty state: "Nothing to analyse yet" heading, descriptive subtitle ("import a CSV or connect Plaid to see your ETF X-Ray and security-identity graph"), two CTAs (Import CSV → `/import`, Connect Plaid → `/import?tab=plaid`).
+  - `loadError` branch already used `PortfolioLoadErrorState` — left unchanged (already correct).
+
+- `src/pages/TaxReport.jsx`:
+  - Removed `EmptyPortfolioState` import; added `Link` from `react-router-dom`, `Upload` icon, `Skeleton` from `@/components/ui/skeleton`.
+  - Added `isLoadingPortfolio` to `usePortfolioData()` destructure.
+  - Added loading skeleton (4 stat-card skeletons + info badge skeleton + two year-section skeletons) shown before `loadError` check.
+  - Replaced `<EmptyPortfolioState />` with page-specific inline empty state: "No transactions yet" heading, descriptive subtitle ("import a CSV or connect Plaid to generate your T5008 and capital-gains summary"), two CTAs.
+  - `loadError` branch already used `PortfolioLoadErrorState` — left unchanged (already correct).
+
+**Decisions for future runs:**
+- Both pages already had correct `loadError` handling via `PortfolioLoadErrorState` from prior D5 work — no change needed there.
+- Build passes, 190/190 tests passing.
