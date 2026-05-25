@@ -641,7 +641,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   `CANCEL_URL` if checkout uses them (check `api/billing/checkout.js`).
   **Files:** `unifolio-wealth-core/.env.example`, `api/billing/checkout.js` (read to identify vars)
 
-- [ ] **Q2 — Reduce ThemedWaveBackground SVG node count (IMPROVEMENTS I18, performance).**
+- [x] **Q2 — Reduce ThemedWaveBackground SVG node count (IMPROVEMENTS I18, performance).**
   `src/components/shared/ThemedWaveBackground.jsx` renders `DotRingSVG` three times; each
   `DotRingSVG` creates 6 rings × (8+14+20+26+32+38) = 138 SVG `<circle>` elements = 414 total.
   On mobile the animation is not visible and the nodes are pure overhead. Fix:

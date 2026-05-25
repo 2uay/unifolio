@@ -959,3 +959,21 @@ uncovered Questrade CSV path).
 
 **Decisions for future runs:**
 - Build passes, 197/197 tests passing.
+
+---
+
+### 2026-05-25 — Q2: Reduce ThemedWaveBackground SVG node count
+
+**Task:** Q2 — Reduce ThemedWaveBackground SVG node count (IMPROVEMENTS I18, performance)
+
+**Changes:**
+- `src/components/shared/ThemedWaveBackground.jsx`:
+  - `DotRingSVG`: reduced `RINGS` from 6 to 3. Ring dot counts are 8+14+20=42 per SVG (was 8+14+20+26+32+38=138), so total circles across 3 SVG instances is 126 (was 414) — a ~70% reduction.
+  - `DotRingSVG` converted to `React.memo` via `const DotRingSVG = React.memo(function DotRingSVG(...) {...})` — parent re-renders (from the `renderKey` ticker) that don't change props skip the SVG tree reconciliation.
+  - `ThemedWaveBackground`: added `const isMobile = useMemo(() => typeof window !== 'undefined' && window.innerWidth < 768, [])` — reads `innerWidth` once at mount, no re-reads on re-render.
+  - The three `<DotRingSVG>` renders are wrapped in `{!isMobile && <>...</>}` — on mobile viewports the glass/gradient background still renders, but the 126-circle SVG tree is skipped entirely (zero SVG nodes on mobile).
+  - Added `useMemo` to the React import.
+
+**Decisions for future runs:**
+- The `key={`a-${renderKey}`}` pattern on each DotRingSVG causes full remounts every 4 animation frames, which partially neutralises the `React.memo` benefit for desktop. Removing the key-based forcing in favour of prop-driven re-renders would unlock the full memo benefit — but that's a separate refactor. The RINGS reduction and mobile skip are the primary wins here.
+- Build passes, 3 pre-existing lint errors (unchanged), 197/197 tests passing.

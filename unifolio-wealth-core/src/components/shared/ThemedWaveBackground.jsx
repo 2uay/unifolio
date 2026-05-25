@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/lib/ThemeContext';
 
@@ -45,8 +45,8 @@ function buildRingDots(originX, originY, rx, ry, count, phaseOffset) {
   return dots;
 }
 
-function DotRingSVG({ w, h, originX, originY, isRainbow, offsetX = 0, colorVar = '--primary', opacityMult = 1 }) {
-  const RINGS = 6;
+const DotRingSVG = React.memo(function DotRingSVG({ w, h, originX, originY, isRainbow, offsetX = 0, colorVar = '--primary', opacityMult = 1 }) {
+  const RINGS = 3;
   const circles = [];
 
   for (let i = 0; i < RINGS; i++) {
@@ -79,7 +79,7 @@ function DotRingSVG({ w, h, originX, originY, isRainbow, offsetX = 0, colorVar =
       {circles}
     </svg>
   );
-}
+});
 
 // ── Floating wheel logos (Feature 8) ──────────────────────────────────────
 const FLOATER_SEED = [
@@ -616,6 +616,7 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
   const strong = intensity === 'strong';
 
   // ── Wave / dot-ring mode hooks (must be before early return) ─────────────
+  const isMobile = useMemo(() => typeof window !== 'undefined' && window.innerWidth < 768, []);
   const ref = useRef(null);
   const [dims, setDims] = useState({
     w: typeof window !== 'undefined' ? window.innerWidth  : 1440,
@@ -760,10 +761,12 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
     >
       <div className="twb-field absolute inset-0" />
 
-      {/* Dot rings */}
-      <DotRingSVG key={`a-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={isRainbow} offsetX={0}   colorVar="--primary" opacityMult={isRainbow ? 0.28 : 1} />
-      <DotRingSVG key={`b-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={false}    offsetX={-20}  colorVar="--ring"    opacityMult={isRainbow ? 0.18 : 0.55} />
-      <DotRingSVG key={`c-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={false}    offsetX={20}   colorVar="--accent"  opacityMult={isRainbow ? 0.18 : 0.55} />
+      {/* Dot rings — skipped on mobile (<768px) where they're not visible */}
+      {!isMobile && <>
+        <DotRingSVG key={`a-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={isRainbow} offsetX={0}   colorVar="--primary" opacityMult={isRainbow ? 0.28 : 1} />
+        <DotRingSVG key={`b-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={false}    offsetX={-20}  colorVar="--ring"    opacityMult={isRainbow ? 0.18 : 0.55} />
+        <DotRingSVG key={`c-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={false}    offsetX={20}   colorVar="--accent"  opacityMult={isRainbow ? 0.18 : 0.55} />
+      </>}
 
       {!isRainbow && <div className="twb-surface absolute inset-x-0 bottom-0" />}
 
