@@ -604,7 +604,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   No behavior change — pure state-surface improvement.
   **Files:** `src/pages/Insights.jsx`, `src/pages/TaxReport.jsx`
 
-- [ ] **P4 — Pre-normalise CSV automap candidate strings at module load (IMPROVEMENTS I17, performance).**
+- [x] **P4 — Pre-normalise CSV automap candidate strings at module load (IMPROVEMENTS I17, performance).**
   `src/lib/csvParser.js` — `autoMapColumns` defines a `find(...candidates)` closure that calls
   `c.toLowerCase()` on each candidate string on every invocation. With ~30 column fields, each
   calling `find` with up to 4 candidates, this runs `toLowerCase()` ~120 times per `autoMapColumns`

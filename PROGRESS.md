@@ -867,3 +867,24 @@ The `ticker.includes('.')` branch misclassified every Canadian-listed equity (`.
 **Decisions for future runs:**
 - Both pages already had correct `loadError` handling via `PortfolioLoadErrorState` from prior D5 work — no change needed there.
 - Build passes, 190/190 tests passing.
+
+---
+
+### 2026-05-25 — P4: Pre-normalise CSV automap candidate strings at module load
+
+**Task:** P4 — Pre-normalise CSV automap candidate strings at module load (IMPROVEMENTS I17, performance)
+
+**Root cause:** `autoMapColumns` in `src/lib/csvParser.js` defined a `find(...candidates)` rest-param closure that called `c.toLowerCase()` inside `normalized.findIndex()` on every invocation. Since all candidate strings were already lowercase literals, `.toLowerCase()` was a no-op — but still called ~120 times per `autoMapColumns` call. The rest-param form also created a new array on each `find()` call.
+
+**Changes:**
+- `src/lib/csvParser.js`:
+  - Added module-level `const COLS` object (~100 lines above `autoMapColumns`) mapping 75 named keys to pre-lowercased candidate arrays. Organised by semantic field group: date, account, type, ticker, name, asset class, quantity, price, amounts, fees, currency, cost/value, P/L, exchange, misc.
+  - Changed `find` from `(...candidates)` rest-param to `(candidates)` array param — `COLS.X` arrays are passed directly, eliminating both the rest-param array allocation and the `.toLowerCase()` call per invocation.
+  - Updated all `find(...)` calls in the 9 broker maps (unifolio, unifolio_holdings, ibkr, ibkr_flex, wealthsimple, wealthsimple_holdings, wealthsimple_activity, questrade, td) to use `find(COLS.X)`.
+  - Preserved the important comments on `wealthsimple_holdings.currency` and `.exchange` fields.
+  - No behavior change — every candidate array is identical to the original inline strings.
+
+**Decisions for future runs:**
+- The COLS object uses abbreviated but clear names (e.g., `DATE_IBKR_FLEX`, `FEES_WS`, `ACCOUNT_WS_ACT`) to keep the maps readable without the noise of full inline strings.
+- `maps.generic` still doesn't exist in the maps object, so `maps[broker] || maps.generic || maps.unifolio` still falls through to `unifolio` for unknown brokers — unchanged behavior.
+- Build passes, 3 pre-existing lint errors (unchanged), 190/190 tests passing.
