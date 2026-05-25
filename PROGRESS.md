@@ -908,3 +908,32 @@ The `ticker.includes('.')` branch misclassified every Canadian-listed equity (`.
 **Decisions for future runs:**
 - No changes to `unifiedAssetEngine.js` — the R8 fix (yesterday's value as denominator) was already applied in a prior run. Tests simply verify the invariant holds.
 - Build passes, 7/7 new tests pass, no new lint errors.
+
+---
+
+### 2026-05-25 — Backlog replenish (Tier 10)
+
+**Task:** Replenish pass — all Tier 9 tasks completed, 5 new tasks appended to BACKLOG.md.
+
+**Method:** Audited remaining open findings in `docs/BUG-AUDIT.md` (B7), `docs/CALC-AUDIT.md`
+(R1), `docs/IMPROVEMENTS.md` (I18), and the codebase for gaps (missing billing env vars,
+uncovered Questrade CSV path).
+
+**New tasks added (Tier 10):**
+- Q1: Add billing/Stripe/Coinbase env vars to `.env.example` — four vars missing from docs
+  (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `COINBASE_COMMERCE_API_KEY`, etc.)
+- Q2: Reduce ThemedWaveBackground SVG nodes from 414 to ~126 by cutting RINGS 6→3 and
+  skipping rings entirely on mobile; wrap in React.memo.
+- Q3: Write dual-path fixture tests for R1 (CALC-AUDIT: sell-commission potentially double-
+  counted on IBKR net-cash path); fix if confirmed, otherwise mark R1 as verified correct.
+- Q4: Normalize chart.js/yquote.js error responses to 200+{error} shape (BUG-AUDIT B7);
+  non-2xx Yahoo statuses currently forwarded verbatim, triggering CDN retry machinery.
+- Q5: Add Questrade CSV unit tests — 3rd-largest Canadian broker, already has parser map but
+  zero test coverage.
+
+**Decisions for future runs:**
+- B9 (`withAliases` unrealized_gain_loss_percent denominator) is not a bug — HOLDINGS_MATH §8
+  specifies cost_basis as the correct denominator for unrealized %. Not added to backlog.
+- Stripe webhook handler already has full signature verification via `verifyStripeSignature`.
+  No security gap there.
+- 197/197 tests passing (190 from P4 + 7 from P5).

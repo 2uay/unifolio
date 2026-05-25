@@ -627,3 +627,74 @@ This is the queue the `/next-task` command works through. Run it on a loop
   P/L; (4) currency conversion is applied — a USD holding in a CAD-base portfolio uses the
   provided convert function. Keep fixtures minimal (2–3 synthetic holdings).
   **Files:** new `test/unifiedAssetEngine.test.js`, `src/lib/unifiedAssetEngine.js`
+
+## Tier 10 — Correctness, Performance & Developer Experience (replenish batch 2026-05-25)
+
+- [ ] **Q1 — Add billing and Stripe/Coinbase env vars to `.env.example` (docs completeness).**
+  `unifolio-wealth-core/.env.example` documents the Plaid and Supabase server-side vars but omits
+  the billing vars read by `api/billing/`. The four missing vars are `STRIPE_SECRET_KEY`,
+  `STRIPE_WEBHOOK_SECRET`, `COINBASE_COMMERCE_API_KEY`, and `COINBASE_COMMERCE_WEBHOOK_SECRET`.
+  A developer setting up Unifolio with billing enabled has no clue these exist until they trigger
+  a runtime `"Stripe webhook secret is not configured"` 503. Fix: append a `# --- Billing ---`
+  section to `.env.example` with all four vars, one-line comment each, placeholder values only.
+  Also add `STRIPE_PRICE_ID` (used by `checkout.js`) and `APP_DOMAIN` / `SUCCESS_URL` /
+  `CANCEL_URL` if checkout uses them (check `api/billing/checkout.js`).
+  **Files:** `unifolio-wealth-core/.env.example`, `api/billing/checkout.js` (read to identify vars)
+
+- [ ] **Q2 — Reduce ThemedWaveBackground SVG node count (IMPROVEMENTS I18, performance).**
+  `src/components/shared/ThemedWaveBackground.jsx` renders `DotRingSVG` three times; each
+  `DotRingSVG` creates 6 rings × (8+14+20+26+32+38) = 138 SVG `<circle>` elements = 414 total.
+  On mobile the animation is not visible and the nodes are pure overhead. Fix:
+  (1) Reduce `RINGS` from 6 to 3 inside `DotRingSVG` (the outermost rings are nearly invisible
+  at low opacity anyway). With 3 rings × (8+14+20) = 42 per SVG × 3 SVGs = 126 total circles
+  (~70% reduction). (2) Wrap `DotRingSVG` in `React.memo` so parent re-renders don't recreate
+  the SVG tree. (3) Skip all three `<DotRingSVG>` renders when `window.innerWidth < 768` by
+  adding a `useMemo` that reads `window.innerWidth` once at mount — mobile gets the
+  glass/gradient background only, which is already defined. No visual regression on desktop.
+  **Files:** `src/components/shared/ThemedWaveBackground.jsx`
+
+- [ ] **Q3 — Write dual-path fixture tests to diagnose R1 sell-commission double-count (CALC-AUDIT R1, HIGH).**
+  `src/lib/transactionEngine.js` subtracts `fees` from `realizedNative` after computing
+  `lotProceeds - lotCost`. CALC-AUDIT R1 warns this is correct only when `total_amount` is the
+  **gross** trade value (fees in a separate field), but IBKR imports set `total_amount = netAmount`
+  (already net of commission), causing the engine to subtract commission twice. Fix:
+  (1) Add to `test/transactionEngine.test.js` a `describe('sell commission — dual paths')` block
+  with two fixtures: (a) a buy+sell where `total_amount` is the gross value and `fees` is
+  explicit (matches the current sample-data convention) — verify `realized_gain_loss_amount` is
+  the expected net figure; (b) the same trade where `total_amount` is the net-cash value
+  (IBKR convention) and `fees` is also present — expose the double-count if it exists.
+  (2) If (b) reveals a double-count, fix `transactionEngine.js` by adding an `is_net_cash`
+  boolean flag to transactions and branching on it: when true, do NOT subtract `fees` from
+  `realizedNative` since they are already baked into `total_amount`. Update
+  `importPersistence.js` to set `is_net_cash: true` for IBKR `netAmount` rows.
+  If (b) shows the correct result, update CALC-AUDIT R1 status to "verified correct".
+  **Files:** `test/transactionEngine.test.js`, `src/lib/transactionEngine.js`,
+  `src/lib/importPersistence.js`
+
+- [ ] **Q4 — Normalize API error responses to 200+{error} shape (BUG-AUDIT B7, reliability).**
+  `api/chart.js` and `api/yquote.js` forward Yahoo Finance non-2xx status codes verbatim
+  (404, 429, 5xx). `stockApi.js` calls these proxies and checks `if (!res.ok)` to detect
+  failures — but a 429 triggers browser/CDN retry machinery and a 404 for a valid ticker
+  can cause callers that only expect 200/500 to mishandle the response. Fix: in both handlers,
+  when the upstream Yahoo request returns a non-2xx status, return `res.status(200).json({
+  error: 'No data: upstream returned ' + upstream.status, quotes: {} })` (or `chart: null`).
+  `stockApi.js` already checks for `data.error` on a 200 response — so the caller falls through
+  to its existing "no quote" path cleanly. Handle the OPTIONS preflight for each (already done
+  for `yquote.js`; verify for `chart.js`). Preserve the existing behaviour when upstream
+  returns 2xx.
+  **Files:** `api/chart.js`, `api/yquote.js`
+
+- [ ] **Q5 — Add Questrade CSV unit tests (correctness, major Canadian broker).**
+  `src/lib/csvParser.js` has a `questrade` broker map (line 365) with column mappings for
+  Activity Type, Settlement Date, Gross Amount, etc. It is the third-largest Canadian broker
+  and a regression in its column mapping would silently corrupt imported portfolios, but it has
+  zero unit-test coverage. Add a `describe('Questrade CSV')` block in `test/csvParser.test.js`
+  with an embedded minimal Questrade-format fixture (header + 2-3 data rows matching the
+  real Questrade activity export format: `Trade Date, Settlement Date, Action, Symbol,
+  Description, Currency, Quantity, Price, Gross Amount, Commission, Net Amount, Account #,
+  Activity Type, Account Type`). Tests must cover: (1) broker detected as `questrade`;
+  (2) ticker mapped correctly; (3) currency derived from the `Currency` column (not the account
+  type); (4) a buy+sell pair produces the expected FIFO realized P/L; (5) the `Activity Type`
+  column maps to the transaction `type` field correctly (Dividends → dividend, Buy → buy,
+  Sell → sell).
+  **Files:** `test/csvParser.test.js`, `src/lib/csvParser.js` (read questrade map at line 365)
