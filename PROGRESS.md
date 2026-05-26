@@ -1044,3 +1044,32 @@ uncovered Questrade CSV path).
 **Decisions for future runs:**
 - The `txnType` 's'/'b' single-char candidates (for short-code Sell/Buy as used in some broker export formats) are a latent source of false matches for multi-word Activity Types. Fixing `txnType` to only match single-char candidates when the raw value IS exactly 's' or 'b' (not just contains it) would be a safe improvement — not in scope for Q5.
 - Build passes, 0 new lint errors, 206/206 tests passing.
+
+---
+
+### 2026-05-26 — Backlog replenish (Tier 11)
+
+**Task:** Replenish pass — all Tier 10 tasks completed, 5 new tasks appended to BACKLOG.md.
+
+**Method:** Audited remaining open findings in `docs/BUG-AUDIT.md` (B10), `docs/CALC-AUDIT.md`
+(R2), and the codebase for correctness and coverage gaps not yet addressed.
+
+**New tasks added (Tier 11):**
+- S1: Fix `txnType` single-char 's'/'b' false-match — `"Interest"`, `"Distribution"`,
+  `"Dividends"`, `"Contributions"` all currently classified as `"Sell"` because `v.includes('s')`
+  matches almost any English word. Fix: exact-match for single-char candidates only.
+- S2: Subtract standalone fees from total_return (CALC-AUDIT R2, MEDIUM) — TX_FEE transactions
+  (withholding tax, platform fees) accumulate in `feesNative` but are never subtracted from
+  `totalReturnNative`/`totalReturnBase` per HOLDINGS_MATH §9.
+- S3: Page-specific loading/empty/error states for HarvestCenter and BehavioralInsights — two
+  pages still using generic `EmptyPortfolioState` and ignoring `loadError`.
+- S4: Unit tests for chartEngine.js technical indicators (EMA, SMA, MACD, RSI, Bollinger) —
+  zero test coverage despite the R11 fix being in place.
+- S5: B10 fix — re-read plaid_items row before syncItem in webhook.js to avoid stale-token
+  race condition that can flip a freshly-reconnected item back to login_required.
+
+**Decisions for future runs:**
+- R2 standalone fees: buy/sell commissions are already in cost basis and realized P/L —
+  only accumulate TX_FEE-typed rows in `standaloneFees` to avoid any double-count.
+- S3 follows the exact pattern of I07 (Transactions/Performance/Accounts) and P3 (Insights/TaxReport).
+- PR #39 (`[auto] INT: Integrated release`) remains open as the single cumulative draft PR.

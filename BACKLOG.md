@@ -698,3 +698,74 @@ This is the queue the `/next-task` command works through. Run it on a loop
   column maps to the transaction `type` field correctly (Dividends → dividend, Buy → buy,
   Sell → sell).
   **Files:** `test/csvParser.test.js`, `src/lib/csvParser.js` (read questrade map at line 365)
+
+## Tier 11 — Correctness, Reliability & Test Coverage (replenish batch 2026-05-26)
+
+- [ ] **S1 — Fix `txnType` single-char false-match ('s', 'b') in csvParser.js (data correctness HIGH).**
+  `src/lib/csvParser.js` `txnType` (line 403-404) — the single-char candidates `'s'` (in the Sell
+  bucket) and `'b'` (in the Buy bucket) are matched via `v.includes(k)`. Since `v.includes('s')` is
+  true for almost any English word that contains the letter 's', transaction types like `"Interest"`,
+  `"Distribution"`, `"Dividends"`, `"Contributions"`, and `"Transfers"` all match the Sell check
+  before the correct Dividend/Interest/Deposit check is ever reached — silently misclassifying them.
+  The `'b'` candidate similarly matches `"debit"`, `"subscriptions"`, etc. Fix: restrict single-char
+  candidates to exact-match only — replace `['sell', 's', 'sold', 'sale'].some(k => v.includes(k))`
+  with `v === 's' || ['sell', 'sold', 'sale'].some(k => v.includes(k))`, and same for `'b'`.
+  Add unit tests in `test/csvParser.test.js` covering: `"Interest"` → `'Interest'` (not `'Sell'`);
+  `"Dividends"` (plural) → `'Dividend'`; `"Distribution"` → `'Dividend'`; `"Contributions"` →
+  `'Deposit'`; literal `"s"` or `"S"` → `'Sell'`; literal `"b"` or `"B"` → `'Buy'`.
+  **Files:** `src/lib/csvParser.js` (`txnType` function, lines 398-413), `test/csvParser.test.js`
+
+- [ ] **S2 — Subtract standalone fees from total_return (CALC-AUDIT R2, money-correctness MEDIUM).**
+  `src/lib/transactionEngine.js` lines 315-316 — `totalReturnNative = unrealizedPnl + realizedNative
+  + dividendsNative` omits the `− fees` term that HOLDINGS_MATH.md §9 specifies. Buy and sell
+  commissions are already baked into cost basis and realized P/L respectively and must NOT be
+  subtracted again. The missing term is only *standalone fees* — the `TX_FEE` bucket (line 283-284),
+  which accumulates withholding tax, platform fees, and FX fees booked as explicit fee transactions.
+  Fix: add a `standaloneFees` accumulator (parallel to `feesNative`) that grows only in the
+  `TX_FEE` branch. Subtract `standaloneFees` from `totalReturnNative` and subtract
+  `standaloneFees × fxToBaseToday` from `totalReturnBase`. Expose `standalone_fees` on the
+  returned holding object alongside the existing `fees` field. Add a unit test: buy + sell + one
+  explicit fee transaction → total_return equals realized gain minus the standalone fee amount.
+  **Files:** `src/lib/transactionEngine.js` (lines 167, 283-284, 315-316, 338-341),
+  `test/transactionEngine.test.js`
+
+- [ ] **S3 — Page-specific loading, empty, and error states for HarvestCenter and BehavioralInsights (UX).**
+  `src/pages/HarvestCenter.jsx` (line 346) and `src/pages/BehavioralInsights.jsx` (line 519)
+  both use the generic `<EmptyPortfolioState />` for empty portfolio, neither reads
+  `isLoadingPortfolio`, and neither surfaces `loadError` to the user. Fix both pages with the same
+  pattern applied in I07 and P3:
+  - Loading skeleton: 3–4 stat-card skeletons shown when `isLoadingPortfolio` is true.
+  - Page-specific empty states: HarvestCenter — "No positions to harvest yet — import a CSV or
+    connect Plaid to find tax-loss harvesting opportunities" (with Import CTA). BehavioralInsights —
+    "No data to analyse yet — import transactions to see your behavioral patterns and drift alerts"
+    (with Import CTA).
+  - Error banner with Retry: when `loadError` is truthy, render a red error banner with a
+    "Retry" button calling `refreshPortfolioData()`, matching Dashboard/Insights pattern.
+  Remove the generic `EmptyPortfolioState` import from both pages.
+  **Files:** `src/pages/HarvestCenter.jsx`, `src/pages/BehavioralInsights.jsx`
+
+- [ ] **S4 — Unit tests for chartEngine.js technical indicators (correctness coverage).**
+  `src/lib/chartEngine.js` exports `EMA`, `SMA`, `MACD`, `RSI`, and `BollingerBands` functions
+  used in `StockChart` and `FullscreenChart` — all with zero test coverage. The R11 fix (MACD
+  signal EMA computed only over the defined non-null tail) was applied but is untested. Add
+  `test/chartEngine.test.js` covering: (1) `EMA` — first warm-up bar equals SMA; subsequent
+  values apply the correct multiplier `2/(n+1)`; (2) `SMA` — window-average correctness, null
+  for insufficient data; (3) `MACD` — `macd[i]` is null for the first `slowPeriod - 1` bars
+  (R11 invariant: never 0 from null-padding); `macdSignal[i]` is null until `fastPeriod +
+  signalPeriod - 2` bars; (4) `BollingerBands` — upper/lower are `± N * stddev` from the SMA
+  for a constant series; (5) `RSI` — a series of all-up days converges to 100. Keep fixtures
+  minimal (10–25 synthetic OHLC bars) to keep the test file readable.
+  **Files:** new `test/chartEngine.test.js`, `src/lib/chartEngine.js`
+
+- [ ] **S5 — Re-read plaid_items row before syncItem in webhook.js to fix stale-token race (BUG-AUDIT B10, reliability).**
+  `api/plaid/webhook.js` fetches all `plaid_items` once at the top of the handler, then for
+  `HOLDINGS_DEFAULT_UPDATE` / `INVESTMENTS_TRANSACTIONS_DEFAULT_UPDATE` events fires
+  `syncItem(item)` with the row's `access_token`. If a near-simultaneous user reconnect
+  updated the `access_token` in Supabase between the initial read and the sync, `syncItem`
+  runs with the stale token and fails with `ITEM_LOGIN_REQUIRED`. The sync handler writes
+  `login_required` status back — flipping a freshly-reconnected item back into an error state.
+  Fix: inside the async event worker, immediately before calling `syncItem`, re-query
+  `supabase.from('plaid_items').select(...).eq('item_id', item.item_id).single()` to retrieve
+  the freshest `access_token`. If the re-read fails or returns null, skip the sync (log the
+  event for debugging). This adds one extra Supabase read per webhook event — negligible cost.
+  **Files:** `api/plaid/webhook.js`
