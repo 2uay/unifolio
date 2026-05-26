@@ -25,7 +25,7 @@ class RowErrorBoundary extends Component {
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronUp, ArrowUpDown, Info, Columns3, X, Download, ExternalLink } from 'lucide-react';
 import { getSecurityCurrency } from '@/lib/securityCurrency';
-import { exportFilteredHoldingsCSV } from '@/lib/exportEngine';
+import { exportFilteredHoldingsCSV, exportSelectedHoldingsCSV } from '@/lib/exportEngine';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import ThemedSwitch from '@/components/ui/switch-themed';
@@ -223,6 +223,7 @@ export default function Holdings() {
   });
   const [previewMode, setPreviewMode] = useState(null);
   const [showColumnModal, setShowColumnModal] = useState(false);
+  const [selectedRowIds, setSelectedRowIds] = useState(() => new Set());
   const [stackAssets, setStackAssets] = useState(() => {
     return localStorage.getItem('unifolio_stack_assets') === 'true';
   });
@@ -617,6 +618,26 @@ export default function Holdings() {
 
   const compressTable = visibleColumns.length >= 9;
 
+  const allVisibleIds = useMemo(() => displayHoldings.map(h => h.id), [displayHoldings]);
+  const allSelected = allVisibleIds.length > 0 && allVisibleIds.every(id => selectedRowIds.has(id));
+  const someSelected = allVisibleIds.some(id => selectedRowIds.has(id));
+  const toggleSelectAll = (e) => {
+    e?.stopPropagation();
+    if (allSelected) {
+      setSelectedRowIds(prev => {
+        const next = new Set(prev);
+        allVisibleIds.forEach(id => next.delete(id));
+        return next;
+      });
+    } else {
+      setSelectedRowIds(prev => {
+        const next = new Set(prev);
+        allVisibleIds.forEach(id => next.add(id));
+        return next;
+      });
+    }
+  };
+
   // Group realized positions: matched under active holdings, and unmatched at bottom
   const { realizedByActive, realizedUnmatched } = useMemo(() => {
    if (!showRealized || filteredRealized.length === 0) return { realizedByActive: {}, realizedUnmatched: [] };
@@ -772,6 +793,20 @@ export default function Holdings() {
   const handleSort = (field) => {
     if (sortField === field) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
     else { setSortField(field); setSortDir('asc'); }
+  };
+
+  // Reset row selection whenever sort or filter changes
+  useEffect(() => {
+    setSelectedRowIds(new Set());
+  }, [sortField, sortDir, accountFilter, institutionFilter, assetClassFilter, currencyFilter, dateFilter]);
+
+  const toggleRowSelection = (id, e) => {
+    e?.stopPropagation();
+    setSelectedRowIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
   };
 
   const TwoLineValue = ({ primary, secondary, secCurrency }) => (
@@ -1216,6 +1251,20 @@ export default function Holdings() {
                 orderedColumnIds={visibleColumns}
                 onOrderChange={handleColumnsChange}
                 rowClassName="border-b border-border bg-secondary/30"
+                prefixCell={{
+                  className: `${compressTable ? 'px-1.5 py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2.5'} w-8`,
+                  content: (
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      ref={(el) => { if (el) el.indeterminate = someSelected && !allSelected; }}
+                      onChange={toggleSelectAll}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label="Select all visible rows"
+                      className="cursor-pointer accent-primary"
+                    />
+                  ),
+                }}
                 renderCell={(column) => {
                   const colId = column.id;
                   const isSortable = colId !== 'trend';
@@ -1299,6 +1348,19 @@ export default function Holdings() {
                         else if (e.key === 'Escape' && isExpanded) { e.preventDefault(); toggleExpandedId(h.id); }
                       }}
                     >
+                      <td
+                        className={cn('whitespace-nowrap w-8', compressTable ? 'px-1.5 py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2')}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedRowIds.has(h.id)}
+                          onChange={(e) => toggleRowSelection(h.id, e)}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={`Select ${h.ticker}`}
+                          className="cursor-pointer accent-primary"
+                        />
+                      </td>
                       {visibleColumns.map(colId => (
                         // whitespace-nowrap + truncate at the cell level so
                         // long display values (long company names, multi-
@@ -1355,7 +1417,7 @@ export default function Holdings() {
                             else if (e.key === 'Escape' && isChildExpanded) { e.preventDefault(); toggleExpandedChildId(child.id); }
                           }}
                         >
-                          <td colSpan={visibleColumns.length} className="px-3 py-2">
+                          <td colSpan={visibleColumns.length + 1} className="px-3 py-2">
                             <div className="flex flex-wrap gap-x-4 gap-y-1 pl-4 text-xs text-muted-foreground items-center">
                               <span className="text-muted-foreground/50 mr-1">↳</span>
                               {h._isCDRGroup && <span className="font-mono font-semibold text-primary text-xs">{child.ticker}</span>}
@@ -1412,6 +1474,7 @@ export default function Holdings() {
                         className="border-b border-border/30 opacity-75 hover:opacity-95 transition-opacity bg-secondary/5"
                         title={`${r._instanceCount} realized instance${r._instanceCount === 1 ? '' : 's'} · ${r._dateLabel}`}
                       >
+                        <td className="w-8" />
                         {visibleColumns.map(colId => (
                           <td key={`${r.id}-${colId}`} className="px-2 sm:px-3 py-1.5 sm:py-2 pl-6 sm:pl-8 text-muted-foreground text-xs">
                             {colId === 'ticker' ? (
@@ -1465,7 +1528,7 @@ export default function Holdings() {
                 {showRealized && realizedUnmatchedGroups.length > 0 && (
                   <>
                     <tr>
-                      <td colSpan={visibleColumns.length} className="px-4 py-2 border-t border-border/50 bg-secondary/10">
+                      <td colSpan={visibleColumns.length + 1} className="px-4 py-2 border-t border-border/50 bg-secondary/10">
                         <button
                           onClick={() => setClosedOpen(o => !o)}
                           className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground hover:text-foreground transition-colors"
@@ -1507,6 +1570,7 @@ export default function Holdings() {
                           className="border-b border-border/30 opacity-80 hover:opacity-100 transition-opacity bg-secondary/5"
                           title={`${r._instanceCount} realized instance${r._instanceCount === 1 ? '' : 's'} · ${r._dateLabel}`}
                         >
+                          <td className="w-8" />
                           {visibleColumns.map(colId => (
                             <td key={`${r.id}-${colId}`} className="px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs">
                               {colId === 'ticker' ? (
@@ -1558,7 +1622,7 @@ export default function Holdings() {
 
                 {showRealized && displayHoldings.length > 0 && realizedByActive && Object.keys(realizedByActive).length === 0 && realizedUnmatched.length === 0 && (
                   <tr>
-                    <td colSpan={visibleColumns.length} className="px-4 py-3 text-center text-xs text-muted-foreground/60 border-t border-border/30 italic">
+                    <td colSpan={visibleColumns.length + 1} className="px-4 py-3 text-center text-xs text-muted-foreground/60 border-t border-border/30 italic">
                       No realized positions for this selection.
                     </td>
                   </tr>
@@ -1567,6 +1631,7 @@ export default function Holdings() {
               {(displayHoldings.length > 0 || filteredRealized.length > 0) && (
                 <tfoot className="sticky bottom-0 z-20">
                   <tr className="border-t border-primary/25 shadow-[0_-8px_18px_hsl(var(--background)/0.45)]">
+                    <td className={cn('sticky bottom-0 bg-card/95 backdrop-blur-md w-8', compressTable ? 'px-1.5 py-1.5' : 'px-2 sm:px-3 py-2')} />
                     {visibleColumns.map(colId => {
                       const isNumeric = ['price', 'quantity', 'pctPortfolio', 'pctAccount', 'pctAssetClass', 'avgPrice', 'realizedGain', 'realizedGainContrib', 'unrealizedGainPct', 'unrealizedGain', 'dailyPnl', 'dailyPnlPct', 'marketValue', 'nativeMarketValue', 'costBasis'].includes(colId);
                       return (
@@ -1586,6 +1651,37 @@ export default function Holdings() {
                 </tfoot>
               )}
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Floating selection action bar */}
+      {selectedRowIds.size > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-xl glass-panel border border-primary/30 px-4 py-2.5 shadow-lg">
+          <span className="text-xs font-medium text-foreground">
+            {selectedRowIds.size} row{selectedRowIds.size === 1 ? '' : 's'} selected
+          </span>
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              size="sm"
+              variant="default"
+              className="h-7 gap-1.5 text-[11px]"
+              onClick={() => {
+                const selected = displayHoldings.filter(h => selectedRowIds.has(h.id));
+                exportSelectedHoldingsCSV(selected, getAccount);
+              }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export {selectedRowIds.size} rows (CSV)
+            </Button>
+            <button
+              type="button"
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+              onClick={() => setSelectedRowIds(new Set())}
+            >
+              ✕ Clear selection
+            </button>
           </div>
         </div>
       )}

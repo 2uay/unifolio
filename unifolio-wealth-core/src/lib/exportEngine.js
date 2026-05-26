@@ -166,3 +166,36 @@ export function exportFilteredHoldingsCSV(displayHoldings, convert, displayCurre
   const csv = buildCSV(headers, rows);
   triggerDownload(csv, `unifolio-holdings-view-${today()}.csv`);
 }
+
+// ─── SELECTED HOLDINGS CSV ─────────────────────────────────────
+
+export function exportSelectedHoldingsCSV(selectedHoldings, getAccount) {
+  const headers = [
+    'Ticker', 'Account', 'Quantity', 'Avg Cost', 'Cost Basis',
+    'Market Value', 'Unrealized P&L', 'Unrealized %', 'Currency',
+  ];
+
+  const rows = (selectedHoldings || []).map(h => {
+    const qty = h.position ?? h.quantity ?? 0;
+    const avgCost = h.average_price ?? h.avgPrice ?? 0;
+    const costBasis = avgCost * qty;
+    const mv = h.market_value ?? h.marketValue ?? (h.lastPrice ?? h.current_price ?? 0) * qty;
+    const unrealized = h.unrealized_gain_loss_amount ?? h.unrealizedAmt ?? mv - costBasis;
+    const unrealizedPct = h.unrealized_gain_loss_percent ?? h.unrealizedPct ?? (costBasis > 0 ? (unrealized / costBasis) * 100 : 0);
+    const acc = typeof getAccount === 'function' ? getAccount(h.account_id ?? h.accountId) : null;
+    return [
+      h.ticker ?? '',
+      acc?.account_type ?? acc?.type ?? '',
+      qty,
+      Number(avgCost).toFixed(4),
+      Number(costBasis).toFixed(2),
+      Number(mv).toFixed(2),
+      Number(unrealized).toFixed(2),
+      Number(unrealizedPct).toFixed(2) + '%',
+      h.currency ?? '',
+    ];
+  });
+
+  const csv = buildCSV(headers, rows);
+  triggerDownload(csv, `unifolio-selection-${today()}.csv`);
+}

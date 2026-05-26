@@ -785,7 +785,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   No app-code changes — tests only.
   **Files:** `test/taxEngine.test.js`, `src/lib/taxEngine.js` (read to understand fxOptions contract)
 
-- [ ] **W2 — Holdings table: row selection + bulk CSV export (IMPROVEMENTS I20, UX).**
+- [x] **W2 — Holdings table: row selection + bulk CSV export (IMPROVEMENTS I20, UX).**
   The Holdings table is entirely mouse-driven and offers no way to export a filtered subset.
   Users with large imported portfolios cannot grab a subset of positions for a spreadsheet.
   Fix: add a checkbox column (leftmost, hidden header) to the Holdings table. Clicking any

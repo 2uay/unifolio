@@ -1235,5 +1235,30 @@ coverage gaps and architecture improvements.
   5. Missing-rate graceful fallback: converter returning NaN for GBP → `toBase` guard returns native amount (500), no NaN propagates.
 
 **Decisions for future runs:**
-- No app-code changes — tests only. `taxEngine.js` was already correct; these tests pin the C1 invariant.
+- No app-code changes — tests only. `taxEngine.js` was already correct; these taxes pin the C1 invariant.
+- Build passes, 3 pre-existing lint errors (unchanged), 243/243 tests passing.
+
+---
+
+### 2026-05-26 — W2: Holdings table row selection + bulk CSV export
+
+**Task:** W2 — Holdings table: row selection + bulk CSV export (IMPROVEMENTS I20, UX)
+
+**Changes:**
+- `src/components/shared/DraggableTableHeader.jsx`: Added `prefixCell` prop — accepts `{ className, content }` and renders a non-draggable `<th>` before the draggable column headers. Used in Holdings for the checkbox header cell.
+- `src/lib/exportEngine.js`: Added `exportSelectedHoldingsCSV(selectedHoldings, getAccount)` — builds a CSV with columns Ticker, Account, Quantity, Avg Cost, Cost Basis, Market Value, Unrealized P&L, Unrealized %, Currency using the existing `buildCSV` / `escapeCSV` infrastructure and calls `triggerDownload`.
+- `src/pages/Holdings.jsx`:
+  - Added `selectedRowIds` state (`Set<string>` keyed by holding id).
+  - Added `useEffect` that resets `selectedRowIds` to empty whenever `sortField`, `sortDir`, or any filter state changes.
+  - Added `toggleRowSelection`, `allVisibleIds`, `allSelected`, `someSelected`, `toggleSelectAll` helpers.
+  - Added a checkbox column header cell via `DraggableTableHeader`'s new `prefixCell` prop (with indeterminate state for partial selection).
+  - Added a checkbox `<td>` as the first cell in each main active holding row (click stopped from propagating to row expand).
+  - Added an empty `<td className="w-8" />` prefix cell to nested realized rows and unmatched realized rows to maintain column alignment.
+  - Incremented `colSpan` by 1 on all rows using `colSpan={visibleColumns.length}` (stacked-child rows, "Closed Positions" header row, "No realized positions" message).
+  - Added empty prefix `<td>` to `tfoot` row.
+  - Added a floating action bar (rendered inside `holdingsTableSection` when `selectedRowIds.size > 0`): shows selection count, "Export N rows (CSV)" button, and "✕ Clear selection" link.
+
+**Decisions for future runs:**
+- Selection key is `h.id` (unique per holding) rather than `ticker+accountId` (mentioned in backlog) — simpler and avoids collisions for stacked rows.
+- Only main active-holding rows get checkboxes; realized sub-rows and stacked-child rows are informational-only and not selectable.
 - Build passes, 3 pre-existing lint errors (unchanged), 243/243 tests passing.
