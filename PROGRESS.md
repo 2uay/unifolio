@@ -1262,3 +1262,27 @@ coverage gaps and architecture improvements.
 - Selection key is `h.id` (unique per holding) rather than `ticker+accountId` (mentioned in backlog) — simpler and avoids collisions for stacked rows.
 - Only main active-holding rows get checkboxes; realized sub-rows and stacked-child rows are informational-only and not selectable.
 - Build passes, 3 pre-existing lint errors (unchanged), 243/243 tests passing.
+
+---
+
+### 2026-05-26 — W3: Unit tests for alignBenchmarkSeriesToDates in benchmarks.js
+
+**Task:** W3 — Unit tests for `alignBenchmarkSeriesToDates` in `benchmarks.js` (correctness coverage)
+
+**Context:** The R12 fix initialised `last = null` in `alignBenchmarkSeriesToDates` so that dates before the series' first datapoint return `close: null` instead of the first known close (which would have used a future price for past dates). That fix had never been tested. A future refactor could silently re-introduce the bug.
+
+**Changes:**
+- `test/benchmarks.test.js` (new): 9 unit tests in `describe('alignBenchmarkSeriesToDates')` covering all 6 scenarios from the backlog plus edge cases:
+  1. Dates before the first datapoint → `close: null` (R12 invariant pinned).
+  2. Exact date match → correct close values (200/300/400 for 3-point fixture).
+  3. Date between series points → prior point's close (forward-fill correctly stops at the preceding entry).
+  4. Dates after the last datapoint → last known close forward-filled.
+  5. Empty series → all `{ close: null, fallback: true }`.
+  6. Empty dates input → empty array returned.
+  7. Single-element series: pre-history → null; exact match → 500; post → forward-filled 500.
+  8. Unsorted series → internally sorted before alignment (correct output regardless of input order).
+  9. Pre-history null from non-empty series → `fallback: false` (distinguishes from the empty-series path which sets `fallback: true`).
+
+**Decisions for future runs:**
+- No changes to `benchmarks.js` — the R12 fix was already in place. Tests only pin the invariant.
+- Build passes, 3 pre-existing lint errors (unchanged), 252/252 tests passing.

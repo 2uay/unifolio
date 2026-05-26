@@ -800,7 +800,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/pages/Holdings.jsx` (checkbox column + action bar), `src/lib/exportEngine.js`
   (re-use `escapeCSV` helper)
 
-- [ ] **W3 — Unit tests for `alignBenchmarkSeriesToDates` in `benchmarks.js` (correctness coverage).**
+- [x] **W3 — Unit tests for `alignBenchmarkSeriesToDates` in `benchmarks.js` (correctness coverage).**
   `alignBenchmarkSeriesToDates` is the function that maps a monthly benchmark price series to
   an arbitrary set of chart dates (for the Performance page benchmark overlay). It was silently
   broken before the R12 fix (back-filling pre-history dates with the first known close), and the
