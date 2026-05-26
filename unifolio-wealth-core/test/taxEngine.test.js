@@ -288,6 +288,85 @@ describe('calcDividendsByYear', () => {
   });
 });
 
+// ─── FX conversion paths (C1 fix) ────────────────────────────
+
+describe('FX conversion — C1 path (calcCapitalGainsByYear + calcDividendsByYear)', () => {
+  const USD_TO_CAD = 1.35;
+  const fxFn = (amount, from) => from === 'USD' ? amount * USD_TO_CAD : amount;
+  const fxOptions = { fx: fxFn, baseCurrency: 'CAD' };
+
+  it('converts a USD realized gain to CAD before adding to taxableGain', () => {
+    const realized = [
+      { id: '1', ticker: 'AAPL', close_date: '2024-06-01', account_id: 'cash1',
+        realized_gain_loss_amount: 1000, currency: 'USD' },
+    ];
+    const accounts = [{ id: 'cash1', account_type: 'Cash' }];
+    const byYear = calcCapitalGainsByYear(realized, accounts, fxOptions);
+    // 1000 USD × 1.35 = 1350 CAD
+    expect(byYear[2024].taxableGain).toBeCloseTo(1350, 6);
+    expect(byYear[2024].gains[0].realizedGLBase).toBeCloseTo(1350, 6);
+    expect(byYear[2024].baseCurrency).toBe('CAD');
+  });
+
+  it('converts USD and CAD positions independently and sums in CAD', () => {
+    const realized = [
+      { id: '1', ticker: 'AAPL', close_date: '2024-06-01', account_id: 'cash1',
+        realized_gain_loss_amount: 200, currency: 'USD' },  // 200 × 1.35 = 270 CAD
+      { id: '2', ticker: 'SHOP.TO', close_date: '2024-07-01', account_id: 'cash1',
+        realized_gain_loss_amount: 150, currency: 'CAD' },  // 150 CAD as-is
+    ];
+    const accounts = [{ id: 'cash1', account_type: 'Cash' }];
+    const byYear = calcCapitalGainsByYear(realized, accounts, fxOptions);
+    // 270 + 150 = 420 CAD net taxable gain
+    expect(byYear[2024].taxableGain).toBeCloseTo(420, 6);
+  });
+
+  it('accepts a bare converter function (alternate calling convention)', () => {
+    const realized = [
+      { id: '1', ticker: 'MSFT', close_date: '2024-01-01', account_id: 'cash1',
+        realized_gain_loss_amount: 400, currency: 'USD' },
+    ];
+    const accounts = [{ id: 'cash1', account_type: 'Cash' }];
+    // Pass fxFn directly as a bare function — normalizeFxOptions defaults baseCurrency to 'CAD'
+    const byYear = calcCapitalGainsByYear(realized, accounts, fxFn);
+    // 400 × 1.35 = 540 CAD
+    expect(byYear[2024].taxableGain).toBeCloseTo(540, 6);
+    expect(byYear[2024].baseCurrency).toBe('CAD');
+  });
+
+  it('converts a USD dividend to CAD in calcDividendsByYear', () => {
+    const txns = [
+      { transaction_type: 'Dividend', date: '2025-03-01', total_amount: 80,
+        currency: 'USD', account_id: 'cash1' },
+    ];
+    const accounts = [{ id: 'cash1', account_type: 'Cash' }];
+    const byYear = calcDividendsByYear(txns, accounts, fxOptions);
+    // 80 USD × 1.35 = 108 CAD
+    expect(byYear[2025].taxable).toBeCloseTo(108, 6);
+    expect(byYear[2025].total).toBeCloseTo(108, 6);
+    expect(byYear[2025].entries[0].amountBase).toBeCloseTo(108, 6);
+  });
+
+  it('falls back to the native amount when the converter returns NaN for an unknown currency', () => {
+    // Simulates a missing FX rate: converter returns NaN for GBP.
+    // toBase() has a guard: Number.isFinite(converted) ? converted : n — so no NaN leaks.
+    const strictFx = (amount, from) => {
+      if (from === 'USD') return amount * 1.35;
+      if (from === 'CAD') return amount;
+      return NaN; // unknown currency — no rate available
+    };
+    const realized = [
+      { id: '1', ticker: 'LSE_STOCK', close_date: '2024-08-01', account_id: 'cash1',
+        realized_gain_loss_amount: 500, currency: 'GBP' },
+    ];
+    const accounts = [{ id: 'cash1', account_type: 'Cash' }];
+    const byYear = calcCapitalGainsByYear(realized, accounts, { fx: strictFx, baseCurrency: 'CAD' });
+    // Falls back to native amount (500) — no NaN propagates
+    expect(Number.isFinite(byYear[2024].taxableGain)).toBe(true);
+    expect(byYear[2024].taxableGain).toBeCloseTo(500, 6);
+  });
+});
+
 // ─── calcTaxSummary ───────────────────────────────────────────
 
 describe('calcTaxSummary', () => {

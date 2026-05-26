@@ -772,7 +772,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 12 — Correctness Coverage, Architecture & UX (replenish batch 2026-05-26)
 
-- [ ] **W1 — Test the FX conversion paths in `calcCapitalGainsByYear` and `calcDividendsByYear` (taxEngine C1 coverage, money-correctness).**
+- [x] **W1 — Test the FX conversion paths in `calcCapitalGainsByYear` and `calcDividendsByYear` (taxEngine C1 coverage, money-correctness).**
   The C1 fix wired live FX conversion into both functions via an `fxOptions` parameter, but every
   existing test in `test/taxEngine.test.js` passes no `fxOptions` — the entire new FX path is
   untested. A regression here would silently produce wrong annual capital-gains totals in T5008

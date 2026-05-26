@@ -1217,3 +1217,23 @@ coverage gaps and architecture improvements.
   comment. No code change needed — only the test (W3).
 - R13 was already non-existent: the comment about `'XIC.TO'` explains why it was never added.
 - PR #39 (`[auto] INT: Integrated release`) remains open as the single cumulative draft PR.
+
+---
+
+### 2026-05-26 — W1: Test the FX conversion paths in calcCapitalGainsByYear and calcDividendsByYear
+
+**Task:** W1 — Test the FX conversion paths in `calcCapitalGainsByYear` and `calcDividendsByYear` (taxEngine C1 coverage, money-correctness)
+
+**Context:** The C1 fix wired live FX conversion into both functions via an `fxOptions` parameter using a `normalizeFxOptions` helper and a `toBase` guard. Every existing test passed no `fxOptions` — the entire new FX path was untested. A regression would silently produce wrong annual capital-gains totals in T5008 exports.
+
+**Changes:**
+- `test/taxEngine.test.js`: Added `describe('FX conversion — C1 path')` with 5 unit tests:
+  1. USD realized gain × 1.35 = 1350 CAD in `taxableGain` and `realizedGLBase` — `{ fx, baseCurrency: 'CAD' }` object convention.
+  2. Mix of USD ($200 gain) and CAD ($150 gain) positions → both converted independently and summed to $420 CAD net taxable gain.
+  3. Bare function calling convention → same result; `baseCurrency` defaults to `'CAD'`.
+  4. `calcDividendsByYear`: USD $80 dividend → `.taxable`, `.total`, and `.entries[0].amountBase` all equal $108 CAD.
+  5. Missing-rate graceful fallback: converter returning NaN for GBP → `toBase` guard returns native amount (500), no NaN propagates.
+
+**Decisions for future runs:**
+- No app-code changes — tests only. `taxEngine.js` was already correct; these tests pin the C1 invariant.
+- Build passes, 3 pre-existing lint errors (unchanged), 243/243 tests passing.
