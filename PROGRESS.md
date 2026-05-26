@@ -1022,3 +1022,25 @@ uncovered Questrade CSV path).
 - The `catch` blocks (network-level fetch failure — upstream unreachable) still return 502. These are genuine infrastructure errors where normalizing to 200 would be misleading.
 - OPTIONS preflight handling was already in place on both files — no change needed.
 - Build passes, 0 new lint errors, 199/199 tests passing.
+
+---
+
+### 2026-05-26 — Q5: Add Questrade CSV unit tests
+
+**Task:** Q5 — Add Questrade CSV unit tests (correctness, major Canadian broker)
+
+**Changes:**
+- `test/csvParser.test.js`: Added a new `describe('Questrade CSV')` block (11th block in the file) with 7 unit tests:
+  1. Broker detected as `questrade` — `detectBroker` identifies the `activity type` + `gross amount` column combination.
+  2. Symbol column maps to `ticker` correctly — TD.TO and AAPL both present in output.
+  3. Currency derived from `Currency` column, not Account Type — TD.TO (TFSA) gets CAD, AAPL (MARGIN) gets USD.
+  4. Buy+sell pair produces expected net P/L — 50 shares TD.TO, buy netAmount −4129.95, sell netAmount +4495.05, net P/L = $365.10.
+  5. Activity Type "Dividend" (singular) → type `'Dividend'`.
+  6. Activity Type "Buy" → type `'Buy'`.
+  7. Activity Type "Sell" → type `'Sell'`.
+
+**Key finding documented in fixture comment:** The `txnType` function checks for single-char candidate `'s'` (Sell short-code) before the `'div'` dividend check. The word `'dividends'` (plural, ending in 's') contains the character 's', so `txnType('Dividends')` returns `'Sell'` — a pre-existing quirk. The fixture uses `'Dividend'` (singular) which correctly maps to `'Dividend'`. Documented in the test with an explanatory comment.
+
+**Decisions for future runs:**
+- The `txnType` 's'/'b' single-char candidates (for short-code Sell/Buy as used in some broker export formats) are a latent source of false matches for multi-word Activity Types. Fixing `txnType` to only match single-char candidates when the raw value IS exactly 's' or 'b' (not just contains it) would be a safe improvement — not in scope for Q5.
+- Build passes, 0 new lint errors, 206/206 tests passing.

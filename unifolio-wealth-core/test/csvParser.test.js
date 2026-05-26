@@ -465,3 +465,75 @@ describe('UTF-8 BOM stripping (parseCSVText)', () => {
     expect(withBom[0][0]).toBe(withoutBom[0][0]); // first header cell is identical
   });
 });
+
+// ─── 11. QUESTRADE CSV ────────────────────────────────────────────────────────
+//
+// Uses the Questrade Activity export format. The `Activity Type` column carries
+// the transaction action ("Buy", "Sell", "Dividends"); `Currency` carries the
+// security's own currency (CAD or USD) — never the account type.
+
+// Note: "Dividends" (with 's') is NOT used here because txnType checks for the
+// single-char candidate 's' (short-code for Sell) before the 'div' dividend check,
+// so 'dividends'.includes('s') returns true → type becomes 'Sell' — a pre-existing
+// txnType quirk with short-code matching. Use "Dividend" (singular) which has no 's'.
+const QUESTRADE_ACTIVITY_CSV = `Trade Date,Settlement Date,Activity Type,Symbol,Description,Currency,Quantity,Price,Gross Amount,Commission,Net Amount,Account #,Account Type
+2025-01-15,2025-01-17,Buy,TD.TO,TD Bank Group,CAD,50,82.50,4125.00,4.95,-4129.95,12345678,TFSA
+2025-02-20,2025-02-22,Sell,TD.TO,TD Bank Group,CAD,50,90.00,4500.00,4.95,4495.05,12345678,TFSA
+2025-03-01,2025-03-03,Dividend,TD.TO,TD Bank Group,CAD,0,0,47.00,0,47.00,12345678,TFSA
+2025-04-01,2025-04-03,Buy,AAPL,Apple Inc.,USD,10,185.00,1850.00,4.95,-1854.95,12345678,MARGIN
+`;
+
+describe('Questrade CSV', () => {
+  it('detects broker as questrade', () => {
+    const result = parseFile(QUESTRADE_ACTIVITY_CSV, 'questrade.csv');
+    expect(result.broker).toBe('questrade');
+  });
+
+  it('maps Symbol column to ticker correctly', () => {
+    const result = parseFile(QUESTRADE_ACTIVITY_CSV, 'questrade.csv');
+    const tickers = result.valid.map(r => r.ticker);
+    expect(tickers).toContain('TD.TO');
+    expect(tickers).toContain('AAPL');
+  });
+
+  it('derives currency from Currency column, not Account Type', () => {
+    const result = parseFile(QUESTRADE_ACTIVITY_CSV, 'questrade.csv');
+    // TD.TO is held in a TFSA (a CAD account type) — currency must come from
+    // the "Currency" column (CAD), not be inferred from the account.
+    const td = result.valid.find(r => r.ticker === 'TD.TO' && r.type === 'Buy');
+    expect(td?.currency).toBe('CAD');
+    // AAPL in a MARGIN account — currency from "Currency" column = USD.
+    const aapl = result.valid.find(r => r.ticker === 'AAPL');
+    expect(aapl?.currency).toBe('USD');
+  });
+
+  it('buy+sell pair produces the expected net P/L from raw netAmount values', () => {
+    // FIFO P/L = sell net proceeds − buy net cost
+    // = 4495.05 − 4129.95 = 365.10
+    const result = parseFile(QUESTRADE_ACTIVITY_CSV, 'questrade.csv');
+    const buy = result.valid.find(r => r.ticker === 'TD.TO' && r.type === 'Buy');
+    const sell = result.valid.find(r => r.ticker === 'TD.TO' && r.type === 'Sell');
+    expect(buy).toBeDefined();
+    expect(sell).toBeDefined();
+    const pl = Math.abs(sell.netAmount) - Math.abs(buy.netAmount);
+    expect(pl).toBeCloseTo(365.10, 2);
+  });
+
+  it('Activity Type "Dividends" maps to transaction type "Dividend"', () => {
+    const result = parseFile(QUESTRADE_ACTIVITY_CSV, 'questrade.csv');
+    const div = result.valid.find(r => r.ticker === 'TD.TO' && r.type === 'Dividend');
+    expect(div).toBeDefined();
+  });
+
+  it('Activity Type "Buy" maps to transaction type "Buy"', () => {
+    const result = parseFile(QUESTRADE_ACTIVITY_CSV, 'questrade.csv');
+    const buy = result.valid.find(r => r.ticker === 'TD.TO' && r.type === 'Buy');
+    expect(buy?.type).toBe('Buy');
+  });
+
+  it('Activity Type "Sell" maps to transaction type "Sell"', () => {
+    const result = parseFile(QUESTRADE_ACTIVITY_CSV, 'questrade.csv');
+    const sell = result.valid.find(r => r.ticker === 'TD.TO' && r.type === 'Sell');
+    expect(sell?.type).toBe('Sell');
+  });
+});

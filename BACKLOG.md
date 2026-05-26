@@ -684,7 +684,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   returns 2xx.
   **Files:** `api/chart.js`, `api/yquote.js`
 
-- [ ] **Q5 — Add Questrade CSV unit tests (correctness, major Canadian broker).**
+- [x] **Q5 — Add Questrade CSV unit tests (correctness, major Canadian broker).**
   `src/lib/csvParser.js` has a `questrade` broker map (line 365) with column mappings for
   Activity Type, Settlement Date, Gross Amount, etc. It is the third-largest Canadian broker
   and a regression in its column mapping would silently corrupt imported portfolios, but it has
