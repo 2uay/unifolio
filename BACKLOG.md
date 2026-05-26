@@ -729,7 +729,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/lib/transactionEngine.js` (lines 167, 283-284, 315-316, 338-341),
   `test/transactionEngine.test.js`
 
-- [ ] **S3 — Page-specific loading, empty, and error states for HarvestCenter and BehavioralInsights (UX).**
+- [x] **S3 — Page-specific loading, empty, and error states for HarvestCenter and BehavioralInsights (UX).**
   `src/pages/HarvestCenter.jsx` (line 346) and `src/pages/BehavioralInsights.jsx` (line 519)
   both use the generic `<EmptyPortfolioState />` for empty portfolio, neither reads
   `isLoadingPortfolio`, and neither surfaces `loadError` to the user. Fix both pages with the same

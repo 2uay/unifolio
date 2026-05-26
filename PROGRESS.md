@@ -1099,6 +1099,31 @@ uncovered Questrade CSV path).
 
 ---
 
+### 2026-05-26 — S3: Page-specific loading, empty, and error states for HarvestCenter and BehavioralInsights
+
+**Task:** S3 — Page-specific loading, empty, and error states for HarvestCenter and BehavioralInsights (UX)
+
+**Changes:**
+- `src/pages/HarvestCenter.jsx`:
+  - Removed `EmptyPortfolioState` import; added `PortfolioLoadErrorState`, `Skeleton`, and `Upload` icon.
+  - Added `isLoadingPortfolio`, `loadError`, `refreshPortfolioData` to `usePortfolioData()` destructure.
+  - Added loading skeleton (4 stat-card skeletons + urgency banner skeleton + headline card skeleton) shown when `isLoadingPortfolio` is true.
+  - Added error branch rendering `<PortfolioLoadErrorState onRetry={refreshPortfolioData} />` when `loadError` is truthy.
+  - Replaced `<EmptyPortfolioState />` with page-specific inline empty state: "No positions to harvest yet" heading, descriptive subtitle, two CTAs (Import CSV → `/import`, Connect Plaid → `/import?tab=plaid`), `<Scissors>` icon.
+
+- `src/pages/BehavioralInsights.jsx`:
+  - Removed `EmptyPortfolioState` import; added `PortfolioLoadErrorState`, `Skeleton`, `Button`, `Link`, and `Upload` icon.
+  - Added `isLoadingPortfolio`, `loadError`, `refreshPortfolioData` to `usePortfolioData()` destructure.
+  - Added loading skeleton (4 stat-card skeletons + archetype-banner skeleton + 3 pattern-card skeletons) shown when `isLoadingPortfolio` is true.
+  - Added error branch rendering `<PortfolioLoadErrorState onRetry={refreshPortfolioData} />` when `loadError` is truthy.
+  - Replaced `<EmptyPortfolioState />` with page-specific inline empty state: "No data to analyse yet" heading, descriptive subtitle, two CTAs (Import CSV → `/import`, Connect Plaid → `/import?tab=plaid`), `<Brain>` icon.
+
+**Decisions for future runs:**
+- Both pages already had correct post-load behavior (loading/error checks are early-returns before any data access); the three existing pre-existing lint errors in Sidebar.jsx/DashboardPortfolioChart.jsx/PortfolioChart.jsx remain unchanged.
+- Build passes, 3 pre-existing lint errors (unchanged), 218/218 tests passing.
+
+---
+
 ### 2026-05-26 — S2: Subtract standalone fees from total_return (CALC-AUDIT R2)
 
 **Task:** S2 — Subtract standalone fees from total_return (CALC-AUDIT R2, money-correctness MEDIUM)
