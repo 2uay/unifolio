@@ -1187,3 +1187,33 @@ uncovered Questrade CSV path).
 - The extra Supabase read adds one round-trip per HOLDINGS/INVESTMENTS_TRANSACTIONS webhook event; this is negligible vs. the subsequent Plaid API call in syncItem.
 - ITEM webhook codes (ERROR, PENDING_EXPIRATION, USER_PERMISSION_REVOKED) are unchanged — they use `item.user_id` from the initial read for audit logging only, not `access_token`, so they are not affected by the race.
 - Build passes, 3 pre-existing lint errors (unchanged), 238/238 tests passing.
+
+---
+
+### 2026-05-26 — Backlog replenish (Tier 12)
+
+**Task:** Replenish pass — all Tier 11 tasks completed, 5 new tasks appended to BACKLOG.md.
+
+**Method:** Confirmed CALC-AUDIT R12 (benchmark back-fill) and R13 (dead XIC.TO key) are already
+fixed in `claude/autodev` — R12 has `last = null` initialization and a clarifying comment; R13
+never had a dead key (just a comment documenting the non-issue). Audited remaining open test-
+coverage gaps and architecture improvements.
+
+**New tasks added (Tier 12):**
+- W1: Test the FX conversion paths in `calcCapitalGainsByYear` and `calcDividendsByYear` — the
+  entire `fxOptions` code path added by C1 has zero test coverage. Money-correctness HIGH.
+- W2: Holdings table row selection + bulk CSV export (I20) — checkbox column, floating action
+  bar with "Export N rows (CSV)". No "Exclude" action (needs DB schema change). Genuine UX value
+  for power users.
+- W3: Unit tests for `alignBenchmarkSeriesToDates` (benchmarks.js) — R12 fix (null initialization)
+  is unverified in tests; function has zero test coverage.
+- W4: Extract `inferCanonicalCurrency` + `withAliases` from PortfolioDataContext.jsx to
+  `holdingsNormalizer.js` (I14 Phase 1) + unit tests. Pure structural refactor, no behavior change.
+- W5: JSDoc for `buildHoldingsFromTransactions` and `fxRatesFromIBKRRates` in transactionEngine.js
+  (I16 Phase 1). Document the large input/output shapes of the two core engine exports.
+
+**Decisions for future runs:**
+- R12 was already fixed: `alignBenchmarkSeriesToDates` has `let last = null` with an explanatory
+  comment. No code change needed — only the test (W3).
+- R13 was already non-existent: the comment about `'XIC.TO'` explains why it was never added.
+- PR #39 (`[auto] INT: Integrated release`) remains open as the single cumulative draft PR.

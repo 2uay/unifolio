@@ -769,3 +769,78 @@ This is the queue the `/next-task` command works through. Run it on a loop
   the freshest `access_token`. If the re-read fails or returns null, skip the sync (log the
   event for debugging). This adds one extra Supabase read per webhook event — negligible cost.
   **Files:** `api/plaid/webhook.js`
+
+## Tier 12 — Correctness Coverage, Architecture & UX (replenish batch 2026-05-26)
+
+- [ ] **W1 — Test the FX conversion paths in `calcCapitalGainsByYear` and `calcDividendsByYear` (taxEngine C1 coverage, money-correctness).**
+  The C1 fix wired live FX conversion into both functions via an `fxOptions` parameter, but every
+  existing test in `test/taxEngine.test.js` passes no `fxOptions` — the entire new FX path is
+  untested. A regression here would silently produce wrong annual capital-gains totals in T5008
+  exports. Fix: add a `describe('FX conversion — C1 path')` block to `test/taxEngine.test.js`
+  covering: (1) a USD realized gain with `fxOptions = { fx: { USD: 1.35 }, baseCurrency: 'CAD' }`
+  → `taxableGain` is the CAD-converted amount; (2) a mix of USD and CAD positions → both
+  converted and summed correctly in CAD; (3) `fxOptions` passed as a bare function (the alternate
+  calling convention) → same result; (4) `calcDividendsByYear` with a USD dividend → `.taxable`
+  is the CAD equivalent; (5) a missing rate for a currency → graceful fallback (no NaN in output).
+  No app-code changes — tests only.
+  **Files:** `test/taxEngine.test.js`, `src/lib/taxEngine.js` (read to understand fxOptions contract)
+
+- [ ] **W2 — Holdings table: row selection + bulk CSV export (IMPROVEMENTS I20, UX).**
+  The Holdings table is entirely mouse-driven and offers no way to export a filtered subset.
+  Users with large imported portfolios cannot grab a subset of positions for a spreadsheet.
+  Fix: add a checkbox column (leftmost, hidden header) to the Holdings table. Clicking any
+  checkbox selects that row; clicking the header checkbox selects/deselects all visible rows.
+  When ≥ 1 row is selected, render a floating action bar at the bottom of the table with:
+  "Export N rows (CSV)" button and "✕ Clear selection" link. The CSV export should include
+  columns: Ticker, Account, Quantity, Avg Cost, Cost Basis, Market Value, Unrealized P&L,
+  Unrealized %, Currency. Use `exportEngine.js` `escapeCSV` for field escaping. The "Exclude"
+  action (which would require a Supabase schema change) is out of scope — omit it. Selection
+  state lives in local component state (a `Set<ticker+accountId>`) and resets on filter/sort
+  change. No behavior change to existing sort/filter/expand flows.
+  **Files:** `src/pages/Holdings.jsx` (checkbox column + action bar), `src/lib/exportEngine.js`
+  (re-use `escapeCSV` helper)
+
+- [ ] **W3 — Unit tests for `alignBenchmarkSeriesToDates` in `benchmarks.js` (correctness coverage).**
+  `alignBenchmarkSeriesToDates` is the function that maps a monthly benchmark price series to
+  an arbitrary set of chart dates (for the Performance page benchmark overlay). It was silently
+  broken before the R12 fix (back-filling pre-history dates with the first known close), and the
+  fix (initialising `last = null`) has never had a unit test. A future refactor could re-introduce
+  the bug silently. Add `test/benchmarks.test.js` with tests covering: (1) dates before the
+  series' first datapoint → `close: null` (R12 invariant — not the first known close); (2) an
+  exact date match → correct close value; (3) a date between two series points → the prior
+  point's close (forward-fill); (4) dates after the last datapoint → last known close is
+  forward-filled; (5) empty series → all `{ close: null }`; (6) single-element series with
+  dates before and after → correct null / forward-fill behavior. Keep fixtures minimal (3–5
+  synthetic price points).
+  **Files:** new `test/benchmarks.test.js`, `src/lib/benchmarks.js`
+
+- [ ] **W4 — Extract `inferCanonicalCurrency` + `withAliases` from PortfolioDataContext.jsx (IMPROVEMENTS I14 Phase 1, architecture).**
+  `PortfolioDataContext.jsx` is 1,048 lines. Two pure transformation functions — `inferCanonicalCurrency`
+  (lines ~153–185) and `withAliases` (lines ~190–350) — live inside this file, are not exported,
+  and cannot be independently tested. They are the most bug-prone code in the system (the T00 /
+  T00b / T00c fixes all touched this area). Fix: create `src/lib/holdingsNormalizer.js`, move
+  `inferCanonicalCurrency`, `correctedCurrencyForExchange`, and `withAliases` into it (along with
+  their `US_LISTING_EXCHANGES` / `CA_LISTING_EXCHANGES` constants and any imports they need — e.g.
+  `listingResolver`, `cdrRegistry`, `safeNumber`). Export them from `holdingsNormalizer.js`.
+  In `PortfolioDataContext.jsx`, replace the inline definitions with imports from
+  `holdingsNormalizer.js`. Add `test/holdingsNormalizer.test.js` covering: (1) `inferCanonicalCurrency`
+  returns USD for NYSE/NASDAQ exchanges; (2) returns CAD for .TO tickers; (3) bare 1-5 letter ticker
+  → USD; (4) `withAliases` with a USD holding in a CAD account keeps the holding's own USD currency
+  (the T00 invariant); (5) `withAliases` creates the `costBasis`/`cost_basis` snake+camel aliases.
+  No behavior change — pure structural refactor.
+  **Files:** new `src/lib/holdingsNormalizer.js`, `src/lib/PortfolioDataContext.jsx` (import
+  substitution), new `test/holdingsNormalizer.test.js`
+
+- [ ] **W5 — JSDoc for `buildHoldingsFromTransactions` and `fxRatesFromIBKRRates` in `transactionEngine.js` (IMPROVEMENTS I16 Phase 1, developer experience).**
+  `buildHoldingsFromTransactions` (line 134) accepts an `options` object with ~12 named fields —
+  `transactions`, `holdings`, `accounts`, `fxRates`, `livePrices`, etc. — and returns an array
+  of holding objects each with ~25 computed fields. Neither the input shape nor the output shape
+  is documented; every consumer must read ~200 lines of implementation to understand the contract.
+  `fxRatesFromIBKRRates` (line 371) parses IBKR FX rate rows and has no documented input/output.
+  Fix: add a JSDoc comment block above each function with `@param {Object} options` (describing
+  each field), `@returns {Array<Holding>}` (listing key computed fields: `ticker`, `quantity`,
+  `average_price`, `cost_basis`, `market_value`, `unrealized_gain_loss_amount`, `realized_gain_loss_amount`,
+  `daily_pnl_amount`, `dividends_native`, `total_return_native`, `standalone_fees`, `fees`,
+  `currency`). Also add `@returns {Object.<string, number>}` to `fxRatesFromIBKRRates`. No
+  behavior change — documentation only.
+  **Files:** `src/lib/transactionEngine.js` (lines 134, 371)
