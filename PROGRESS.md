@@ -1096,3 +1096,29 @@ uncovered Questrade CSV path).
 - 'distribution' added to dividend candidates covers ETF distributions, REIT distributions, and capital-gain distributions commonly seen in Canadian broker exports.
 - The `'b'` exact-match still covers brokers that export a single character ('b' or 'B') as the Buy action code.
 - Build passes, 3 pre-existing lint errors (unchanged), 214/214 tests passing.
+
+---
+
+### 2026-05-26 — S2: Subtract standalone fees from total_return (CALC-AUDIT R2)
+
+**Task:** S2 — Subtract standalone fees from total_return (CALC-AUDIT R2, money-correctness MEDIUM)
+
+**Root cause:** `transactionEngine.js` lines 315–316 computed `totalReturnNative = unrealizedPnl + realizedNative + dividendsNative` with no fees term. HOLDINGS_MATH §9 specifies `total_return = unrealized + realized + dividends − standalone_fees`. Buy/sell commissions are already baked into cost basis and realized P/L (they must not be subtracted again). The missing deduction was only for TX_FEE transactions — withholding tax, platform fees, and FX fees booked as explicit fee entries.
+
+**Changes:**
+- `src/lib/transactionEngine.js`:
+  - Added `standaloneFees` and `standaloneFeesBase` accumulators (initialized to 0) alongside `feesNative`.
+  - In the `TX_FEE` branch: added `standaloneFees += feeAmt` and `standaloneFeesBase += feeAmt * fxToBase` (using the transaction-date FX rate, same pattern as `dividendsBase`).
+  - Changed `totalReturnNative = unrealizedPnl + realizedNative + dividendsNative - standaloneFees`.
+  - Changed `totalReturnBase = ... + dividendsBase - standaloneFeesBase`.
+  - Added `standalone_fees: standaloneFees` to the returned holding object (alongside existing `fees` field).
+- `test/transactionEngine.test.js`: Added `describe('Standalone fees subtracted from total_return (CALC-AUDIT R2)')` with 4 tests:
+  1. Standalone fee reduces `total_return_native` by the fee amount (buy+partial sell+fee → $96.50).
+  2. Regression guard: no fee transaction → `total_return = $100`, `standalone_fees = 0`.
+  3. Buy/sell commissions do NOT enter `standalone_fees` (commission only in `fees`, not `standalone_fees`).
+  4. Multiple fee transactions accumulate correctly (two fees reduce total_return from $20 dividends to $16.50).
+
+**Decisions for future runs:**
+- `feesNative` (the existing `fees` field) still accumulates all fee types (buy commissions + sell commissions + TX_FEE rows) — existing callers relying on `h.fees` are unchanged.
+- `standalone_fees` is a new additive field. No UI changes needed — the field is available for display if desired.
+- Build passes, 3 pre-existing lint errors (unchanged), 218/218 tests passing.

@@ -165,6 +165,11 @@ export function buildHoldingsFromTransactions({
     let dividendsNative = 0;
     let dividendsBase = 0;
     let feesNative = 0;
+    // Standalone fees (TX_FEE only: withholding tax, platform fees, FX fees booked
+    // as explicit fee transactions). Buy/sell commissions are already baked into
+    // cost basis and realized P/L — only TX_FEE rows go here. HOLDINGS_MATH §9.
+    let standaloneFees = 0;
+    let standaloneFeesBase = 0;
     let buyCostBase = 0;            // for total_return_pct denominator
     const txIds = [];
 
@@ -281,7 +286,10 @@ export function buildHoldingsFromTransactions({
         dividendsNative += cash;
         dividendsBase += cash * fxToBase;
       } else if (type === TX_FEE) {
-        feesNative += Math.abs(totalCash);
+        const feeAmt = Math.abs(totalCash);
+        feesNative += feeAmt;
+        standaloneFees += feeAmt;
+        standaloneFeesBase += feeAmt * fxToBase;
       } else if (type === TX_SPLIT) {
         // qty = ratio (e.g. 2 for 2:1 split). Multiply existing lots' qty,
         // divide their price, so cost basis stays constant.
@@ -312,8 +320,10 @@ export function buildHoldingsFromTransactions({
     const fxToBaseToday = resolveFx(fxRates, asOf, nativeCurrency, baseCurrency);
     const marketValueBase = marketValue * fxToBaseToday;
     const costBasisBase = lots.reduce((s, l) => s + l.qty * l.price * (l.fx_to_base ?? fxToBaseToday), 0);
-    const totalReturnNative = unrealizedPnl + realizedNative + dividendsNative;
-    const totalReturnBase = (unrealizedPnl * fxToBaseToday) + (realizedNative * fxToBaseToday) + dividendsBase;
+    // HOLDINGS_MATH §9: total_return = unrealized + realized + dividends − standalone_fees
+    // (buy/sell commissions excluded — already baked into cost basis and realized P/L)
+    const totalReturnNative = unrealizedPnl + realizedNative + dividendsNative - standaloneFees;
+    const totalReturnBase = (unrealizedPnl * fxToBaseToday) + (realizedNative * fxToBaseToday) + dividendsBase - standaloneFeesBase;
 
     holdings.push({
       security_key: sample.security_key || k.split('::')[1],
@@ -336,6 +346,7 @@ export function buildHoldingsFromTransactions({
       dividends_native: dividendsNative,
       dividends_base: dividendsBase,
       fees: feesNative,
+      standalone_fees: standaloneFees,
       total_return: totalReturnNative,
       total_return_base: totalReturnBase,
       total_return_pct: buyCostBase > 0 ? (totalReturnBase / buyCostBase) * 100 : 0,

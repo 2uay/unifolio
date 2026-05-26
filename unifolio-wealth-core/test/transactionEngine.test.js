@@ -627,6 +627,72 @@ describe('Section 15 — Edge cases', () => {
   });
 });
 
+describe('Standalone fees subtracted from total_return (CALC-AUDIT R2)', () => {
+  // HOLDINGS_MATH §9: total_return = unrealized + realized + dividends − standalone_fees
+  // Buy/sell commissions are already in cost basis and realized P/L — they must NOT be
+  // subtracted again. Only TX_FEE-type rows (withholding tax, platform fees, FX fees)
+  // go into standaloneFees.
+  it('standalone fee reduces total_return_native by the fee amount', () => {
+    // Buy 10 @ $100 (cost basis per share = $100), sell 5 @ $120.
+    // Remaining: 5 shares @ $100 → unrealized = 5 × (100 − 100) = $0 (price = avg)
+    // realized = 5 × (120 − 100) = $100
+    // standalone fee = $3.50
+    // total_return = 0 + 100 + 0 − 3.50 = $96.50
+    const txns = [
+      { type: 'buy',  ticker: 'X', currency: 'USD', account_id: 'A', quantity: 10, price: 100, total_amount: 1000, date: '2025-01-01' },
+      { type: 'sell', ticker: 'X', currency: 'USD', account_id: 'A', quantity: 5,  price: 120, total_amount: 600,  date: '2025-06-01' },
+      { type: 'fee',  ticker: 'X', currency: 'USD', account_id: 'A', total_amount: -3.5,       date: '2025-07-01' },
+    ];
+    const h = single(txns);
+    expect(h.standalone_fees).toBeCloseTo(3.5, CENT);
+    expect(h.total_return).toBeCloseTo(96.5, CENT);
+  });
+
+  it('total_return without standalone fees is the old value (regression guard)', () => {
+    // Same as above but no fee transaction → total_return = $100
+    const txns = [
+      { type: 'buy',  ticker: 'X', currency: 'USD', account_id: 'A', quantity: 10, price: 100, total_amount: 1000, date: '2025-01-01' },
+      { type: 'sell', ticker: 'X', currency: 'USD', account_id: 'A', quantity: 5,  price: 120, total_amount: 600,  date: '2025-06-01' },
+    ];
+    const h = single(txns);
+    expect(h.standalone_fees).toBeCloseTo(0, CENT);
+    expect(h.total_return).toBeCloseTo(100, CENT);
+  });
+
+  it('buy/sell commissions do NOT enter standalone_fees', () => {
+    // Buy with $2 commission and sell with $2 commission — both baked into cost/realized.
+    // standalone_fees must be 0 (not 4).
+    const txns = [
+      { type: 'buy',  ticker: 'X', currency: 'USD', account_id: 'A', quantity: 11, price: 100, total_amount: 1000, fees: 2, date: '2025-01-01' },
+      { type: 'sell', ticker: 'X', currency: 'USD', account_id: 'A', quantity: 5,  price: 120, total_amount: 600,  fees: 2, date: '2025-06-01' },
+    ];
+    const h = single(txns);
+    expect(h.standalone_fees).toBeCloseTo(0, CENT);
+    // fees (buy commission 2 + sell commission 2) still in h.fees
+    expect(h.fees).toBeCloseTo(4, CENT);
+  });
+
+  it('multiple standalone fee transactions accumulate correctly', () => {
+    // Two fee transactions ($1.50 + $2.00 = $3.50 total) alongside a dividend.
+    const txns = [
+      { type: 'buy',      ticker: 'X', currency: 'USD', account_id: 'A', quantity: 10, price: 100, total_amount: 1000, date: '2025-01-01' },
+      { type: 'dividend', ticker: 'X', currency: 'USD', account_id: 'A', total_amount: 10, date: '2025-03-01' },
+      { type: 'fee',      ticker: 'X', currency: 'USD', account_id: 'A', total_amount: -1.5, date: '2025-03-01' },
+      { type: 'dividend', ticker: 'X', currency: 'USD', account_id: 'A', total_amount: 10, date: '2025-06-01' },
+      { type: 'fee',      ticker: 'X', currency: 'USD', account_id: 'A', total_amount: -2.0, date: '2025-06-01' },
+    ];
+    const h = single(txns);
+    // unrealized = 0 (no price override → currentPrice = avgPrice)
+    // realized = 0 (no sells)
+    // dividends = 20
+    // standalone_fees = 3.5
+    // total_return = 0 + 0 + 20 − 3.5 = $16.50
+    expect(h.standalone_fees).toBeCloseTo(3.5, CENT);
+    expect(h.dividends_native).toBeCloseTo(20, CENT);
+    expect(h.total_return).toBeCloseTo(16.5, CENT);
+  });
+});
+
 describe('Engine purity guarantees', () => {
   it('does not mutate the input transactions array', () => {
     const txns = [

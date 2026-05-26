@@ -715,7 +715,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   `'Deposit'`; literal `"s"` or `"S"` → `'Sell'`; literal `"b"` or `"B"` → `'Buy'`.
   **Files:** `src/lib/csvParser.js` (`txnType` function, lines 398-413), `test/csvParser.test.js`
 
-- [ ] **S2 — Subtract standalone fees from total_return (CALC-AUDIT R2, money-correctness MEDIUM).**
+- [x] **S2 — Subtract standalone fees from total_return (CALC-AUDIT R2, money-correctness MEDIUM).**
   `src/lib/transactionEngine.js` lines 315-316 — `totalReturnNative = unrealizedPnl + realizedNative
   + dividendsNative` omits the `− fees` term that HOLDINGS_MATH.md §9 specifies. Buy and sell
   commissions are already baked into cost basis and realized P/L respectively and must NOT be
