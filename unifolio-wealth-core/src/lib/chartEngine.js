@@ -161,7 +161,7 @@ export function generateOHLC(basePrice, seed, points) {
 
 // ─── Technical Indicators ─────────────────────────────────────────────
 
-function SMA(data, period, key = 'close') {
+export function SMA(data, period, key = 'close') {
   return data.map((d, i) => {
     if (i < period - 1) return null;
     const sum = data.slice(i - period + 1, i + 1).reduce((s, x) => s + x[key], 0);
@@ -169,7 +169,7 @@ function SMA(data, period, key = 'close') {
   });
 }
 
-function EMA(data, period, key = 'close') {
+export function EMA(data, period, key = 'close') {
   const result = [];
   const multiplier = 2 / (period + 1);
   let sma = null;
@@ -210,7 +210,7 @@ function WMA(data, period, key = 'close') {
   return result;
 }
 
-function RSI(data, period = 14) {
+export function RSI(data, period = 14) {
   const result = [];
   let gains = 0,
     losses = 0;
@@ -249,7 +249,7 @@ function RSI(data, period = 14) {
   return result;
 }
 
-function MACD(data, fastPeriod = 12, slowPeriod = 26, signalPeriod = 9) {
+export function MACD(data, fastPeriod = 12, slowPeriod = 26, signalPeriod = 9) {
   const emaFast = EMA(data, fastPeriod);
   const emaSlow = EMA(data, slowPeriod);
   const macd = emaFast.map((f, i) => f && emaSlow[i] ? Math.round((f - emaSlow[i]) * 100) / 100 : null);
@@ -338,7 +338,7 @@ function ATR(data, period = 14) {
   return result;
 }
 
-function BollingerBands(data, period = 20, stdDev = 2) {
+export function BollingerBands(data, period = 20, stdDev = 2) {
   const sma = SMA(data, period);
   const bbUpper = [];
   const bbMid = [];

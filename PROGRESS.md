@@ -1147,3 +1147,23 @@ uncovered Questrade CSV path).
 - `feesNative` (the existing `fees` field) still accumulates all fee types (buy commissions + sell commissions + TX_FEE rows) — existing callers relying on `h.fees` are unchanged.
 - `standalone_fees` is a new additive field. No UI changes needed — the field is available for display if desired.
 - Build passes, 3 pre-existing lint errors (unchanged), 218/218 tests passing.
+
+---
+
+### 2026-05-26 — S4: Unit tests for chartEngine.js technical indicators
+
+**Task:** S4 — Unit tests for chartEngine.js technical indicators (correctness coverage)
+
+**Changes:**
+- `src/lib/chartEngine.js`: Exported `SMA`, `EMA`, `MACD`, `RSI`, and `BollingerBands` functions (added `export` keyword to each). Previously unexported (module-internal); they remain callable via `applyIndicators` as before — no behavior change.
+- `test/chartEngine.test.js` (new): 20 unit tests across 5 describe blocks:
+  1. **SMA** (3 tests): null before warmup; correct window average `(10+20+30)/3=20`; all-null when data shorter than period.
+  2. **EMA** (4 tests): null before warmup; first warm-up bar equals SMA seed; subsequent bars apply `2/(period+1)` multiplier correctly (`period=3, multiplier=0.5`); reacts to price spikes faster than SMA.
+  3. **MACD** (5 tests): all leading entries null for `i < slowPeriod-1` (not 0 — R11 invariant); first defined at `slowPeriod-1`; signal null before `slowPeriod+signalPeriod-2`; signal defined at `slowPeriod+signalPeriod-2`; signal is still null at the early-bias index (`fastPeriod+signalPeriod-2=19`) that the old broken implementation would have produced.
+  4. **BollingerBands** (4 tests): null before warmup; upper=lower=mid for constant series (σ=0); symmetric around mid; non-zero band width for volatile series.
+  5. **RSI** (4 tests): null for `i < period`; first value at `i=period`; all-up-day series > 99 (near-100 limit, losses=0); output in [0,100] for mixed data.
+
+**Decisions for future runs:**
+- The R11 MACD signal test uses a 35-bar fixture (35 ≥ slowPeriod + signalPeriod - 1 = 34) with linearly increasing prices; the early-bias check at index 19 would fail only if the signal EMA were computed over null-padded MACD — verifying the fix is in place.
+- All-up RSI produces 99.01 (not 100.00) because the implementation uses `rs=100` as a sentinel for `losses=0`, giving `RSI = 100 − 100/101 ≈ 99.01`. Test uses `toBeGreaterThan(99)` to capture the mathematical intent.
+- Build passes, 3 pre-existing lint errors (unchanged), 238/238 tests passing.

@@ -744,7 +744,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   Remove the generic `EmptyPortfolioState` import from both pages.
   **Files:** `src/pages/HarvestCenter.jsx`, `src/pages/BehavioralInsights.jsx`
 
-- [ ] **S4 — Unit tests for chartEngine.js technical indicators (correctness coverage).**
+- [x] **S4 — Unit tests for chartEngine.js technical indicators (correctness coverage).**
   `src/lib/chartEngine.js` exports `EMA`, `SMA`, `MACD`, `RSI`, and `BollingerBands` functions
   used in `StockChart` and `FullscreenChart` — all with zero test coverage. The R11 fix (MACD
   signal EMA computed only over the defined non-null tail) was applied but is untested. Add
