@@ -1167,3 +1167,23 @@ uncovered Questrade CSV path).
 - The R11 MACD signal test uses a 35-bar fixture (35 ≥ slowPeriod + signalPeriod - 1 = 34) with linearly increasing prices; the early-bias check at index 19 would fail only if the signal EMA were computed over null-padded MACD — verifying the fix is in place.
 - All-up RSI produces 99.01 (not 100.00) because the implementation uses `rs=100` as a sentinel for `losses=0`, giving `RSI = 100 − 100/101 ≈ 99.01`. Test uses `toBeGreaterThan(99)` to capture the mathematical intent.
 - Build passes, 3 pre-existing lint errors (unchanged), 238/238 tests passing.
+
+---
+
+### 2026-05-26 — S5: Re-read plaid_items before syncItem in webhook.js (stale-token race fix)
+
+**Task:** S5 — Re-read plaid_items row before syncItem in webhook.js to fix stale-token race (BUG-AUDIT B10, reliability)
+
+**Root cause:** `api/plaid/webhook.js` fetched the `plaid_items` row once at the top of the handler (before responding 200), then inside the fire-and-forget async block used `item.access_token` from that initial snapshot to call `syncItem`. A near-simultaneous Plaid reconnect by the user could rotate the `access_token` in Supabase between the initial read and when the async worker actually ran. `syncItem` would then call Plaid with the stale token, receive `ITEM_LOGIN_REQUIRED`, and write `login_required` status back — incorrectly un-reconnecting a freshly-reconnected item.
+
+**Changes:**
+- `api/plaid/webhook.js`:
+  - Inside the `HOLDINGS` / `INVESTMENTS_TRANSACTIONS` async worker, immediately before calling `syncItem`, added a fresh `supabase.from('plaid_items').select(...).eq('item_id', item_id).single()` query.
+  - If the re-read fails or returns null (item deleted between initial read and now), logs via `safeLog` and returns early — skipping the sync rather than using stale data.
+  - All `syncItem` arguments (`accessToken`, `userId`, `institutionId`, etc.) now come from `freshItem` (the re-read row), not the initial `item`.
+  - The initial `item` read is kept as-is — it is still needed for routing decisions, audit log insertion, and the 200 ACK before the async block runs.
+
+**Decisions for future runs:**
+- The extra Supabase read adds one round-trip per HOLDINGS/INVESTMENTS_TRANSACTIONS webhook event; this is negligible vs. the subsequent Plaid API call in syncItem.
+- ITEM webhook codes (ERROR, PENDING_EXPIRATION, USER_PERMISSION_REVOKED) are unchanged — they use `item.user_id` from the initial read for audit logging only, not `access_token`, so they are not affected by the race.
+- Build passes, 3 pre-existing lint errors (unchanged), 238/238 tests passing.

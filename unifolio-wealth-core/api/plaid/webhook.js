@@ -168,13 +168,25 @@ export default async function handler(req, res) {
         }
         // WEBHOOK_UPDATE_ACKNOWLEDGED, NEW_ACCOUNTS_AVAILABLE → no-op for now
       } else if (webhook_type === 'HOLDINGS' || webhook_type === 'INVESTMENTS_TRANSACTIONS') {
+        // Re-read the row immediately before sync to get the freshest access_token.
+        // A near-simultaneous user reconnect could have rotated it between the initial
+        // read (above, used only for routing/audit) and now.
+        const { data: freshItem, error: reReadErr } = await supabase
+          .from('plaid_items')
+          .select('user_id, access_token, institution_id, institution_name, institution_logo')
+          .eq('item_id', item_id)
+          .single();
+        if (reReadErr || !freshItem) {
+          safeLog('[Plaid webhook] re-read of plaid_items failed — skipping sync:', reReadErr?.message, { item_id });
+          return;
+        }
         await syncItem({
-          userId: item.user_id,
+          userId: freshItem.user_id,
           itemId: item_id,
-          accessToken: item.access_token,
-          institutionId: item.institution_id,
-          institutionName: item.institution_name,
-          institutionLogo: item.institution_logo,
+          accessToken: freshItem.access_token,
+          institutionId: freshItem.institution_id,
+          institutionName: freshItem.institution_name,
+          institutionLogo: freshItem.institution_logo,
           plaid,
           supabase,
         });

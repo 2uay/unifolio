@@ -757,7 +757,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   minimal (10–25 synthetic OHLC bars) to keep the test file readable.
   **Files:** new `test/chartEngine.test.js`, `src/lib/chartEngine.js`
 
-- [ ] **S5 — Re-read plaid_items row before syncItem in webhook.js to fix stale-token race (BUG-AUDIT B10, reliability).**
+- [x] **S5 — Re-read plaid_items row before syncItem in webhook.js to fix stale-token race (BUG-AUDIT B10, reliability).**
   `api/plaid/webhook.js` fetches all `plaid_items` once at the top of the handler, then for
   `HOLDINGS_DEFAULT_UPDATE` / `INVESTMENTS_TRANSACTIONS_DEFAULT_UPDATE` events fires
   `syncItem(item)` with the row's `access_token`. If a near-simultaneous user reconnect
