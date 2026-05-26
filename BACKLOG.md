@@ -701,7 +701,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 11 — Correctness, Reliability & Test Coverage (replenish batch 2026-05-26)
 
-- [ ] **S1 — Fix `txnType` single-char false-match ('s', 'b') in csvParser.js (data correctness HIGH).**
+- [x] **S1 — Fix `txnType` single-char false-match ('s', 'b') in csvParser.js (data correctness HIGH).**
   `src/lib/csvParser.js` `txnType` (line 403-404) — the single-char candidates `'s'` (in the Sell
   bucket) and `'b'` (in the Buy bucket) are matched via `v.includes(k)`. Since `v.includes('s')` is
   true for almost any English word that contains the letter 's', transaction types like `"Interest"`,

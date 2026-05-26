@@ -1073,3 +1073,26 @@ uncovered Questrade CSV path).
   only accumulate TX_FEE-typed rows in `standaloneFees` to avoid any double-count.
 - S3 follows the exact pattern of I07 (Transactions/Performance/Accounts) and P3 (Insights/TaxReport).
 - PR #39 (`[auto] INT: Integrated release`) remains open as the single cumulative draft PR.
+
+---
+
+### 2026-05-26 — S1: Fix `txnType` single-char false-match ('s', 'b')
+
+**Task:** S1 — Fix `txnType` single-char false-match in csvParser.js (data correctness HIGH)
+
+**Root cause:** `txnType` used `v.includes('s')` and `v.includes('b')` to match single-char Sell/Buy codes. Since `String.includes()` checks for substring presence, `"Interest"`, `"Dividends"`, `"Distribution"` all matched Sell (contain 's'), and `"Contributions"` matched Buy (contains 'b'), silently misclassifying them before the correct Dividend/Interest/Deposit branch was reached.
+
+**Changes:**
+- `src/lib/csvParser.js` (`txnType`):
+  - Buy: changed from `['buy', 'b', 'purchased', 'purchase'].some(k => v.includes(k))` to `v === 'b' || ['buy', 'purchased', 'purchase'].some(k => v.includes(k))` — exact-match only for 'b'.
+  - Sell: same pattern — `v === 's' || ['sell', 'sold', 'sale'].some(k => v.includes(k))`.
+  - Dividend: added `'distribution'` to the candidates list so "Distribution" (ETF/REIT income payments) correctly maps to Dividend. Previously "distribution" did not contain "div" so it fell through to the raw string.
+- `test/csvParser.test.js`:
+  - Updated Questrade fixture to use `"Dividends"` (plural, as Questrade exports it) — previously used `"Dividend"` (singular) as a workaround for the bug; updated comment accordingly.
+  - Added `describe('txnType single-char exact-match (S1 fix)')` with 8 unit tests: "Interest" → Interest, "Dividends" → Dividend, "Distribution" → Dividend, "Contributions" → Deposit, literal "s"/"S" → Sell, literal "b"/"B" → Buy.
+  - Tests exercise `txnType` indirectly via a `resolveType(rawType)` helper that calls `parseRows` with a minimal column map.
+
+**Decisions for future runs:**
+- 'distribution' added to dividend candidates covers ETF distributions, REIT distributions, and capital-gain distributions commonly seen in Canadian broker exports.
+- The `'b'` exact-match still covers brokers that export a single character ('b' or 'B') as the Buy action code.
+- Build passes, 3 pre-existing lint errors (unchanged), 214/214 tests passing.

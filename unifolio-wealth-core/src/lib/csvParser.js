@@ -400,9 +400,9 @@ function txnType(raw) {
   if (['position transfer', 'asset transfer', 'security transfer', 'transfer of positions', 'transfer position'].some(k => v.includes(k))) return 'Position Transfer';
   if (['transfer in', 'tfr in', 'xfer in', 'inbound transfer'].some(k => v.includes(k))) return 'Transfer In';
   if (['transfer out', 'tfr out', 'xfer out', 'outbound transfer'].some(k => v.includes(k))) return 'Transfer Out';
-  if (['buy', 'b', 'purchased', 'purchase'].some(k => v.includes(k))) return 'Buy';
-  if (['sell', 's', 'sold', 'sale'].some(k => v.includes(k))) return 'Sell';
-  if (['div', 'dividend', 'divend'].some(k => v.includes(k))) return 'Dividend';
+  if (v === 'b' || ['buy', 'purchased', 'purchase'].some(k => v.includes(k))) return 'Buy';
+  if (v === 's' || ['sell', 'sold', 'sale'].some(k => v.includes(k))) return 'Sell';
+  if (['div', 'dividend', 'divend', 'distribution'].some(k => v.includes(k))) return 'Dividend';
   if (['dep', 'deposit', 'contribution', 'cash in'].some(k => v.includes(k))) return 'Deposit';
   if (['withdrawal', 'withdraw', 'cash out'].some(k => v.includes(k))) return 'Withdrawal';
   if (['interest', 'int'].some(k => v.includes(k))) return 'Interest';

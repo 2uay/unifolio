@@ -472,14 +472,13 @@ describe('UTF-8 BOM stripping (parseCSVText)', () => {
 // the transaction action ("Buy", "Sell", "Dividends"); `Currency` carries the
 // security's own currency (CAD or USD) — never the account type.
 
-// Note: "Dividends" (with 's') is NOT used here because txnType checks for the
-// single-char candidate 's' (short-code for Sell) before the 'div' dividend check,
-// so 'dividends'.includes('s') returns true → type becomes 'Sell' — a pre-existing
-// txnType quirk with short-code matching. Use "Dividend" (singular) which has no 's'.
+// Uses "Dividends" (plural) as Questrade exports it — the S1 fix ensures the
+// single-char 's' candidate is exact-match only so this no longer misclassifies
+// as Sell.
 const QUESTRADE_ACTIVITY_CSV = `Trade Date,Settlement Date,Activity Type,Symbol,Description,Currency,Quantity,Price,Gross Amount,Commission,Net Amount,Account #,Account Type
 2025-01-15,2025-01-17,Buy,TD.TO,TD Bank Group,CAD,50,82.50,4125.00,4.95,-4129.95,12345678,TFSA
 2025-02-20,2025-02-22,Sell,TD.TO,TD Bank Group,CAD,50,90.00,4500.00,4.95,4495.05,12345678,TFSA
-2025-03-01,2025-03-03,Dividend,TD.TO,TD Bank Group,CAD,0,0,47.00,0,47.00,12345678,TFSA
+2025-03-01,2025-03-03,Dividends,TD.TO,TD Bank Group,CAD,0,0,47.00,0,47.00,12345678,TFSA
 2025-04-01,2025-04-03,Buy,AAPL,Apple Inc.,USD,10,185.00,1850.00,4.95,-1854.95,12345678,MARGIN
 `;
 
@@ -535,5 +534,53 @@ describe('Questrade CSV', () => {
     const result = parseFile(QUESTRADE_ACTIVITY_CSV, 'questrade.csv');
     const sell = result.valid.find(r => r.ticker === 'TD.TO' && r.type === 'Sell');
     expect(sell?.type).toBe('Sell');
+  });
+});
+
+// ─── 12. txnType single-char false-match fix (S1) ───────────────────────────
+//
+// Before the fix, 'v.includes("s")' and 'v.includes("b")' matched almost any
+// English word. After the fix, 's'/'b' are exact-match only.
+
+// Helper: call txnType indirectly via parseRows with a minimal column map.
+function resolveType(rawType) {
+  const rows = [['2025-01-01', '10', rawType, 'AAPL', '100', '0', '1000', 'USD']];
+  const headers = ['date', 'quantity', 'type', 'ticker', 'price', 'fees', 'netAmount', 'currency'];
+  const colMap = { date: 0, quantity: 1, type: 2, ticker: 3, price: 4, fees: 5, netAmount: 6, currency: 7 };
+  const { valid } = parseRows(rows, headers, colMap);
+  return valid.length > 0 ? valid[0].type : null;
+}
+
+describe('txnType single-char exact-match (S1 fix)', () => {
+  it('"Interest" resolves to Interest, not Sell', () => {
+    expect(resolveType('Interest')).toBe('Interest');
+  });
+
+  it('"Dividends" (plural) resolves to Dividend, not Sell', () => {
+    expect(resolveType('Dividends')).toBe('Dividend');
+  });
+
+  it('"Distribution" resolves to Dividend, not Sell', () => {
+    expect(resolveType('Distribution')).toBe('Dividend');
+  });
+
+  it('"Contributions" resolves to Deposit, not Sell or Buy', () => {
+    expect(resolveType('Contributions')).toBe('Deposit');
+  });
+
+  it('literal "s" resolves to Sell', () => {
+    expect(resolveType('s')).toBe('Sell');
+  });
+
+  it('literal "S" (uppercase) resolves to Sell', () => {
+    expect(resolveType('S')).toBe('Sell');
+  });
+
+  it('literal "b" resolves to Buy', () => {
+    expect(resolveType('b')).toBe('Buy');
+  });
+
+  it('literal "B" (uppercase) resolves to Buy', () => {
+    expect(resolveType('B')).toBe('Buy');
   });
 });
