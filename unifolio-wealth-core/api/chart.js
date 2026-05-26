@@ -62,8 +62,8 @@ export default async function handler(req, res) {
     });
 
     if (!upstream.ok) {
-      const status = upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502;
-      return res.status(status).json({ error: 'upstream request failed' });
+      res.setHeader('Access-Control-Allow-Origin', allowOrigin);
+      return res.status(200).json({ error: `No data: upstream returned ${upstream.status}`, chart: null });
     }
 
     const data = await upstream.json();

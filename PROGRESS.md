@@ -999,3 +999,26 @@ uncovered Questrade CSV path).
 - The unfixed engine would have returned $94 for path (b) — double-counting $2 sell commission. The fix returns $96 which is the correct net gain (gross buy cost $1002 + sell proceeds $1098 = $96 net gain).
 - Existing NVO realized P/L tests (which use gross total_amount) are unaffected: `price == totalCash/qty` for gross convention so no regression.
 - Build passes, 3 pre-existing lint errors (unchanged), 199/199 tests passing.
+
+---
+
+### 2026-05-26 — Q4: Normalize API error responses to 200+{error} shape
+
+**Task:** Q4 — Normalize API error responses to 200+{error} shape (BUG-AUDIT B7, reliability)
+
+**Root cause:** `api/chart.js` and `api/yquote.js` forwarded upstream Yahoo Finance non-2xx status codes verbatim via `res.status(status).json(...)`. A 429 (rate-limit) response from Yahoo would pass through to the browser, triggering CDN/browser retry machinery. A 404 for an unknown ticker could confuse callers that only expect 200 or 500. The existing `stockApi.js` callers already guarded with `if (!res.ok) return {}` so behavior was functionally correct, but the non-2xx propagation was the underlying issue.
+
+**Changes:**
+- `api/chart.js`: Changed the `!upstream.ok` branch from `res.status(derived_status).json({ error: 'upstream request failed' })` to `res.status(200).json({ error: \`No data: upstream returned ${upstream.status}\`, chart: null })`. Added `Access-Control-Allow-Origin` header on this path.
+- `api/yquote.js`: Same change — `res.status(200).json({ error: ..., quotes: {} })` with CORS header.
+
+**Caller impact:**
+- `fetchYahooQuotes` in `stockApi.js`: after change, `res.ok` is always true for upstream failures; `json?.quoteResponse?.result ?? []` on `{ quotes: {} }` returns `[]` → function returns `{}`. Clean.
+- `fetchStockCandles`: `json.chart?.result?.[0]` on `{ chart: null }` → `undefined` → `if (!result?.timestamp) return null`. Clean.
+- `fetchHistoricalPricesForTickers`: same pattern as `fetchStockCandles`. Clean.
+- The `if (!res.ok) return {}` guards in the callers still protect against genuine Vercel-level errors or our own 400/405 validation responses — correct.
+
+**Decisions for future runs:**
+- The `catch` blocks (network-level fetch failure — upstream unreachable) still return 502. These are genuine infrastructure errors where normalizing to 200 would be misleading.
+- OPTIONS preflight handling was already in place on both files — no change needed.
+- Build passes, 0 new lint errors, 199/199 tests passing.

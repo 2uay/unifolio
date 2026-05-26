@@ -671,7 +671,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `test/transactionEngine.test.js`, `src/lib/transactionEngine.js`,
   `src/lib/importPersistence.js`
 
-- [ ] **Q4 — Normalize API error responses to 200+{error} shape (BUG-AUDIT B7, reliability).**
+- [x] **Q4 — Normalize API error responses to 200+{error} shape (BUG-AUDIT B7, reliability).**
   `api/chart.js` and `api/yquote.js` forward Yahoo Finance non-2xx status codes verbatim
   (404, 429, 5xx). `stockApi.js` calls these proxies and checks `if (!res.ok)` to detect
   failures — but a 429 triggers browser/CDN retry machinery and a 404 for a valid ticker
