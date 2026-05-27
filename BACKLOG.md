@@ -879,7 +879,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   Keep fixtures minimal (3–5 synthetic holdings/accounts).
   **Files:** new `test/taxOptimizer.test.js`, `src/lib/taxOptimizer.js`
 
-- [ ] **X3 — Unit tests for `behavioralEngine.js` (correctness coverage).**
+- [x] **X3 — Unit tests for `behavioralEngine.js` (correctness coverage).**
   `src/lib/behavioralEngine.js` (677 lines) contains the engine for the BehavioralInsights page:
   archetype classification, behavioral pattern detection, drift alerts, and trade-timing analysis.
   It has zero test coverage. A regression here silently corrupts behavioral pattern labels and

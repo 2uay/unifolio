@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Briefcase, Building2, TrendingUp,
   ArrowLeftRight, Lightbulb, Zap, Settings, X,
   LogOut, UserCircle, LogIn, ChevronUp, BookOpen, Shield, Receipt, Gem, Users, GraduationCap,
-  Sparkles, Scissors, Brain, RefreshCw, StickyNote,
+  RefreshCw, StickyNote,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/AuthContext';

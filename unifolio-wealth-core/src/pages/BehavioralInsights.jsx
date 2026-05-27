@@ -3,7 +3,6 @@ import {
   Brain, Activity, Repeat, AlertTriangle, Layers, Moon, Clock,
   TrendingUp, TrendingDown, Info, Sparkles,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import PageHeader from '@/components/shared/PageHeader';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import PlainEnglish from '@/components/shared/PlainEnglish';

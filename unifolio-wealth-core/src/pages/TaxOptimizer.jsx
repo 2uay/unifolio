@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Sparkles, ArrowRight, AlertTriangle, TrendingDown, Wallet, MapPin,
-  Info, Settings as SettingsIcon, CheckCircle2, Users, Upload,
+  Info, Settings as SettingsIcon, CheckCircle2, Users,
 } from 'lucide-react';
 import PageHeader from '@/components/shared/PageHeader';
 import PlainEnglish from '@/components/shared/PlainEnglish';
 import PageBenefitsDialog from '@/components/shared/PageBenefitsDialog';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
+import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';

@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   TrendingUp, AlertTriangle, Download,
   DollarSign, Receipt, FileText, ChevronDown, ChevronUp,
-  Shield, Info, Upload,
+  Shield, Info,
 } from 'lucide-react';
 import PageHeader from '@/components/shared/PageHeader';
+import PageBenefitsDialog from '@/components/shared/PageBenefitsDialog';
+import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { calcTaxSummary, calcACBByTicker, exportT5008CSV } from '@/lib/taxEngine';
@@ -17,6 +18,24 @@ import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState
 import { Skeleton } from '@/components/ui/skeleton';
 
 const CURRENT_YEAR = new Date().getFullYear();
+
+const TAX_REPORT_BENEFITS = {
+  title: 'Tax Report — what it does for you',
+  benefits: [
+    'A complete capital gains summary grouped by tax year, with net taxable gain, 50% inclusion amount, and dividend income all in one place.',
+    'Adjusted Cost Base (ACB) tracking per ticker — every buy averaged in, every sell taken out, so you always know your real cost for CRA.',
+    'T5008 CSV export pre-formatted for your accountant or for importing into tax software.',
+    'Superficial-loss detection: flags positions where you sold at a loss and rebought within 30 days (CRA denies these losses).',
+  ],
+  howToUse: [
+    'Check the summary cards at the top — net gain, dividends, sheltered amounts, and any superficial-loss flags.',
+    'Expand the year sections to see individual positions and their gain/loss breakdown.',
+    'Download the T5008 CSV for each year and share with your accountant.',
+    'Review the ACB table to confirm your cost basis before filing.',
+  ],
+  whatItsFor: 'Giving you (and your accountant) a clear, structured view of the tax events in your portfolio — capital gains, dividends, and ACB — so filing takes minutes, not hours.',
+  whoItsFor: 'Anyone with taxable (non-registered) accounts who has sold securities or received dividends. If everything you own is in a TFSA or RRSP, there is nothing to report here.',
+};
 
 function InfoBadge({ children }) {
   return (

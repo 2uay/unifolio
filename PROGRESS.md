@@ -1384,3 +1384,24 @@ coverage gaps and architecture improvements.
 **Decisions for future runs:**
 - `calcUnderlyingOverlap` returns `null` when either ticker is absent from `etfManifest.js`; the tests guard for this with early returns rather than asserting exact values, so they remain stable as the manifest evolves.
 - Build passes (10.44s), lint clean (0 errors), 298/298 tests passing.
+
+---
+
+### 2026-05-27 — X3: Unit tests for `behavioralEngine.js`
+
+**Task:** X3 — Unit tests for `behavioralEngine.js` (correctness coverage, 677-line engine with zero prior test coverage)
+
+**Also in this run:** Merged origin/main into claude/autodev, resolving 16 simultaneous file conflicts from major changes on main (new pages: Notes, InsightsHub, TaxHub; Liquid Glass CSS; large-text/low-motion a11y CSS; icon-192/512 PWA icons; switch.jsx resizing). Kept page-specific loading/error states from autodev; adopted origin/main's EmptyPortfolioState for page empty states (the key S3/X1 deliverables — loading skeleton + error retry — are preserved).
+
+**Changes:**
+- `test/behavioralEngine.test.js` (new): 21 tests across 5 describe blocks covering:
+  1. **detectRevengeTrades** (4 tests): empty inputs → `[]`; buy within 14 days of a loss → flagged; buy >14 days after loss → not flagged; buy before the loss close → not flagged; rebuy after profitable close → not flagged.
+  2. **detectConcentrationAddiction** (4 tests): empty → `[]`; >15% weight + 3+ buys → flagged with correct `severity`; <15% weight → not flagged; >15% weight but only 2 buys → not flagged.
+  3. **calcArchetype** (4 tests): no patterns → "Steady Investor"; 3+ revenge trades → "Revenge Trader" with 'Revenge' tag; concentration position → 'Concentrator' tag; emotional volatility multiplier ≥2 → 'Reactive' tag.
+  4. **detectChasePattern — trade-timing** (3 tests): null priceCache → `available: false`; buys after price drop (buy-the-dip) → `chaseRate: 0, detected: false`; 5 buys after +10% run-up → `chaseRate: 1, detected: true`.
+  5. **buildBehavioralProfile — boundary conditions** (4 tests): empty inputs → valid profile shape, score in [0,100]; zero trades + null win rate; single uneventful buy → "Steady Investor"; v2 detectors (chase, capitulation, postTrade) all `available: false` without priceCache.
+
+**Decisions for future runs:**
+- No changes to `behavioralEngine.js` — tests exercise it as-is (all existing logic verified correct).
+- `priceCache` mock is a `new Map([['AAPL', { bars: [...] }]])` — the same shape used internally by `getCloseAtOffsetSafe`, no DOM or fetch required.
+- Build passes, 319/319 tests passing (21 new).
