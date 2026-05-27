@@ -921,3 +921,98 @@ This is the queue the `/next-task` command works through. Run it on a loop
   check to the existing `useState('idle')` logic — it's a 3-line guard before the `try` block.
   No change to `householdClient.js` or the server-side invite validation.
   **Files:** `src/pages/HouseholdAccept.jsx` (mount guard ~line 25)
+
+## Tier 14 — UX, Test Coverage & Architecture (replenish batch 2026-05-27)
+
+- [x] **Y1 — Restore page-specific empty states for 5 data pages (UX).**
+  During the X3 origin/main merge, page-specific empty states that S3/P3/X1 had added were
+  rolled back to the generic `EmptyPortfolioState` across 5 pages. Loading skeletons and error
+  retry banners are intact — only the empty-state body needs replacing. Fix all 5 pages with
+  the same inline pattern (glass panel, icon, heading, subtitle, CTAs):
+  - `src/pages/Insights.jsx` (line 282): "Nothing to analyse yet — import a CSV or connect
+    Plaid to see your ETF X-Ray and security-identity graph." (Import CSV + Connect Plaid CTAs)
+  - `src/pages/TaxReport.jsx` (line 333): "No transactions yet — import a CSV or connect Plaid
+    to generate your T5008 and capital-gains summary." (Import CSV + Connect Plaid CTAs)
+  - `src/pages/HarvestCenter.jsx` (line 383): "No positions to harvest yet — import a CSV or
+    connect Plaid to find tax-loss harvesting opportunities." (Import CSV + Connect Plaid CTAs)
+  - `src/pages/TaxOptimizer.jsx` (line 323): "No holdings to optimise yet — import a CSV or
+    connect Plaid to see asset-location and tax-loss opportunities." (Import CSV + Connect Plaid CTAs)
+  - `src/pages/BehavioralInsights.jsx` (line 560): "No data to analyse yet — import transactions
+    to see your behavioral patterns and drift alerts." (Import CSV + Connect Plaid CTAs)
+  Remove the `EmptyPortfolioState` import from each page; keep the `PortfolioLoadErrorState`
+  import since it's used by the error branch.
+  **Files:** `src/pages/Insights.jsx`, `src/pages/TaxReport.jsx`, `src/pages/HarvestCenter.jsx`,
+  `src/pages/TaxOptimizer.jsx`, `src/pages/BehavioralInsights.jsx`
+
+- [ ] **Y2 — Add ARIA roles and keyboard navigation to InsightsHub + TaxHub tab strips (accessibility).**
+  `src/pages/InsightsHub.jsx` and `src/pages/TaxHub.jsx` both render custom tab strips with
+  `<button>` elements but no WAI-ARIA Tabs pattern: no `role="tablist"` on the container, no
+  `role="tab"` on buttons, no `aria-selected`, no `aria-controls` pointing to the panel, and no
+  keyboard support for Arrow Left/Right (to switch tabs) or Home/End. This is inaccessible to
+  keyboard and screen-reader users. Fix both hubs identically:
+  - Add `role="tablist"` + `aria-label` to the tab-strip `<div>`.
+  - Add `role="tab"`, `aria-selected={isActive}`, `tabIndex={isActive ? 0 : -1}` to each tab button.
+  - Wrap the active-tab render `<ActiveTab embedded />` in a `<div role="tabpanel" id={active.id} aria-labelledby={...} tabIndex={0}>`.
+  - Add `onKeyDown` to the `role="tablist"` div: Arrow Left → previous tab; Arrow Right → next tab;
+    Home → first tab; End → last tab. Use `navigate(tab.path)` to switch, consistent with click behavior.
+  - Add `focus-visible` ring to each tab button for visual keyboard indicator.
+  No behavior change beyond keyboard accessibility.
+  **Files:** `src/pages/InsightsHub.jsx`, `src/pages/TaxHub.jsx`
+
+- [ ] **Y3 — Unit tests for `transferLinker.js` — `linkTransferTransactions` (correctness coverage).**
+  `src/lib/transferLinker.js` (221 lines) is the engine that matches cross-broker transfer-out/in
+  pairs, propagates original buy prices to transfer-in lots, and sets `_linkedSource` /
+  `_linkedDestination` annotations used by `transactionEngine.js` for FIFO cost basis. It has zero
+  test coverage despite being the critical path for any user who moved shares between brokers (ATON
+  transfers). A regression silently strips cost basis from transferred shares. Add
+  `test/transferLinker.test.js` covering: (1) a matched transfer-out+transfer-in pair (same ticker,
+  within 7-day window, matching quantity) → transfer-in row gets `_linkedSource` pointing to the
+  transfer-out row; (2) transfer with user hint (explicit `_transferHint`) → preferred match even
+  when multiple candidates; (3) unmatched transfer-out (no corresponding transfer-in) → row
+  unchanged, no `_linkedSource`; (4) quantity mismatch outside 1% tolerance → not matched;
+  (5) ticker normalization — `VFV.TO` and `VFV` match; (6) pure buy transactions are not affected.
+  Keep fixtures minimal (3–5 synthetic transaction rows).
+  **Files:** new `test/transferLinker.test.js`, `src/lib/transferLinker.js`
+
+- [ ] **Y4 — Unit tests for `securityIdentity.js` core functions (correctness coverage).**
+  `src/lib/securityIdentity.js` (556 lines) exports `resolveSecurityIdentity`, `securityKey`,
+  `displayTicker`, and `currencyForListing` — called 7 times in `csvParser.js` on every import
+  row to determine identity (CDR, stock, ETF), drive currency derivation, and set display tickers.
+  It has zero test coverage; a regression silently corrupts the identity of every imported security.
+  Add `test/securityIdentity.test.js` covering: (1) `resolveSecurityIdentity` — a plain NASDAQ
+  ticker (`AAPL`) returns `identity: 'stock'`; a `.TO` ticker returns `identity: 'stock'` with
+  `listing: 'ca'`; a CIBC CDR (`AAPL.NE` with `isCDR: true`) returns `identity: 'cdr'` and
+  `underlying_ticker: 'AAPL'`; (2) `securityKey` — two rows with same ticker + account produce the
+  same key; different ticker + same account differ; (3) `displayTicker` — for a CDR row, returns
+  the underlying ticker with a " CDR" suffix or the underlying; for a plain stock, returns the
+  ticker as-is; (4) `currencyForListing` — `'NYSE'`/`'NASDAQ'` → `'USD'`; `'TSX'`/`'TSX-V'` →
+  `'CAD'`; unknown → `null`. Keep fixtures minimal — no DOM required.
+  **Files:** new `test/securityIdentity.test.js`, `src/lib/securityIdentity.js`
+
+- [ ] **Y5 — Extract `enrichHoldingsWithMarketData` from PortfolioDataContext.jsx (I14 Phase 3, architecture).**
+  Following W4 (extracting `inferCanonicalCurrency`/`withAliases`) and X4 (extracting
+  `normalizeTransaction`/`normalizeRealized`), the next largest untestable function in
+  `PortfolioDataContext.jsx` is `enrichHoldingsWithMarketData` (~lines 448–640, ~190 lines).
+  This function applies live prices, computes daily P/L, cost basis in base currency, unrealized
+  gain/loss, and daily percent — the most computationally significant logic in the system. It
+  cannot be independently tested. Fix: move it to `src/lib/holdingsNormalizer.js` (or a new
+  `src/lib/marketEnricher.js` if size warrants a separate file), export it, and replace the
+  inline definition in `PortfolioDataContext.jsx` with an import. Add unit tests for the
+  extracted function: (1) a holding with a live quote gets correct `market_value` and
+  `daily_pnl_amount`; (2) `daily_pnl_percent` uses `qty × previousClose` as denominator (B8/R10
+  invariant); (3) a holding with no live quote and no broker daily P/L gets `daily_pnl_amount:
+  null`; (4) FX conversion applies correctly (`market_value_base = market_value × fx`). No
+  behavior change — pure structural refactor.
+  **Files:** new or expanded `src/lib/holdingsNormalizer.js` (or `src/lib/marketEnricher.js`),
+  `src/lib/PortfolioDataContext.jsx` (import substitution), new or appended test file
+
+- [ ] **Y6 — Institutions page: add loading skeleton + page-specific empty state (new page, UX).**
+  `src/pages/Institutions.jsx` (352 lines) was added from origin/main. It handles `loadError`
+  (renders `<PortfolioLoadErrorState>`) but has no loading skeleton (`isLoadingPortfolio` is not
+  destructured from `usePortfolioData()`) and uses the generic `<EmptyPortfolioState>` for the
+  empty case (line 156). Fix: (1) Add `isLoadingPortfolio` to the `usePortfolioData()` destructure.
+  (2) Add a loading skeleton early-return (3 card skeletons matching the institution-card layout).
+  (3) Replace `<EmptyPortfolioState>` with an inline page-specific empty state: "No institutions
+  found — connect a brokerage via Plaid or import a CSV to see your accounts grouped by institution."
+  (with Import CTA and Connect Plaid CTA). Remove the `EmptyPortfolioState` import.
+  **Files:** `src/pages/Institutions.jsx`

@@ -2,11 +2,11 @@ import React, { useMemo, useState } from 'react';
 import {
   TrendingUp, AlertTriangle, Download,
   DollarSign, Receipt, FileText, ChevronDown, ChevronUp,
-  Shield, Info,
+  Shield, Info, Upload,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import PageHeader from '@/components/shared/PageHeader';
 import PageBenefitsDialog from '@/components/shared/PageBenefitsDialog';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { calcTaxSummary, calcACBByTicker, exportT5008CSV } from '@/lib/taxEngine';
@@ -330,7 +330,25 @@ export default function TaxReport({ embedded = false } = {}) {
           description="Capital gains, dividend income, ACB tracking, and superficial loss detection."
           actions={<PageBenefitsDialog {...TAX_REPORT_BENEFITS} />}
         />}
-        <EmptyPortfolioState />
+        <div className="rounded-2xl border border-border/40 bg-card/40 backdrop-blur-sm p-10 flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-muted/60 flex items-center justify-center">
+            <Receipt className="w-6 h-6 text-muted-foreground" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold text-foreground">No transactions yet</h3>
+            <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+              Import a CSV or connect Plaid to generate your T5008 and capital-gains summary.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 justify-center">
+            <Button asChild size="sm">
+              <Link to="/import"><Upload className="w-4 h-4 mr-1.5" />Import CSV</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link to="/import?tab=plaid">Connect Plaid</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }

@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Brain, Activity, Repeat, AlertTriangle, Layers, Moon, Clock,
-  TrendingUp, TrendingDown, Info, Sparkles,
+  TrendingUp, TrendingDown, Info, Sparkles, Upload,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import PageHeader from '@/components/shared/PageHeader';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import PlainEnglish from '@/components/shared/PlainEnglish';
 import PageBenefitsDialog from '@/components/shared/PageBenefitsDialog';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
@@ -557,7 +558,25 @@ export default function BehavioralInsights({ embedded = false } = {}) {
           description="The patterns hidden in your own trading history."
           actions={<PageBenefitsDialog {...BEHAVIORAL_INSIGHTS_BENEFITS} />}
         />}
-        <EmptyPortfolioState />
+        <div className="rounded-2xl border border-border/40 bg-card/40 backdrop-blur-sm p-10 flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-muted/60 flex items-center justify-center">
+            <Brain className="w-6 h-6 text-muted-foreground" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold text-foreground">No data to analyse yet</h3>
+            <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+              Import transactions to see your behavioral patterns and drift alerts.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 justify-center">
+            <Button asChild size="sm">
+              <Link to="/import"><Upload className="w-4 h-4 mr-1.5" />Import CSV</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link to="/import?tab=plaid">Connect Plaid</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }

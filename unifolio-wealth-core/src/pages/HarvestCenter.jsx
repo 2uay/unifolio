@@ -2,13 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Scissors, AlertTriangle, Calendar, Download, Info,
-  TrendingDown, CheckCircle2, Clock, Sparkles, ExternalLink,
+  TrendingDown, CheckCircle2, Clock, Sparkles, ExternalLink, Upload,
 } from 'lucide-react';
 import PageHeader from '@/components/shared/PageHeader';
 import PlainEnglish from '@/components/shared/PlainEnglish';
 import PageBenefitsDialog from '@/components/shared/PageBenefitsDialog';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -380,7 +379,25 @@ export default function HarvestCenter({ embedded = false } = {}) {
           description="Year-end tax-loss harvesting plan with superficial-loss detection and safe replacement suggestions."
           actions={<PageBenefitsDialog {...HARVEST_CENTER_BENEFITS} />}
         />}
-        <EmptyPortfolioState />
+        <div className="rounded-2xl border border-border/40 bg-card/40 backdrop-blur-sm p-10 flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-muted/60 flex items-center justify-center">
+            <Scissors className="w-6 h-6 text-muted-foreground" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold text-foreground">No positions to harvest yet</h3>
+            <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+              Import a CSV or connect Plaid to find tax-loss harvesting opportunities.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 justify-center">
+            <Button asChild size="sm">
+              <Link to="/import"><Upload className="w-4 h-4 mr-1.5" />Import CSV</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link to="/import?tab=plaid">Connect Plaid</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }

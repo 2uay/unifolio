@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X, Upload } from 'lucide-react';
 import { calcTrueExposure, getHeldETFs, buildEtfXRay } from '@/lib/etfOverlapEngine';
 import { calcHealthScore } from '@/lib/healthScore';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
@@ -10,9 +10,10 @@ import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Link } from 'react-router-dom';
 import { calcSectorDrift, SPY_WEIGHTS, XIC_WEIGHTS } from '@/lib/benchmarkSectorWeights';
 
 const PM = '••••';
@@ -279,7 +280,25 @@ export default function Insights({ embedded = false } = {}) {
     return (
       <div className="space-y-6">
         {!embedded && <PageHeader title="Insights" description="ETF X-Ray: see what you really own" />}
-        <EmptyPortfolioState />
+        <div className="rounded-2xl border border-border/40 bg-card/40 backdrop-blur-sm p-10 flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-muted/60 flex items-center justify-center">
+            <Layers className="w-6 h-6 text-muted-foreground" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold text-foreground">Nothing to analyse yet</h3>
+            <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+              Import a CSV or connect Plaid to see your ETF X-Ray and security-identity graph.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 justify-center">
+            <Button asChild size="sm">
+              <Link to="/import"><Upload className="w-4 h-4 mr-1.5" />Import CSV</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link to="/import?tab=plaid">Connect Plaid</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }

@@ -1447,3 +1447,31 @@ coverage gaps and architecture improvements.
 - Server-side error state (`state === 'error'`) is unchanged — still handles valid-format tokens that fail the API (expired, already-accepted, user mismatch).
 - The UUID regex `/^[0-9a-f-]{36}$/i` matches standard UUIDs (8-4-4-4-12 with hyphens = 36 chars). A non-UUID invite token would need a different regex, but UUID is the expected format for `householdClient.acceptInvite`.
 - Build passes, 0 lint errors, 335/335 tests passing.
+
+---
+
+### 2026-05-27 — Backlog replenish (Tier 14) + Y1: Restore page-specific empty states for 5 data pages
+
+**Replenish:** All Tier 13 tasks completed. 6 new tasks appended to BACKLOG.md (Tier 14):
+- Y1: Restore page-specific empty states for Insights, TaxReport, HarvestCenter, TaxOptimizer, BehavioralInsights — reverted during X3 origin/main merge
+- Y2: Add ARIA roles + keyboard navigation to InsightsHub and TaxHub tab strips
+- Y3: Unit tests for transferLinker.js (linkTransferTransactions — cross-broker ATON transfer matching)
+- Y4: Unit tests for securityIdentity.js core functions (resolveSecurityIdentity, securityKey, displayTicker)
+- Y5: Extract enrichHoldingsWithMarketData from PortfolioDataContext.jsx (I14 Phase 3)
+- Y6: Institutions page loading skeleton + page-specific empty state
+
+**Task Y1 executed:**
+
+**Root cause:** During the X3 session (merging a large origin/main update with 16 file conflicts), page-specific inline empty states that S3/P3/X1 had added were reverted back to `<EmptyPortfolioState />` because the conflict resolution adopted origin/main's version of those pages. Loading skeletons and error retry banners remained intact — only the empty-state body needed restoring.
+
+**Changes:**
+- `src/pages/Insights.jsx`: Added `Upload`, `Button`, `Link`; removed `EmptyPortfolioState`; replaced with inline glass-panel empty state: `<Layers>` icon, "Nothing to analyse yet" heading, subtitle about ETF X-Ray, two CTAs.
+- `src/pages/TaxReport.jsx`: Added `Upload`, `Link`; removed `EmptyPortfolioState`; replaced with `<Receipt>` icon, "No transactions yet" heading, subtitle about T5008, two CTAs.
+- `src/pages/HarvestCenter.jsx`: Added `Upload`; removed `EmptyPortfolioState`; replaced with `<Scissors>` icon, "No positions to harvest yet" heading, two CTAs.
+- `src/pages/TaxOptimizer.jsx`: Added `Upload`; removed `EmptyPortfolioState`; replaced with `<Sparkles>` icon, "No holdings to optimise yet" heading, two CTAs.
+- `src/pages/BehavioralInsights.jsx`: Added `Upload`, `Link`, `Button`; removed `EmptyPortfolioState`; replaced with `<Brain>` icon, "No data to analyse yet" heading, subtitle about behavioral patterns, two CTAs.
+
+**Decisions for future runs:**
+- `EmptyPortfolioState` remains correct on Dashboard, Holdings, and Profile — those pages were not changed.
+- Institutions.jsx still uses `EmptyPortfolioState` — that is Y6's scope.
+- Build passes, 0 lint errors, 335/335 tests passing.
