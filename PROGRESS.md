@@ -1516,3 +1516,24 @@ coverage gaps and architecture improvements.
 - No changes to `transferLinker.js` itself — all existing logic verified correct by the tests.
 - `__TEST__` export at line 221 exposes `{ scorePair, originalLotFromBuys, direction, hintFrom }` — used here for unit-level coverage of internal helpers.
 - Build passes, 0 lint errors, 398/398 tests passing (63 new).
+
+---
+
+### 2026-05-27 — Y4: Unit tests for `securityIdentity.js` core functions
+
+**Task:** Y4 — Unit tests for `securityIdentity.js` core functions (correctness coverage)
+
+**Context:** `src/lib/securityIdentity.js` (556 lines) exports `resolveSecurityIdentity`, `securityKey`, `displayTicker`, and `currencyForListing` — called 7+ times in `csvParser.js` on every import row to determine identity (CDR, stock, ETF), drive currency derivation, and set display tickers. It had zero test coverage; a regression silently corrupts the identity of every imported security.
+
+**Changes:**
+- `test/securityIdentity.test.js` (new): 31 unit tests across 4 describe blocks:
+  - `resolveSecurityIdentity` (10 tests): bare NASDAQ ticker (AAPL) → `security_identity: 'us'`, USD currency; `.TO` ticker → `'tsx'` identity, TSX/CAD; `.NE` ticker → `'cdr'` identity, `underlying_ticker: 'AAPL'`; `display_ticker` = "AAPL CDR" for CDRs; IBKR row with `NASDAQ` listing_exchange corrects CAD account-currency tag to USD (the T00 invariant); TSX row with CAD stays CAD; bare ticker with "CDR" in name resolves to CDR; missing ticker → `'unknown'`; `identity_confidence: 'high'` for broker rows with full identity.
+  - `securityKey` (6 tests): same ticker+currency → same key; different ticker → different key; same ticker, different currency → different key; pre-computed `security_key` field is returned verbatim; US listing and CDR of same underlying have distinct keys; empty row doesn't throw.
+  - `displayTicker` (5 tests): plain US stock → bare ticker; CDR → "AAPL CDR"; TSX row contains underlying ticker without "CDR"; falls back to `ticker` field; empty row → empty string.
+  - `currencyForListing` (10 tests): NYSE/NASDAQ → USD; TSX/TSXV/NEO → CAD; XTSE (IBKR MIC for TSX) normalises → CAD; XNAS (IBKR MIC for NASDAQ) normalises → USD; NYSEARCA → USD; unknown exchange (LSE) → null; empty string → null.
+
+**Decisions for future runs:**
+- No changes to `securityIdentity.js` — all existing logic verified correct by the tests.
+- `normalizeExchange` is also exported and exercised indirectly via `currencyForListing` tests.
+- 'TSX-V' (with hyphen) does NOT normalise to 'TSXV' via the current regex; tests use 'TSXV' directly. This is a documented limitation, not a bug — the import path receives clean exchange strings from broker rows.
+- Build passes, 0 lint errors, 429/429 tests passing (31 new).

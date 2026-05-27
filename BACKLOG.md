@@ -974,7 +974,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   Keep fixtures minimal (3–5 synthetic transaction rows).
   **Files:** new `test/transferLinker.test.js`, `src/lib/transferLinker.js`
 
-- [ ] **Y4 — Unit tests for `securityIdentity.js` core functions (correctness coverage).**
+- [x] **Y4 — Unit tests for `securityIdentity.js` core functions (correctness coverage).**
   `src/lib/securityIdentity.js` (556 lines) exports `resolveSecurityIdentity`, `securityKey`,
   `displayTicker`, and `currencyForListing` — called 7 times in `csvParser.js` on every import
   row to determine identity (CDR, stock, ETF), drive currency derivation, and set display tickers.
