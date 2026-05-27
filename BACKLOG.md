@@ -959,7 +959,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   No behavior change beyond keyboard accessibility.
   **Files:** `src/pages/InsightsHub.jsx`, `src/pages/TaxHub.jsx`
 
-- [ ] **Y3 — Unit tests for `transferLinker.js` — `linkTransferTransactions` (correctness coverage).**
+- [x] **Y3 — Unit tests for `transferLinker.js` — `linkTransferTransactions` (correctness coverage).**
   `src/lib/transferLinker.js` (221 lines) is the engine that matches cross-broker transfer-out/in
   pairs, propagates original buy prices to transfer-in lots, and sets `_linkedSource` /
   `_linkedDestination` annotations used by `transactionEngine.js` for FIFO cost basis. It has zero

@@ -1497,3 +1497,22 @@ coverage gaps and architecture improvements.
 - Arrow key navigation wraps around both ends (Left on first tab → goes to last; Right on last → goes to first) per WAI-ARIA Tabs authoring practices.
 - `tabIndex={isActive ? 0 : -1}` on inactive tabs means only the active tab is in the Tab key sequence; Arrow keys move between tabs without leaving the tablist. This is the "activation follows focus" pattern.
 - Build passes, 0 lint errors, 335/335 tests passing.
+
+---
+
+### 2026-05-27 — Y3: Unit tests for transferLinker.js
+
+**Task:** Y3 — Unit tests for `transferLinker.js` — `linkTransferTransactions` (correctness coverage)
+
+**Changes:**
+- `test/transferLinker.test.js` (new, 63 tests across 4 `describe` blocks):
+  - `direction` (12 tests): all 8 recognized type strings (`Transfer In/Out`, `transfer_in/out`, `ATON`, `IPD`, `Position Transfer In/Out`); `transferDirection`/`transfer_direction` field takes priority over type; returns null for non-transfer types and empty objects.
+  - `hintFrom` (8 tests): returns null when no hint fields; lowercases `destinationAccount` and `sourceAccount`; includes `notes`, `transfer_context.notes`, `transferContext.destinationAccount`; joins multiple fields with space; filters falsy candidates.
+  - `scorePair` (13 tests): positive score for valid pair; -Infinity for mismatched ticker, same account, zero qty, >1% qty delta, >7-day date gap; accepts 7-day boundary and 0.5% qty delta; same-day scores higher than 5-day; hint boost applied; `.TO` and `CDR` suffix normalisation; invalid dates → -Infinity.
+  - `originalLotFromBuys` (12 tests): null for empty list, missing account, different account, no usable price; correct avg price for single buy; weighted FIFO average across two buys; partial FIFO (only consumes needed lots); `grossAmount` fallback; `costBasis` fallback; ignores future buys; populates `sourceBroker`; includes human-readable note.
+  - `linkTransferTransactions` (18 tests): empty array passthrough; no transfer types → no annotations; only ins or only outs → no annotations; matching pair annotates both sides; does not mutate originals; `_linkedSource.sourceBroker` / `_linkedDestination.destinationBroker` populated; cost basis propagated when buys exist; no price field when no buys; "no buys found" note; mismatched ticker/date/same-account → not linked; greedy match links two independent pairs correctly; each out/in matched at most once; `transaction_type` snake_case variant; ATON type on in-side.
+
+**Decisions for future runs:**
+- No changes to `transferLinker.js` itself — all existing logic verified correct by the tests.
+- `__TEST__` export at line 221 exposes `{ scorePair, originalLotFromBuys, direction, hintFrom }` — used here for unit-level coverage of internal helpers.
+- Build passes, 0 lint errors, 398/398 tests passing (63 new).
