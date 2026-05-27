@@ -654,22 +654,217 @@ a:hover:not([class*="btn"]):not([class*="button"]) {
 /* LIQUID GLASS — real Apple-style frosted surfaces                  */
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
+/* ──────────────────────────────────────────────────────────────────
+   Liquid Glass — applied to every dropdown / popover / select /
+   tooltip-style surface across every theme. The goal is a heavily
+   blurred, lightly tinted pane that shows what's behind it, with a
+   crisp white highlight along the top edge (a "specular") and a
+   second softer inner stroke that gives the surface a polished,
+   air-brushed depth. Tokens come from the theme so light themes
+   get a frosted-white panel and dark themes a frosted-dark panel.
+   ────────────────────────────────────────────────────────────── */
 .liquid-glass-content {
-  background-color: hsl(var(--popover) / 0.55) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
-  backdrop-filter: blur(40px) saturate(180%);
-  border: 1px solid hsl(var(--border) / 0.6) !important;
+  position: relative;
+  background-color: hsl(var(--popover) / 0.32) !important;
+  -webkit-backdrop-filter: blur(56px) saturate(200%) contrast(108%) brightness(1.06);
+  backdrop-filter: blur(56px) saturate(200%) contrast(108%) brightness(1.06);
+  border: 1px solid hsl(var(--border) / 0.45) !important;
+  border-radius: 14px;
+  /* Layered shadows = the airbrushed depth. */
   box-shadow:
-    inset 0 1px 0 0 hsl(0 0% 100% / 0.18),
-    inset 0 0 0 1px hsl(0 0% 100% / 0.06),
-    0 14px 40px -8px hsl(0 0% 0% / 0.35),
-    0 4px 12px -2px hsl(0 0% 0% / 0.18) !important;
+    /* top-edge specular highlight (light catching the surface) */
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.32),
+    /* inner glass stroke just inside the border for body */
+    inset 0 0 0 1px hsl(0 0% 100% / 0.05),
+    /* soft inner bottom shadow → mass + dimensionality */
+    inset 0 -1px 0 0 hsl(0 0% 0% / 0.18),
+    /* main outer drop */
+    0 24px 60px -16px hsl(0 0% 0% / 0.55),
+    /* tight outer shadow for contact with surface beneath */
+    0 6px 16px -4px hsl(0 0% 0% / 0.28) !important;
 }
 
+/* The "sheen" overlay — a single very-faint diagonal white gradient
+   across the top half of the panel, painted via a ::before
+   pseudo-element. This is what reads as the airbrushed gloss. */
+.liquid-glass-content::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    160deg,
+    hsl(0 0% 100% / 0.10) 0%,
+    hsl(0 0% 100% / 0.04) 22%,
+    transparent 45%,
+    transparent 100%
+  );
+  /* Sit underneath content so it never blocks clicks. */
+  z-index: 0;
+}
+/* Make sure children sit above the sheen overlay. */
+.liquid-glass-content > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Fallback for browsers without backdrop-filter — go opaque so text
+   stays legible. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .liquid-glass-content {
-    background-color: hsl(var(--popover) / 0.96) !important;
+    background-color: hsl(var(--popover) / 0.94) !important;
   }
+  .liquid-glass-content::before { display: none; }
+}
+
+/* ──────────────────────────────────────────────────────────────────
+   Global glass surfaces — every `bg-card` panel in the app gets the
+   same translucent + backdrop-blur treatment so the entire UI reads
+   as liquid glass, not stacked opaque boxes. The popover-grade
+   `.liquid-glass-content` rule above is more intense (deeper blur,
+   lower alpha, sheen overlay) for floating UI like dropdowns; this
+   "surface" version is calmer for the cards, sidebar, table panels,
+   and modal bodies that make up the rest of the app.
+
+   Theme-agnostic: each theme provides its own --card token so a
+   light theme gets frosted-white panels and a dark theme gets
+   frosted-dark panels — same airbrushed depth on both. */
+.bg-card {
+  background-color: hsl(var(--card) / 0.55) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+}
+
+/* Tailwind alpha modifiers (bg-card/30, bg-card/95, etc.) keep their
+   explicit alpha — they were tuned for a reason (sticky table
+   headers, faint accents) — but still gain the blur so they
+   integrate with the rest of the glass treatment. */
+[class*="bg-card/"] {
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+}
+
+/* bg-secondary is used for pill-button containers (period selectors,
+   CAD/USD switcher, eye toggle, etc.), tags, and form-input backings.
+   Lower the alpha further so the pills read clearly as glass while
+   the backdrop-blur softens whatever colour sits behind them. The
+   border-border rule below keeps the outline visible. */
+.bg-secondary {
+  background-color: hsl(var(--secondary) / 0.45) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+}
+[class*="bg-secondary/"] {
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+}
+
+/* Native form inputs need a slightly denser backing so typed text
+   stays legible. Targets inputs/textareas/selects that use
+   bg-secondary or no explicit background. */
+input.bg-secondary, textarea.bg-secondary, select.bg-secondary,
+.input.bg-secondary {
+  background-color: hsl(var(--secondary) / 0.65) !important;
+}
+
+/* Borders across every surface drop a touch of alpha — the hairline
+   reads as a glass edge rather than a hard rule. */
+.border-border {
+  border-color: hsl(var(--border) / 0.6) !important;
+}
+
+/* The body itself wants a subtle ambient texture so the glass
+   surfaces have something to refract. Two soft radial gradients
+   per theme — one tinted with the primary color, one neutral —
+   give every page a hint of depth behind the panels. */
+body {
+  background-image:
+    radial-gradient(1200px circle at 12% -10%, hsl(var(--primary) / 0.08), transparent 55%),
+    radial-gradient(900px circle at 110% 110%, hsl(var(--primary) / 0.06), transparent 50%);
+  background-attachment: fixed;
+}
+
+/* Fallback when backdrop-filter isn't available — keep the surface
+   readable by tightening the alpha back up. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bg-card { background-color: hsl(var(--card) / 0.94) !important; }
+  .bg-secondary { background-color: hsl(var(--secondary) / 0.94) !important; }
+}
+
+/* Top bar — fully opaque at the very top edge, fades to zero alpha
+   at the bottom. No border, no shadow, no hairline. The gradient
+   handles the visual fade. We deliberately do NOT use mask-image
+   here — mask alpha makes the entire region click-through in the
+   masked-out portion, which was breaking the buttons sitting near
+   the bottom of the bar. The bottom of the bar still has gradient
+   colour at near-zero alpha, but clicks pass through to whatever
+   shows visually behind it (the sidebar's glass surface). */
+.topbar-glass {
+  background-image:
+    linear-gradient(
+      to bottom,
+      hsl(var(--card) / 0.82) 0%,
+      hsl(var(--card) / 0.50) 50%,
+      hsl(var(--card) / 0.15) 85%,
+      hsl(var(--card) / 0) 100%
+    ),
+    linear-gradient(
+      to bottom,
+      hsl(var(--primary) / 0.04) 0%,
+      transparent 70%
+    );
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topbar-glass {
+    background-image: linear-gradient(
+      to bottom,
+      hsl(var(--card) / 0.95) 0%,
+      hsl(var(--card) / 0.55) 70%,
+      hsl(var(--card) / 0) 100%
+    );
+  }
+}
+
+/* Glass-button utility — minimal toolbar control. At rest, just the
+   icon/text floats with no chrome at all. Only on hover (or when
+   marked active) does a glass surface materialise behind it.
+   Used by the topbar's privacy eye, currency selector, and any
+   other tiny pill control that should feel light and quiet. */
+.glass-button {
+  background-color: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, backdrop-filter 180ms ease;
+}
+.glass-button:hover {
+  background-color: hsl(var(--card) / 0.28) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  border-color: hsl(0 0% 100% / 0.12) !important;
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.10),
+    0 2px 6px 0 hsl(0 0% 0% / 0.14);
+}
+.glass-button:focus-visible {
+  outline: none;
+  background-color: hsl(var(--card) / 0.28) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  border-color: hsl(var(--primary) / 0.45) !important;
+}
+.glass-button[data-active="true"],
+.glass-button.is-active {
+  background-color: hsl(var(--primary) / 0.16) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  border-color: hsl(var(--primary) / 0.35) !important;
+  color: hsl(var(--primary));
 }
 
 html.large-text {

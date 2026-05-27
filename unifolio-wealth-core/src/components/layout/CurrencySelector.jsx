@@ -55,8 +55,9 @@ export default function CurrencySelector({ collapsed = false, openUpward = false
         aria-label={`Display currency: ${isNativeMode ? 'Native' : displayCurrency}`}
         aria-expanded={open}
         aria-haspopup="listbox"
+        data-active={open ? 'true' : 'false'}
         className={cn(
-          'flex items-center gap-1 rounded-lg border border-border/60 bg-secondary/60 text-xs font-mono font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-secondary',
+          'glass-button flex items-center gap-1 rounded-lg text-xs font-mono font-semibold text-foreground transition-colors',
           'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
           collapsed ? 'p-2 justify-center w-full' : 'px-2.5 py-1.5'
         )}

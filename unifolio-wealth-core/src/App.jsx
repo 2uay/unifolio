@@ -14,7 +14,6 @@ import { MotionProvider } from '@/lib/MotionContext';
 import { LargeTextProvider } from '@/lib/LargeTextContext';
 import { LiveDataProvider } from '@/lib/LiveDataContext';
 import { SecondaryColorsProvider } from '@/lib/SecondaryColorsContext';
-import { AccentBarsProvider } from '@/lib/AccentBarsContext';
 import { TopbarLogoProvider } from '@/lib/TopbarLogoContext';
 import { StarredStocksProvider } from '@/lib/StarredStocksContext';
 import { ProfilePictureProvider } from '@/lib/ProfilePictureContext';
@@ -150,7 +149,6 @@ function App() {
       <LargeTextProvider>
       <ThemeProvider>
         <SecondaryColorsProvider>
-          <AccentBarsProvider>
             <TopbarLogoProvider>
             <StarredStocksProvider>
               <AuthProvider>
@@ -180,7 +178,6 @@ function App() {
               </AuthProvider>
             </StarredStocksProvider>
             </TopbarLogoProvider>
-          </AccentBarsProvider>
         </SecondaryColorsProvider>
       </ThemeProvider>
       </LargeTextProvider>

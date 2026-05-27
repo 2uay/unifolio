@@ -13,12 +13,11 @@ export default function PrivacyToggle({ collapsed = false }) {
       title={label}
       aria-label={label}
       aria-pressed={privacyMode}
+      data-active={privacyMode ? 'true' : 'false'}
       className={cn(
-        'flex items-center justify-center rounded-lg border transition-all duration-150',
+        'glass-button flex items-center justify-center rounded-lg transition-all duration-150',
         'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-        privacyMode
-          ? 'border-primary/60 bg-primary/15 text-primary hover:bg-primary/25'
-          : 'border-border/60 bg-secondary/60 text-muted-foreground hover:text-foreground hover:border-border hover:bg-secondary',
+        privacyMode ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
         collapsed ? 'p-2 w-full' : 'p-1.5'
       )}
     >

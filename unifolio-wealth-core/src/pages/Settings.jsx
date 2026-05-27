@@ -11,7 +11,6 @@ import { useCurrency } from '@/lib/CurrencyContext';
 import { getCurrencyRates, FX_PROVIDER, FX_IS_SAMPLE } from '@/lib/exchangeRates';
 import { useAuth } from '@/lib/AuthContext';
 import { useLiveData } from '@/lib/LiveDataContext';
-import { useAccentBars } from '@/lib/AccentBarsContext';
 import { useMotion } from '@/lib/MotionContext';
 import { useLargeText } from '@/lib/LargeTextContext';
 import Avatar from '@/components/shared/Avatar';
@@ -27,7 +26,6 @@ export default function Settings() {
   const { accounts, holdings, transactions, institutions, getInstitution } = usePortfolioData();
   const { user, fullName, logout, sendPasswordReset, isAuthenticated } = useAuth();
   const { liveDataEnabled, setLiveDataEnabled } = useLiveData();
-  const { accentBarsEnabled, toggleAccentBars } = useAccentBars();
   const { lowMotion, setLowMotion } = useMotion();
   const { largeText, setLargeText } = useLargeText();
   const [excludedAccounts, setExcludedAccounts] = useState([]);
@@ -134,13 +132,6 @@ export default function Settings() {
                window.dispatchEvent(new CustomEvent('unifolio:cursor-pref-changed'));
              }}
            />
-         </div>
-         <div className="flex items-center justify-between rounded-lg border border-border/50 bg-secondary/20 px-3 py-2">
-           <div>
-             <p className="text-sm font-medium">Accent Bars</p>
-             <p className="text-xs text-muted-foreground">Show color accent bars at the top and bottom of the screen.</p>
-           </div>
-           <ThemedSwitch checked={accentBarsEnabled} onCheckedChange={toggleAccentBars} />
          </div>
          <div className="flex items-center justify-between rounded-lg border border-border/50 bg-secondary/20 px-3 py-2">
            <div>
