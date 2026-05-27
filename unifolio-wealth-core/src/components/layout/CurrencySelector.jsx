@@ -45,8 +45,9 @@ export default function CurrencySelector({ collapsed = false, openUpward = false
       <button
         onClick={() => setOpen(o => !o)}
         title={collapsed ? `Currency: ${displayCurrency}` : undefined}
+        data-active={open ? 'true' : 'false'}
         className={cn(
-          'flex items-center gap-1 rounded-lg border border-border bg-secondary text-xs font-mono font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-secondary/80',
+          'glass-button flex items-center gap-1 rounded-lg text-xs font-mono font-semibold text-foreground transition-colors',
           collapsed ? 'p-2 justify-center w-full' : 'px-2.5 py-1.5'
         )}
       >

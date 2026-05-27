@@ -143,6 +143,42 @@ export default function LoginIridescentBackground({ lineColors = [] }) {
       }
     }
 
+    // Samoon-shaped clear zone — a wide horizontal "lens" / dural-
+    // expansion shape around the central logo where no background
+    // lines pass through. Combined as two circles whose intersection
+    // forms a vesica piscis (almond/eye); we erase pixels within that
+    // intersection so the user sees only the dark void underneath.
+    // Soft radial fade at the edge avoids a hard mask seam.
+    function protectZone() {
+      // Centre roughly where the logo card sits — viewport horizontal
+      // centre, around 36% down. Works across most aspect ratios.
+      const cx = canvas.width / 2;
+      const cy = Math.min(canvas.height * 0.36, canvas.height / 2);
+      // Lens sized to comfortably wrap a ~120px logo with breathing
+      // room. Horizontal radius wider than vertical for the eye shape.
+      const rx = Math.min(280, canvas.width * 0.22);
+      const ry = Math.min(160, canvas.height * 0.16);
+      return { cx, cy, rx, ry };
+    }
+
+    function eraseProtectZone(targetCtx) {
+      const { cx, cy, rx, ry } = protectZone();
+      targetCtx.save();
+      targetCtx.globalCompositeOperation = 'destination-out';
+      // Soft-edged ellipse — radial gradient fades the erase strength
+      // so lines feather out as they approach the lens rather than
+      // hitting a hard wall.
+      const grad = targetCtx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(rx, ry));
+      grad.addColorStop(0,    'rgba(0,0,0,1)');
+      grad.addColorStop(0.65, 'rgba(0,0,0,1)');
+      grad.addColorStop(1,    'rgba(0,0,0,0)');
+      targetCtx.fillStyle = grad;
+      targetCtx.beginPath();
+      targetCtx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.restore();
+    }
+
     function frame(now) {
       const t = (now - startTime) / 1000;
       const W = canvas.width;
@@ -211,6 +247,10 @@ export default function LoginIridescentBackground({ lineColors = [] }) {
         ctx.fillStyle = glow;
         ctx.fillRect(0, 0, W, H);
       }
+
+      // Carve out the lens-shaped clear zone last so neither the dark
+      // lines nor the iridescent overlay intrude on the logo.
+      eraseProtectZone(ctx);
 
       animRef.current = requestAnimationFrame(frame);
     }

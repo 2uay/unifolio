@@ -719,12 +719,14 @@ body {
   .bg-secondary { background-color: hsl(var(--secondary) / 0.94) !important; }
 }
 
-/* Top bar — fully opaque at the very top edge and fading to zero
-   alpha at the bottom. The bottom edge is invisible: no border,
-   no box-shadow, no hairline. The gradient simply ends in the
-   transparent page so the topbar bleeds into whatever sits below.
-   Backdrop-filter is also masked to the gradient via mask-image so
-   the blur fades out with the colour. */
+/* Top bar — fully opaque at the very top edge, fades to zero alpha
+   at the bottom. No border, no shadow, no hairline. The gradient
+   handles the visual fade. We deliberately do NOT use mask-image
+   here — mask alpha makes the entire region click-through in the
+   masked-out portion, which was breaking the buttons sitting near
+   the bottom of the bar. The bottom of the bar still has gradient
+   colour at near-zero alpha, but clicks pass through to whatever
+   shows visually behind it (the sidebar's glass surface). */
 .topbar-glass {
   background-image:
     linear-gradient(
@@ -741,11 +743,6 @@ body {
     );
   -webkit-backdrop-filter: blur(22px) saturate(180%);
   backdrop-filter: blur(22px) saturate(180%);
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 60%, transparent 100%);
-          mask-image: linear-gradient(to bottom, black 0%, black 60%, transparent 100%);
-  /* Suppress the global .bg-card glass override since this surface
-     has its own gradient treatment that must not be flattened. No
-     border, no shadow — the bottom edge must read as nothing at all. */
   background-color: transparent !important;
   border: none !important;
   box-shadow: none !important;
@@ -759,6 +756,42 @@ body {
       hsl(var(--card) / 0) 100%
     );
   }
+}
+
+/* Glass-button utility — minimal toolbar control. At rest, just the
+   icon/text floats with no chrome at all. Only on hover (or when
+   marked active) does a glass surface materialise behind it.
+   Used by the topbar's privacy eye, currency selector, and any
+   other tiny pill control that should feel light and quiet. */
+.glass-button {
+  background-color: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, backdrop-filter 180ms ease;
+}
+.glass-button:hover {
+  background-color: hsl(var(--card) / 0.28) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  border-color: hsl(0 0% 100% / 0.12) !important;
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.10),
+    0 2px 6px 0 hsl(0 0% 0% / 0.14);
+}
+.glass-button:focus-visible {
+  outline: none;
+  background-color: hsl(var(--card) / 0.28) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  border-color: hsl(var(--primary) / 0.45) !important;
+}
+.glass-button[data-active="true"],
+.glass-button.is-active {
+  background-color: hsl(var(--primary) / 0.16) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  border-color: hsl(var(--primary) / 0.35) !important;
+  color: hsl(var(--primary));
 }
 
 /* ── Large-text accessibility mode ──────────────────────────────────

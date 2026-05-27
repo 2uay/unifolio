@@ -10,11 +10,10 @@ export default function PrivacyToggle({ collapsed = false }) {
     <button
       onClick={togglePrivacy}
       title={privacyMode ? 'Privacy on — click to reveal' : 'Hide sensitive values'}
+      data-active={privacyMode ? 'true' : 'false'}
       className={cn(
-        'flex items-center justify-center rounded-lg border transition-all duration-150',
-        privacyMode
-          ? 'border-primary/60 bg-primary/15 text-primary hover:bg-primary/25'
-          : 'border-border bg-secondary text-muted-foreground hover:text-foreground hover:border-border/80 hover:bg-secondary/80',
+        'glass-button flex items-center justify-center rounded-lg transition-all duration-150',
+        privacyMode ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
         collapsed ? 'p-2 w-full' : 'p-1.5'
       )}
     >

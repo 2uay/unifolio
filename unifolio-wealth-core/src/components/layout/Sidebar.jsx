@@ -457,23 +457,14 @@ export default function Sidebar() {
           a duplicate sidebar header through the glass. Height adjusts
           accordingly. */}
       {desktopOpen && (
-        <div className="hidden lg:fixed lg:left-0 lg:top-14 lg:w-56 lg:flex lg:flex-col bg-card border-r border-border/30 z-40"
-          style={{ height: 'calc(100vh - 3.5rem)', transition: 'width 300ms cubic-bezier(0.4, 0, 0.2, 1)' }}>
-
-          {/* Sidebar header */}
-          <div className="flex items-center justify-between h-12 border-b border-border/30 px-4 flex-shrink-0">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Menu</span>
-            <div className="flex items-center gap-2">
-              {user && <Avatar user={user} size="xs" showRing={false} />}
-              <button
-                onClick={() => setDesktopOpen(false)}
-                className="p-1.5 icon-hover icon-hover-bg rounded-lg text-muted-foreground transition-all duration-150"
-                title="Close sidebar"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+        // Sits at top: 0 so it lives BEHIND the translucent topbar.
+        // The topbar's bottom edge fades to zero alpha, so the topbar
+        // visually melts into the sidebar's glass instead of creating
+        // a hard seam between them. Internal `pt-14` reserves the
+        // topbar's footprint at the top of the sidebar so nav items
+        // start below the controls.
+        <div className="hidden lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:w-56 lg:flex lg:flex-col bg-card border-r border-border/30 z-30 pt-14"
+          style={{ transition: 'width 300ms cubic-bezier(0.4, 0, 0.2, 1)' }}>
 
           {/* Primary navigation — pinned (never scrolls).
               Older revision had this scrolling and the utility tabs

@@ -5,9 +5,7 @@ import UnifolioWheelLogo from '@/components/shared/UnifolioWheelLogo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import ThemedWaveBackground from '@/components/shared/ThemedWaveBackground';
-import LoginBackgroundWheel from '@/components/shared/LoginBackgroundWheel';
 import LoginIridescentBackground from '@/components/shared/LoginIridescentBackground';
-import LoginBrandReveal from '@/components/shared/LoginBrandReveal';
 import { useAuth } from '@/lib/AuthContext';
 import { useTheme } from '@/lib/ThemeContext';
 import { cn } from '@/lib/utils';
@@ -96,8 +94,6 @@ export default function Welcome() {
   const [rememberMe, setRememberMe] = useState(() => {
     try { return Boolean(localStorage.getItem(REMEMBERED_EMAIL_KEY)); } catch { return false; }
   });
-  const [logoHovered, setLogoHovered] = useState(false);
-  const [logoFlung, setLogoFlung] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
   // Live lockout countdown — null when not locked, otherwise ms remaining.
   // Re-read every second while locked so the UI counts down without a
@@ -248,13 +244,11 @@ export default function Welcome() {
           <ThemedWaveBackground variant="ribbon" />
         </div>
       )}
-      <div className="hidden md:block"><LoginBackgroundWheel hovered={logoHovered} /></div>
-      <LoginBrandReveal hovered={logoHovered} flung={logoFlung} />
 
       <div className="relative w-full max-w-md z-10">
         <div className="flex justify-center mb-6">
           <div className="relative inline-block rounded-full p-4">
-            <UnifolioWheelLogo size={120} onHoverChange={setLogoHovered} onFlingChange={setLogoFlung} />
+            <UnifolioWheelLogo size={120} />
             <span className="absolute bottom-0 right-0 text-[9px] font-semibold text-primary/80 leading-none select-none">
               α<sub style={{ fontSize: '0.72em' }}>1.1</sub>
             </span>
