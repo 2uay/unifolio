@@ -200,7 +200,7 @@ export default function Sidebar() {
       )}
 
       {/* Fixed Top Bar - Desktop */}
-      <div className="hidden lg:grid fixed left-0 top-0 right-0 h-14 bg-card border-b border-border/30 z-50 items-center px-6" style={{ gridTemplateColumns: '1fr auto 1fr' }}>
+      <div className="hidden lg:grid topbar-glass fixed left-0 top-0 right-0 h-14 z-50 items-center px-6" style={{ gridTemplateColumns: '1fr auto 1fr' }}>
         {/* Left: sidebar toggle + status indicator */}
         <button
           onClick={() => setDesktopOpen(!desktopOpen)}
@@ -247,7 +247,7 @@ export default function Sidebar() {
       </div>
 
       {/* Mobile header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 h-14 bg-card border-b border-border/30 flex items-center px-4">
+      <div className="lg:hidden topbar-glass fixed top-0 left-0 right-0 z-50 h-14 flex items-center px-4">
         <button
           onClick={() => setMobileOpen(true)}
           className="group cursor-pointer flex items-center gap-1.5 p-1.5 rounded-lg icon-hover icon-hover-bg hover:!translate-y-0 hover:!text-inherit"
@@ -452,13 +452,16 @@ export default function Sidebar() {
         </div>
       )}
 
-      {/* Desktop sidebar */}
+      {/* Desktop sidebar — sits below the translucent topbar (top: 14
+          instead of 0) so the topbar's faded bottom edge doesn't reveal
+          a duplicate sidebar header through the glass. Height adjusts
+          accordingly. */}
       {desktopOpen && (
-        <div className="hidden lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:w-56 lg:flex lg:flex-col bg-card border-r border-border/30 z-40"
-          style={{ transition: 'width 300ms cubic-bezier(0.4, 0, 0.2, 1)' }}>
+        <div className="hidden lg:fixed lg:left-0 lg:top-14 lg:w-56 lg:flex lg:flex-col bg-card border-r border-border/30 z-40"
+          style={{ height: 'calc(100vh - 3.5rem)', transition: 'width 300ms cubic-bezier(0.4, 0, 0.2, 1)' }}>
 
           {/* Sidebar header */}
-          <div className="flex items-center justify-between h-14 border-b border-border/30 px-4 flex-shrink-0">
+          <div className="flex items-center justify-between h-12 border-b border-border/30 px-4 flex-shrink-0">
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Menu</span>
             <div className="flex items-center gap-2">
               {user && <Avatar user={user} size="xs" showRing={false} />}
