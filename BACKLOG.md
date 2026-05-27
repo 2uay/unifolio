@@ -847,7 +847,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 13 — Correctness, Test Coverage & UX (replenish batch 2026-05-27)
 
-- [ ] **X1 — Page-specific loading, empty, and error states for TaxOptimizer (UX).**
+- [x] **X1 — Page-specific loading, empty, and error states for TaxOptimizer (UX).**
   `src/pages/TaxOptimizer.jsx` uses the generic `<EmptyPortfolioState />` (line 286)
   and doesn't read `isLoadingPortfolio` or `loadError` from `usePortfolioData()`. Fix
   with the same pattern applied in I07, P3, and S3:
@@ -860,7 +860,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   Remove the `EmptyPortfolioState` import.
   **Files:** `src/pages/TaxOptimizer.jsx` (lines 10, 250, 278–289)
 
-- [ ] **X2 — Unit tests for `taxOptimizer.js` core functions (correctness coverage).**
+- [x] **X2 — Unit tests for `taxOptimizer.js` core functions (correctness coverage).**
   `src/lib/taxOptimizer.js` (1,244 lines) exports 10 functions — `calcAssetLocationOpportunities`,
   `calcLossHarvestOpportunities`, `calcContributionSequence`, `calcTotalProjectedSavings`,
   `calcSpousalIncomeSplitting`, `buildTaxOptimization`, `calcUnderlyingOverlap`,

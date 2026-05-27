@@ -1359,3 +1359,28 @@ coverage gaps and architecture improvements.
   the `isLoadingPortfolio` gate covers the main portfolio data only. Household data loads
   asynchronously in the background and doesn't trigger an additional loading state.
 - Build passes, 0 new lint errors, 277/277 tests passing.
+
+---
+
+### 2026-05-27 — X1 backlog marker fix + X2: Unit tests for taxOptimizer.js
+
+**Tasks:** X1 (BACKLOG.md marker fix — code was already done in prior session) + X2 — Unit tests for `taxOptimizer.js` core functions
+
+**X1 fix:**
+- Prior session implemented X1 code but marked `[ ]` instead of `[x]` in BACKLOG.md. Corrected.
+- Also merged origin/main (single commit ac11d84 — lint cleanup) into claude/autodev, resolving 3 conflicts:
+  - `Sidebar.jsx`: kept `RefreshCw` (used in body), dropped `Upload` (unused)
+  - `Accounts.jsx`: kept HEAD's imports (`Upload`, `Link`) which match the body
+  - `DebtEntryModal.jsx`: kept deleted (intentional T15 Base44 removal)
+
+**X2 changes:**
+- New `test/taxOptimizer.test.js` — 21 tests covering 5 exported functions:
+  - `calcAssetLocationOpportunities`: empty inputs, interest-bearing bond in taxable, US-dividend in TFSA+RRSP, no RRSP guard
+  - `calcLossHarvestOpportunities`: empty inputs, harvest candidate for unrealized loss, no candidate for gain, registered account exclusion, superficial-loss flag
+  - `calcTotalProjectedSavings`: empty, sum, missing-field graceful handling
+  - `calcRealizedGainsYTD`: current-year inclusion, prior-year exclusion, registered exclusion, gain/loss separation
+  - `calcUnderlyingOverlap`: unknown tickers → null, one-unknown → null, known ETFs → [0,1], same-index > diff-index
+
+**Decisions for future runs:**
+- `calcUnderlyingOverlap` returns `null` when either ticker is absent from `etfManifest.js`; the tests guard for this with early returns rather than asserting exact values, so they remain stable as the manifest evolves.
+- Build passes (10.44s), lint clean (0 errors), 298/298 tests passing.
