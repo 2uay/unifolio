@@ -814,7 +814,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   synthetic price points).
   **Files:** new `test/benchmarks.test.js`, `src/lib/benchmarks.js`
 
-- [ ] **W4 — Extract `inferCanonicalCurrency` + `withAliases` from PortfolioDataContext.jsx (IMPROVEMENTS I14 Phase 1, architecture).**
+- [x] **W4 — Extract `inferCanonicalCurrency` + `withAliases` from PortfolioDataContext.jsx (IMPROVEMENTS I14 Phase 1, architecture).**
   `PortfolioDataContext.jsx` is 1,048 lines. Two pure transformation functions — `inferCanonicalCurrency`
   (lines ~153–185) and `withAliases` (lines ~190–350) — live inside this file, are not exported,
   and cannot be independently tested. They are the most bug-prone code in the system (the T00 /

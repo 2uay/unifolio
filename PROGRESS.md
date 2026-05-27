@@ -1286,3 +1286,20 @@ coverage gaps and architecture improvements.
 **Decisions for future runs:**
 - No changes to `benchmarks.js` — the R12 fix was already in place. Tests only pin the invariant.
 - Build passes, 3 pre-existing lint errors (unchanged), 252/252 tests passing.
+
+---
+
+### 2026-05-27 — W4: Extract `inferCanonicalCurrency` + `withAliases` from PortfolioDataContext.jsx
+
+**Task:** W4 — Extract `inferCanonicalCurrency` + `withAliases` from PortfolioDataContext.jsx (IMPROVEMENTS I14 Phase 1, architecture)
+
+**Root cause:** `inferCanonicalCurrency`, `correctedCurrencyForExchange`, `withAliases`, and their associated `US_LISTING_EXCHANGES`/`CA_LISTING_EXCHANGES` constants all lived inline in `PortfolioDataContext.jsx` (lines ~139–264), unexported and untestable. These are the most bug-prone functions in the system (T00, T00b, T00c fixes all touched this area).
+
+**Changes:**
+- `src/lib/holdingsNormalizer.js` (new): Exports `US_LISTING_EXCHANGES`, `CA_LISTING_EXCHANGES`, `inferCanonicalCurrency`, `correctedCurrencyForExchange`, and `withAliases`. Dependencies: `safeNumber`/`safeDivide` from `safeNum.js`, `displayTicker`/`securityKey` from `securityIdentity.js`. `listingResolver` and `cdrRegistry` are not used directly by these functions (the identity-based signal handles CDR detection via the `identity === 'cdr'` string check). No behavior change.
+- `src/lib/PortfolioDataContext.jsx`: Removed the ~125-line inline definitions; replaced with `import { inferCanonicalCurrency, withAliases } from '@/lib/holdingsNormalizer'`. `correctedCurrencyForExchange` is not referenced directly in this file (only used via `holdingsNormalizer.js`). All other imports (`safeNumber`, `safeDivide`, `displayTicker`, `securityKey`) retained — they are still used by `normalizeTransaction` and `normalizeRealized`.
+- `test/holdingsNormalizer.test.js` (new): 25 unit tests covering: `inferCanonicalCurrency` (14 tests) — NYSE/NASDAQ→USD, TSX→CAD, .TO/.NE→CAD, bare ticker→USD, identity priority, country signal, fallback; `correctedCurrencyForExchange` (3 tests) — NYSE, TSX, unknown exchange; `withAliases` (8 tests) — snake+camel aliases, T00 invariant (USD holding in CAD account keeps USD), .TO→CAD, unrealized gain derivation, default asset_class, purchase_history init.
+
+**Decisions for future runs:**
+- `PortfolioDataContext.jsx` is now ~125 lines shorter. The next phase (I14 Phase 2) would extract `normalizeTransaction` and `normalizeRealized` into the same file or a companion module, reducing the context file further.
+- Build passes, 3 pre-existing lint errors (unchanged), 277/277 tests passing.
