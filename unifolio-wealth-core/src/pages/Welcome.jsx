@@ -4,7 +4,6 @@ import { Shield, Zap } from 'lucide-react';
 import UnifolioWheelLogo from '@/components/shared/UnifolioWheelLogo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import ThemedWaveBackground from '@/components/shared/ThemedWaveBackground';
 import LoginIridescentBackground from '@/components/shared/LoginIridescentBackground';
 import { useAuth } from '@/lib/AuthContext';
 import { useTheme } from '@/lib/ThemeContext';
@@ -239,11 +238,6 @@ export default function Welcome() {
       style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
     >
       {useDecorativeBg && <LoginIridescentBackground lineColors={chartColors} />}
-      {useDecorativeBg && (
-        <div className="absolute inset-0 z-0" style={{ opacity: 0.3, pointerEvents: 'none' }}>
-          <ThemedWaveBackground variant="ribbon" />
-        </div>
-      )}
 
       <div className="relative w-full max-w-md z-10">
         <div className="flex justify-center mb-6">
