@@ -19,7 +19,7 @@ import { getLocallyDeletedAccountIds, isLocalDeleteAllPending } from '@/lib/data
 import { displayTicker, securityKey } from '@/lib/securityIdentity';
 import { buildHoldingsFromTransactions } from '@/lib/transactionEngine';
 import { linkTransferTransactions } from '@/lib/transferLinker';
-import { inferCanonicalCurrency, withAliases } from '@/lib/holdingsNormalizer';
+import { withAliases, normalizeTransaction, normalizeRealized } from '@/lib/holdingsNormalizer';
 
 const PortfolioDataContext = createContext(null);
 
@@ -136,87 +136,6 @@ function withTimeout(promise, ms, label) {
   ]).finally(() => clearTimeout(timer));
 }
 
-function normalizeTransaction(row) {
-  const type = row.transaction_type ?? row.type ?? 'Other';
-  const exch = row.listing_exchange ?? row.listingExchange ?? '';
-  const correctedCurrency = inferCanonicalCurrency({
-    exchange: exch,
-    country: row.country ?? row.issuerCountry ?? row.issuer_country_code ?? '',
-    ticker: row.ticker ?? row.symbol ?? '',
-    identity: row.security_identity ?? row.securityIdentity ?? '',
-    fallback: row.currency ?? 'USD',
-  });
-  return {
-    ...row,
-    account_id: row.account_id ?? row.accountId,
-    accountId: row.account_id ?? row.accountId,
-    security_key: securityKey(row),
-    securityKey: securityKey(row),
-    display_ticker: displayTicker(row) || row.ticker,
-    quote_symbol: row.quote_symbol ?? row.quoteSymbol ?? row.ticker,
-    listing_exchange: exch,
-    listing_currency: correctedCurrency,
-    security_identity: row.security_identity ?? row.securityIdentity ?? '',
-    identity_confidence: row.identity_confidence ?? row.identityConfidence ?? '',
-    underlying_ticker: row.underlying_ticker ?? row.underlyingTicker ?? row.ticker,
-    transaction_type: type,
-    type: String(type).toLowerCase().replace(/\s+/g, '_'),
-    qty: safeNumber(row.quantity),
-    quantity: safeNumber(row.quantity),
-    price: safeNumber(row.price),
-    total: safeNumber(row.total_amount ?? row.total),
-    total_amount: safeNumber(row.total_amount ?? row.total),
-    fees: safeNumber(row.fees),
-    currency: correctedCurrency,
-    transfer_direction: row.transfer_direction ?? row.transferDirection ?? '',
-    source_account_id: row.source_account_id ?? row.sourceAccount ?? '',
-    destination_account_id: row.destination_account_id ?? row.destinationAccount ?? '',
-    transfer_context: row.transfer_context ?? row.transferContext ?? {},
-    transferContext: row.transfer_context ?? row.transferContext ?? {},
-  };
-}
-
-function normalizeRealized(row) {
-  const qty = safeNumber(row.quantity ?? row.quantity_closed);
-  const cost = safeNumber(row.total_cost_basis ?? row.cost_basis);
-  const proceeds = safeNumber(row.total_sale_value ?? row.proceeds);
-  const gl = safeNumber(row.realized_gain_loss_amount ?? proceeds - cost);
-  const exch = row.listing_exchange ?? row.listingExchange ?? row.exchange ?? '';
-  const correctedCurrency = inferCanonicalCurrency({
-    exchange: exch,
-    country: row.country ?? row.issuerCountry ?? row.issuer_country_code ?? '',
-    ticker: row.ticker ?? row.symbol ?? '',
-    identity: row.security_identity ?? row.securityIdentity ?? '',
-    fallback: row.currency ?? 'USD',
-  });
-  return {
-    ...row,
-    account_id: row.account_id ?? row.accountId,
-    accountId: row.account_id ?? row.accountId,
-    ticker: displayTicker(row) || row.ticker,
-    security_key: securityKey(row),
-    securityKey: securityKey(row),
-    display_ticker: displayTicker(row) || row.ticker,
-    quote_symbol: row.quote_symbol ?? row.quoteSymbol ?? row.ticker,
-    listing_exchange: exch,
-    listing_currency: correctedCurrency,
-    security_identity: row.security_identity ?? row.securityIdentity ?? '',
-    identity_confidence: row.identity_confidence ?? row.identityConfidence ?? '',
-    underlying_ticker: row.underlying_ticker ?? row.underlyingTicker ?? row.ticker,
-    name: row.asset_name ?? row.name ?? row.ticker,
-    asset_class: row.asset_class ?? row.assetClass ?? 'Stock',
-    assetClass: row.asset_class ?? row.assetClass ?? 'Stock',
-    sector: row.sector ?? 'Unknown',
-    currency: correctedCurrency,
-    quantity: qty,
-    total_cost_basis: cost,
-    total_sale_value: proceeds,
-    realized_gain_loss_amount: gl,
-    realizedGain: gl,
-    realized_gain_loss_percent: safeNumber(row.realized_gain_loss_percent ?? safeDivide(gl, cost) * 100),
-    position_status: row.position_status ?? 'Realized',
-  };
-}
 
 function buildSnapshotsFallback(holdings, accounts) {
   const currentValue = holdings.reduce((sum, h) => sum + safeNumber(h.market_value), 0)

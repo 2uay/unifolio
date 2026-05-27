@@ -892,7 +892,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   with no crash. Keep fixtures minimal and find the main exported functions by grepping the file.
   **Files:** new `test/behavioralEngine.test.js`, `src/lib/behavioralEngine.js`
 
-- [ ] **X4 — Extract `normalizeTransaction` and `normalizeRealized` from `PortfolioDataContext.jsx` (I14 Phase 2, architecture).**
+- [x] **X4 — Extract `normalizeTransaction` and `normalizeRealized` from `PortfolioDataContext.jsx` (I14 Phase 2, architecture).**
   Following W4 (which extracted `inferCanonicalCurrency` + `withAliases` to `holdingsNormalizer.js`),
   the next largest untestable functions in `PortfolioDataContext.jsx` are `normalizeTransaction`
   (line 139, ~40 lines) and `normalizeRealized` (line 179, ~40 lines). These transform raw Supabase

@@ -1405,3 +1405,23 @@ coverage gaps and architecture improvements.
 - No changes to `behavioralEngine.js` — tests exercise it as-is (all existing logic verified correct).
 - `priceCache` mock is a `new Map([['AAPL', { bars: [...] }]])` — the same shape used internally by `getCloseAtOffsetSafe`, no DOM or fetch required.
 - Build passes, 319/319 tests passing (21 new).
+
+---
+
+### 2026-05-27 — X4: Extract `normalizeTransaction` + `normalizeRealized` from PortfolioDataContext.jsx
+
+**Task:** X4 — Extract `normalizeTransaction` and `normalizeRealized` from `PortfolioDataContext.jsx` (I14 Phase 2, architecture)
+
+**Also in this run:** Merged origin/main into claude/autodev, resolving 6 file conflicts (themes.js, Sidebar.jsx, index.css, CurrencySelector.jsx, PrivacyToggle.jsx, Welcome.jsx). Kept main's lockout/MFA state in Welcome.jsx; both liquidglass theme (autodev) and Liquid Glass Collection (main) retained in themes.js.
+
+**Changes:**
+- `src/lib/holdingsNormalizer.js`: Added `normalizeTransaction` and `normalizeRealized` as named exports (moved verbatim from `PortfolioDataContext.jsx` — no behavior change). Both functions use the already-imported `safeNumber`, `safeDivide`, `displayTicker`, `securityKey`, and `inferCanonicalCurrency`.
+- `src/lib/PortfolioDataContext.jsx`: Removed the 80-line inline definitions of `normalizeTransaction` and `normalizeRealized`. Updated the `holdingsNormalizer` import to include both new exports. Removed `inferCanonicalCurrency` from the import since it is no longer directly referenced in this file (only used internally by the extracted functions). `displayTicker` and `securityKey` retain their direct import since they are still used at line 421.
+- `test/holdingsNormalizer.test.js`: Added two new `describe` blocks (16 new tests):
+  - `normalizeTransaction` (8 tests): snake+camelCase account_id aliases; `type` = lowercased-underscored `transaction_type`; multi-word type handling; `qty`/`quantity` both set; `total`/`total_amount` from safeNumber; T00 invariant (AAPL with CAD currency tag → USD); .TO ticker → CAD; empty transfer fields default to `''`/`{}`.
+  - `normalizeRealized` (8 tests): realized_gain_loss_amount computed from proceeds−cost; `realizedGain` alias; row-provided amount overrides computed; percent = gl/cost×100; default position_status = 'Realized'; custom status preserved; T00 invariant (MSFT with CAD tag → USD); snake+camelCase account_id aliases.
+
+**Decisions for future runs:**
+- `PortfolioDataContext.jsx` is now ~80 lines shorter. The file is ~968 lines — further extractions (e.g. `enrichHoldingsWithMarketData`, `buildSnapshotsFallback`) would continue the I14 decomposition but are separate tasks.
+- No behavior change — pure structural refactor. All call sites in the context file use the same function names.
+- Build passes, 0 lint errors, 335/335 tests passing.

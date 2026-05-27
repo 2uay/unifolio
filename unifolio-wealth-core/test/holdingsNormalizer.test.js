@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { inferCanonicalCurrency, correctedCurrencyForExchange, withAliases } from '../src/lib/holdingsNormalizer';
+import { inferCanonicalCurrency, correctedCurrencyForExchange, withAliases, normalizeTransaction, normalizeRealized } from '../src/lib/holdingsNormalizer';
 
 describe('inferCanonicalCurrency', () => {
   it('returns USD for NYSE exchange', () => {
@@ -136,5 +136,132 @@ describe('withAliases', () => {
     const result = withAliases(baseHolding);
     expect(Array.isArray(result.purchase_history)).toBe(true);
     expect(result.purchase_history).toHaveLength(0);
+  });
+});
+
+describe('normalizeTransaction', () => {
+  const baseRow = {
+    id: 'tx1',
+    account_id: 'acc1',
+    ticker: 'AAPL',
+    transaction_type: 'Buy',
+    quantity: 5,
+    price: 150,
+    total_amount: 750,
+    fees: 1.5,
+    currency: 'USD',
+  };
+
+  it('produces both snake_case and camelCase account_id aliases', () => {
+    const row = { ...baseRow, accountId: 'acc1' };
+    const result = normalizeTransaction(row);
+    expect(result.account_id).toBe('acc1');
+    expect(result.accountId).toBe('acc1');
+  });
+
+  it('lowercases and underscores transaction type into `type`', () => {
+    const result = normalizeTransaction(baseRow);
+    expect(result.type).toBe('buy');
+    expect(result.transaction_type).toBe('Buy');
+  });
+
+  it('preserves `type` for multi-word types ("Dividend Reinvestment" → "dividend_reinvestment")', () => {
+    const row = { ...baseRow, transaction_type: 'Dividend Reinvestment' };
+    const result = normalizeTransaction(row);
+    expect(result.type).toBe('dividend_reinvestment');
+  });
+
+  it('sets both qty and quantity from safeNumber(row.quantity)', () => {
+    const result = normalizeTransaction(baseRow);
+    expect(result.quantity).toBe(5);
+    expect(result.qty).toBe(5);
+  });
+
+  it('sets total and total_amount from safeNumber(row.total_amount)', () => {
+    const result = normalizeTransaction(baseRow);
+    expect(result.total).toBe(750);
+    expect(result.total_amount).toBe(750);
+  });
+
+  it('corrects currency for USD stock (T00 invariant: AAPL keeps USD even with CAD fallback)', () => {
+    const row = { ...baseRow, currency: 'CAD' }; // broker sent wrong currency
+    const result = normalizeTransaction(row);
+    // AAPL is a bare US ticker → inferCanonicalCurrency returns USD
+    expect(result.currency).toBe('USD');
+    expect(result.listing_currency).toBe('USD');
+  });
+
+  it('correctly identifies CAD currency for .TO ticker', () => {
+    const row = { ...baseRow, ticker: 'XIU.TO', currency: 'CAD' };
+    const result = normalizeTransaction(row);
+    expect(result.currency).toBe('CAD');
+  });
+
+  it('initializes empty transfer fields when not provided', () => {
+    const result = normalizeTransaction(baseRow);
+    expect(result.transfer_direction).toBe('');
+    expect(result.source_account_id).toBe('');
+    expect(result.destination_account_id).toBe('');
+    expect(result.transfer_context).toEqual({});
+  });
+});
+
+describe('normalizeRealized', () => {
+  const baseRow = {
+    id: 'r1',
+    account_id: 'acc1',
+    ticker: 'MSFT',
+    quantity: 10,
+    total_cost_basis: 2000,
+    total_sale_value: 2500,
+    currency: 'USD',
+  };
+
+  it('computes realized_gain_loss_amount as proceeds - cost when not provided', () => {
+    const result = normalizeRealized(baseRow);
+    expect(result.realized_gain_loss_amount).toBe(500); // 2500 - 2000
+  });
+
+  it('sets realizedGain alias equal to realized_gain_loss_amount', () => {
+    const result = normalizeRealized(baseRow);
+    expect(result.realizedGain).toBe(result.realized_gain_loss_amount);
+  });
+
+  it('uses row-provided realized_gain_loss_amount when present', () => {
+    const row = { ...baseRow, realized_gain_loss_amount: 450 };
+    const result = normalizeRealized(row);
+    expect(result.realized_gain_loss_amount).toBe(450);
+    expect(result.realizedGain).toBe(450);
+  });
+
+  it('computes realized_gain_loss_percent from gl / cost', () => {
+    const result = normalizeRealized(baseRow);
+    // 500 / 2000 * 100 = 25%
+    expect(result.realized_gain_loss_percent).toBeCloseTo(25, 5);
+  });
+
+  it('sets position_status to Realized by default', () => {
+    const result = normalizeRealized(baseRow);
+    expect(result.position_status).toBe('Realized');
+  });
+
+  it('uses provided position_status over default', () => {
+    const row = { ...baseRow, position_status: 'Partial' };
+    const result = normalizeRealized(row);
+    expect(result.position_status).toBe('Partial');
+  });
+
+  it('corrects currency for USD stock in a CAD account (T00 invariant)', () => {
+    const row = { ...baseRow, currency: 'CAD' }; // broker mislabeled
+    const result = normalizeRealized(row);
+    // MSFT is a bare US ticker → USD
+    expect(result.currency).toBe('USD');
+    expect(result.listing_currency).toBe('USD');
+  });
+
+  it('produces both snake_case and camelCase account_id aliases', () => {
+    const result = normalizeRealized(baseRow);
+    expect(result.account_id).toBe('acc1');
+    expect(result.accountId).toBe('acc1');
   });
 });
