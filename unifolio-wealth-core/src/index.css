@@ -645,6 +645,70 @@ a:hover:not([class*="btn"]):not([class*="button"]) {
   .liquid-glass-content::before { display: none; }
 }
 
+/* ──────────────────────────────────────────────────────────────────
+   Global glass surfaces — every `bg-card` panel in the app gets the
+   same translucent + backdrop-blur treatment so the entire UI reads
+   as liquid glass, not stacked opaque boxes. The popover-grade
+   `.liquid-glass-content` rule above is more intense (deeper blur,
+   lower alpha, sheen overlay) for floating UI like dropdowns; this
+   "surface" version is calmer for the cards, sidebar, table panels,
+   and modal bodies that make up the rest of the app.
+
+   Theme-agnostic: each theme provides its own --card token so a
+   light theme gets frosted-white panels and a dark theme gets
+   frosted-dark panels — same airbrushed depth on both. */
+.bg-card {
+  background-color: hsl(var(--card) / 0.55) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+}
+
+/* Tailwind alpha modifiers (bg-card/30, bg-card/95, etc.) keep their
+   explicit alpha — they were tuned for a reason (sticky table
+   headers, faint accents) — but still gain the blur so they
+   integrate with the rest of the glass treatment. */
+[class*="bg-card/"] {
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+}
+
+/* Tight inputs/buttons that use bg-secondary should stay readable
+   but still pick up some of the blur so the look is consistent.
+   Lighter touch here so dense forms don't feel busy. */
+.bg-secondary {
+  background-color: hsl(var(--secondary) / 0.72) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+}
+[class*="bg-secondary/"] {
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
+}
+
+/* Borders across every surface drop a touch of alpha — the hairline
+   reads as a glass edge rather than a hard rule. */
+.border-border {
+  border-color: hsl(var(--border) / 0.6) !important;
+}
+
+/* The body itself wants a subtle ambient texture so the glass
+   surfaces have something to refract. Two soft radial gradients
+   per theme — one tinted with the primary color, one neutral —
+   give every page a hint of depth behind the panels. */
+body {
+  background-image:
+    radial-gradient(1200px circle at 12% -10%, hsl(var(--primary) / 0.08), transparent 55%),
+    radial-gradient(900px circle at 110% 110%, hsl(var(--primary) / 0.06), transparent 50%);
+  background-attachment: fixed;
+}
+
+/* Fallback when backdrop-filter isn't available — keep the surface
+   readable by tightening the alpha back up. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bg-card { background-color: hsl(var(--card) / 0.94) !important; }
+  .bg-secondary { background-color: hsl(var(--secondary) / 0.94) !important; }
+}
+
 /* ── Large-text accessibility mode ──────────────────────────────────
    Toggled via Settings → Appearance. Scales the root font size up so
    every Tailwind `text-xs / text-sm / text-base / text-lg` token (all
