@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Sparkles, ArrowRight, AlertTriangle, TrendingDown, Wallet, MapPin,
-  Info, Settings as SettingsIcon, CheckCircle2, Users,
+  Info, Settings as SettingsIcon, CheckCircle2, Users, Upload,
 } from 'lucide-react';
 import PageHeader from '@/components/shared/PageHeader';
 import PlainEnglish from '@/components/shared/PlainEnglish';
 import PageBenefitsDialog from '@/components/shared/PageBenefitsDialog';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
@@ -247,7 +248,7 @@ async function loadOptProfile(userId) {
 export default function TaxOptimizer() {
   const { privacyMode } = usePrivacy();
   const { user } = useAuth();
-  const { accounts, transactions, holdings, isEmptyPortfolio } = usePortfolioData();
+  const { accounts, transactions, holdings, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
   const [profile, setProfile] = useState({});
 
   useEffect(() => {
@@ -275,6 +276,41 @@ export default function TaxOptimizer() {
     [holdings, accounts, transactions, profile, spouseHoldings, user?.id],
   );
 
+  if (isLoadingPortfolio) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title="Tax Optimizer"
+          description="Personalized recommendations to lower your annual tax bill."
+          actions={<PageBenefitsDialog {...TAX_OPTIMIZER_BENEFITS} />}
+        />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="bg-card rounded-xl border border-border p-4 space-y-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-7 w-16" />
+            </div>
+          ))}
+        </div>
+        <Skeleton className="h-32 w-full rounded-2xl" />
+        <Skeleton className="h-24 w-full rounded-xl" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title="Tax Optimizer"
+          description="Personalized recommendations to lower your annual tax bill."
+          actions={<PageBenefitsDialog {...TAX_OPTIMIZER_BENEFITS} />}
+        />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
+
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
@@ -283,7 +319,27 @@ export default function TaxOptimizer() {
           description="Personalized recommendations to lower your annual tax bill."
           actions={<PageBenefitsDialog {...TAX_OPTIMIZER_BENEFITS} />}
         />
-        <EmptyPortfolioState />
+        <div className="glass-panel rounded-2xl px-6 py-14 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <Sparkles className="h-5 w-5" />
+          </div>
+          <h3 className="text-base font-semibold text-foreground mb-1">No holdings to optimise yet</h3>
+          <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6 leading-relaxed">
+            Import a CSV or connect Plaid to see asset-location and tax-loss opportunities personalised to your accounts.
+          </p>
+          <div className="flex items-center justify-center gap-3 flex-wrap">
+            <Link to="/import">
+              <Button size="sm" variant="default" className="gap-2">
+                <Upload className="h-4 w-4" /> Import CSV
+              </Button>
+            </Link>
+            <Link to="/import?tab=plaid">
+              <Button size="sm" variant="outline" className="gap-2">
+                Connect Plaid
+              </Button>
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }

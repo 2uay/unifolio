@@ -844,3 +844,80 @@ This is the queue the `/next-task` command works through. Run it on a loop
   `currency`). Also add `@returns {Object.<string, number>}` to `fxRatesFromIBKRRates`. No
   behavior change — documentation only.
   **Files:** `src/lib/transactionEngine.js` (lines 134, 371)
+
+## Tier 13 — Correctness, Test Coverage & UX (replenish batch 2026-05-27)
+
+- [ ] **X1 — Page-specific loading, empty, and error states for TaxOptimizer (UX).**
+  `src/pages/TaxOptimizer.jsx` uses the generic `<EmptyPortfolioState />` (line 286)
+  and doesn't read `isLoadingPortfolio` or `loadError` from `usePortfolioData()`. Fix
+  with the same pattern applied in I07, P3, and S3:
+  - Loading skeleton: 4 stat-card skeletons shown when `isLoadingPortfolio` is true.
+  - Page-specific empty state: "No holdings to optimise yet — import a CSV or connect
+    Plaid to see asset-location and tax-loss opportunities" (with Import CTA and Connect
+    Plaid CTA).
+  - Error banner with Retry: when `loadError` is truthy, render
+    `<PortfolioLoadErrorState onRetry={refreshPortfolioData} />`.
+  Remove the `EmptyPortfolioState` import.
+  **Files:** `src/pages/TaxOptimizer.jsx` (lines 10, 250, 278–289)
+
+- [ ] **X2 — Unit tests for `taxOptimizer.js` core functions (correctness coverage).**
+  `src/lib/taxOptimizer.js` (1,244 lines) exports 10 functions — `calcAssetLocationOpportunities`,
+  `calcLossHarvestOpportunities`, `calcContributionSequence`, `calcTotalProjectedSavings`,
+  `calcSpousalIncomeSplitting`, `buildTaxOptimization`, `calcUnderlyingOverlap`,
+  `rankReplacementCandidates`, `calcRealizedGainsYTD`, `calcTaxYearProgress` — with zero test coverage.
+  A regression in any of these corrupts the TaxOptimizer page's recommendations, which users
+  rely on for financial decisions. Add `test/taxOptimizer.test.js` covering:
+  (1) `calcAssetLocationOpportunities` — a TFSA holding an interest-bearing bond (inefficient)
+      and an RRSP holding an equity ETF (efficient) generates opportunities for both;
+  (2) `calcLossHarvestOpportunities` — a holding with unrealized loss below the threshold
+      produces a harvest candidate; a holding with a gain does not;
+  (3) `calcTotalProjectedSavings` — sums `projectedSaving` from an array of opportunities;
+  (4) `calcRealizedGainsYTD` — realized positions in the current year are summed; prior-year
+      positions are excluded;
+  (5) `calcUnderlyingOverlap` — two ETFs with a known shared underlying return overlap > 0;
+      two ETFs with no shared underlying return 0.
+  Keep fixtures minimal (3–5 synthetic holdings/accounts).
+  **Files:** new `test/taxOptimizer.test.js`, `src/lib/taxOptimizer.js`
+
+- [ ] **X3 — Unit tests for `behavioralEngine.js` (correctness coverage).**
+  `src/lib/behavioralEngine.js` (677 lines) contains the engine for the BehavioralInsights page:
+  archetype classification, behavioral pattern detection, drift alerts, and trade-timing analysis.
+  It has zero test coverage. A regression here silently corrupts behavioral pattern labels and
+  drift alerts that users see on the Behavioral Insights page. Add `test/behavioralEngine.test.js`
+  covering the most critical exported functions: (1) the archetype classifier — a portfolio with
+  high turnover and recent panic sells maps to the correct archetype; (2) the drift-alert detector
+  — a portfolio whose largest holding has grown to >20% of the total triggers a concentration
+  alert; (3) the trade-timing analyzer — a series of buys all on down days produces a "buy the
+  dip" pattern; (4) boundary conditions — empty transactions/holdings returns a safe default
+  with no crash. Keep fixtures minimal and find the main exported functions by grepping the file.
+  **Files:** new `test/behavioralEngine.test.js`, `src/lib/behavioralEngine.js`
+
+- [ ] **X4 — Extract `normalizeTransaction` and `normalizeRealized` from `PortfolioDataContext.jsx` (I14 Phase 2, architecture).**
+  Following W4 (which extracted `inferCanonicalCurrency` + `withAliases` to `holdingsNormalizer.js`),
+  the next largest untestable functions in `PortfolioDataContext.jsx` are `normalizeTransaction`
+  (line 139, ~40 lines) and `normalizeRealized` (line 179, ~40 lines). These transform raw Supabase
+  rows into the normalized transaction/realized-position shapes used everywhere else. Neither is
+  exported or testable. Fix: move both into `src/lib/holdingsNormalizer.js` (alongside the existing
+  exports from W4), export them, and replace the inline definitions in `PortfolioDataContext.jsx`
+  with imports. Add `test/holdingsNormalizer.test.js` tests (appending to the existing file):
+  (1) `normalizeTransaction` — a raw Supabase transaction row with `trade_date`, `ticker`,
+      `transaction_type`, `quantity`, `price`, `total_amount`, `fees`, `currency` is normalized to
+      camelCase + snake_case aliases; `date` is a Date object; `type` is titlecased.
+  (2) `normalizeRealized` — a raw realized-position row produces correct `ticker`, `realized_gain_loss`
+      (camel + snake), and `close_date` as a Date object.
+  No behavior change — pure structural refactor.
+  **Files:** `src/lib/holdingsNormalizer.js` (add exports), `src/lib/PortfolioDataContext.jsx`
+  (import substitution), `test/holdingsNormalizer.test.js` (append tests)
+
+- [ ] **X5 — Validate `HouseholdAccept` invite token before rendering the accept UI (security/UX).**
+  `src/pages/HouseholdAccept.jsx` reads `?token=` from the URL and passes it directly to
+  `householdClient.acceptInvite(token)` on button click without validating the token format
+  client-side. An obviously malformed or missing token (empty string, wrong format) will make
+  a server round-trip that returns an error, but the user sees only a generic "failed to accept"
+  message. Fix: (1) On component mount, check that `token` is a non-empty string and matches a
+  UUID-like pattern (`/^[0-9a-f-]{36}$/i`); if not, immediately render an error state: "This
+  invitation link is invalid or has expired." with a "Go to Dashboard" link — no server call.
+  (2) The existing error state (for server-side failures) stays as-is. (3) Add the token format
+  check to the existing `useState('idle')` logic — it's a 3-line guard before the `try` block.
+  No change to `householdClient.js` or the server-side invite validation.
+  **Files:** `src/pages/HouseholdAccept.jsx` (mount guard ~line 25)

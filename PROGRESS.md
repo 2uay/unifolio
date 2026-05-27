@@ -1320,3 +1320,42 @@ coverage gaps and architecture improvements.
 **Decisions for future runs:**
 - No behavior change — documentation only.
 - Build passes, 3 pre-existing lint errors (unchanged), 277/277 tests passing.
+
+---
+
+### 2026-05-27 — Backlog replenish (Tier 13) + X1: TaxOptimizer loading/empty/error states
+
+**Replenish:** All Tier 12 tasks completed. 5 new tasks appended to BACKLOG.md (Tier 13):
+- X1: Page-specific loading/empty/error states for TaxOptimizer (same I07/P3/S3 pattern)
+- X2: Unit tests for taxOptimizer.js (1,244 lines, 10 exported functions, zero test coverage)
+- X3: Unit tests for behavioralEngine.js (677 lines, zero test coverage)
+- X4: Extract normalizeTransaction + normalizeRealized from PortfolioDataContext.jsx (I14 Phase 2)
+- X5: Validate HouseholdAccept invite token client-side before server round-trip
+
+**Task X1 executed in same run (no unstarted tasks at replenish time):**
+
+**Changes:**
+- `src/pages/TaxOptimizer.jsx`:
+  - Removed `EmptyPortfolioState` import; added `PortfolioLoadErrorState`, `Skeleton`, and
+    `Upload` icon (merged into the existing lucide-react import).
+  - Added `isLoadingPortfolio`, `loadError`, `refreshPortfolioData` to `usePortfolioData()`
+    destructure.
+  - Added loading skeleton (4 stat-card skeletons + 2 content skeletons) before `loadError`
+    and `isEmptyPortfolio` checks.
+  - Added error branch rendering `<PortfolioLoadErrorState onRetry={refreshPortfolioData} />`.
+  - Replaced `<EmptyPortfolioState />` with page-specific inline empty state: "No holdings to
+    optimise yet" heading, subtitle, two CTAs (Import CSV → `/import`, Connect Plaid →
+    `/import?tab=plaid`), `<Sparkles>` icon.
+
+**Additionally resolved during merge sync (not a task):**
+- Resolved 8-file merge conflict between claude/autodev and origin/main (new pages from main:
+  TaxOptimizer, HarvestCenter, BehavioralInsights, CheckoutSuccess, HouseholdAccept; MFA gate
+  + PageErrorBoundary from autodev; race-condition fix in AuthContext from main).
+- Fixed Insights.jsx: added missing drift/concentration JSX panels and benchmarkSectorWeights
+  import that were lost during conflict resolution.
+
+**Decisions for future runs:**
+- TaxOptimizer uses `useQuery` for household holdings, which has its own loading state;
+  the `isLoadingPortfolio` gate covers the main portfolio data only. Household data loads
+  asynchronously in the background and doesn't trigger an additional loading state.
+- Build passes, 0 new lint errors, 277/277 tests passing.
