@@ -60,7 +60,7 @@ export default function ThemeSelector() {
   const handleSetDefault = async () => {
     localStorage.setItem(DEFAULT_THEME_KEY, selectedTheme);
     setDefaultTheme(selectedTheme);
-    toast({ title: 'Theme saved', description: 'This theme will load every time you sign in.', duration: 2500 });
+    toast({ title: 'Theme saved', description: 'This theme will load every time you sign in.', duration: 4000 });
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) await supabase.from('user_profiles').upsert({ user_id: user.id, theme_id: selectedTheme, updated_at: new Date().toISOString() });
@@ -71,7 +71,7 @@ export default function ThemeSelector() {
     localStorage.setItem(DEFAULT_THEME_KEY, DEFAULT_THEME);
     setDefaultTheme(DEFAULT_THEME);
     changeTheme(DEFAULT_THEME);
-    toast({ title: 'Theme reset', description: 'Returned to the default theme.', duration: 2000 });
+    toast({ title: 'Theme reset', description: 'Returned to the default theme.', duration: 4000 });
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) await supabase.from('user_profiles').upsert({ user_id: user.id, theme_id: DEFAULT_THEME, updated_at: new Date().toISOString() });

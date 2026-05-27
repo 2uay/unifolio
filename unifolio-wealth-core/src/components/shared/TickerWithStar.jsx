@@ -1,10 +1,11 @@
 import React from 'react';
 import { useStarredStocks } from '@/lib/StarredStocksContext';
 import StarIcon from './StarIcon';
+import NoteIndicator from './NoteIndicator';
 import { cn } from '@/lib/utils';
 
-export default function TickerWithStar({ 
-  ticker, 
+export default function TickerWithStar({
+  ticker,
   className = '',
   starClassName = 'w-3.5 h-3.5',
   showEmptyOnHover = true,
@@ -37,6 +38,7 @@ export default function TickerWithStar({
           showEmptyOnHover={showEmptyOnHover}
         />
       )}
+      <NoteIndicator ticker={ticker} />
     </div>
   );
 }

@@ -246,7 +246,7 @@ function ACBTable({ privacyMode, holdings, transactions }) {
   );
 }
 
-export default function TaxReport() {
+export default function TaxReport({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { convert, displayCurrency } = useCurrency();
   const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
@@ -306,43 +306,23 @@ export default function TaxReport() {
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
-        <PageHeader
+        {!embedded && <PageHeader
           title="Tax Report"
           description="Capital gains, dividend income, ACB tracking, and superficial loss detection."
-        />
-        <div className="glass-panel rounded-2xl px-6 py-14 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <FileText className="h-5 w-5" />
-          </div>
-          <h2 className="text-base font-semibold text-foreground">No transactions yet</h2>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
-            Import a CSV or connect Plaid to generate your T5008 and capital-gains summary.
-          </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-3">
-            <Link
-              to="/import"
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              <Upload className="h-4 w-4" /> Import CSV
-            </Link>
-            <Link
-              to="/import?tab=plaid"
-              className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-accent/50 transition-colors"
-            >
-              Connect Plaid
-            </Link>
-          </div>
-        </div>
+          actions={<PageBenefitsDialog {...TAX_REPORT_BENEFITS} />}
+        />}
+        <EmptyPortfolioState />
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Tax Report"
         description="Capital gains, dividend income, ACB tracking, and superficial loss detection."
-      />
+        actions={<PageBenefitsDialog {...TAX_REPORT_BENEFITS} />}
+      />}
 
       <InfoBadge>
         This report is for informational purposes only and is based on your portfolio data. Consult a tax professional for filing. Canadian tax rules are applied (50% capital gains inclusion, ACB, superficial loss rule).

@@ -245,7 +245,7 @@ async function loadOptProfile(userId) {
   }
 }
 
-export default function TaxOptimizer() {
+export default function TaxOptimizer({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { user } = useAuth();
   const { accounts, transactions, holdings, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
@@ -314,32 +314,12 @@ export default function TaxOptimizer() {
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
-        <PageHeader
+        {!embedded && <PageHeader
           title="Tax Optimizer"
           description="Personalized recommendations to lower your annual tax bill."
           actions={<PageBenefitsDialog {...TAX_OPTIMIZER_BENEFITS} />}
-        />
-        <div className="glass-panel rounded-2xl px-6 py-14 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <Sparkles className="h-5 w-5" />
-          </div>
-          <h3 className="text-base font-semibold text-foreground mb-1">No holdings to optimise yet</h3>
-          <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6 leading-relaxed">
-            Import a CSV or connect Plaid to see asset-location and tax-loss opportunities personalised to your accounts.
-          </p>
-          <div className="flex items-center justify-center gap-3 flex-wrap">
-            <Link to="/import">
-              <Button size="sm" variant="default" className="gap-2">
-                <Upload className="h-4 w-4" /> Import CSV
-              </Button>
-            </Link>
-            <Link to="/import?tab=plaid">
-              <Button size="sm" variant="outline" className="gap-2">
-                Connect Plaid
-              </Button>
-            </Link>
-          </div>
-        </div>
+        />}
+        <EmptyPortfolioState />
       </div>
     );
   }
@@ -348,11 +328,11 @@ export default function TaxOptimizer() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Tax Optimizer"
         description="Personalized recommendations to lower your annual tax bill. Canadian rules — asset location, loss harvesting, and contribution sequencing."
         actions={<PageBenefitsDialog {...TAX_OPTIMIZER_BENEFITS} />}
-      />
+      />}
 
       <PlainEnglish>
         The cheapest legal moves you can make to lower next year&rsquo;s tax bill — ranked by dollar impact, calibrated to your bracket.

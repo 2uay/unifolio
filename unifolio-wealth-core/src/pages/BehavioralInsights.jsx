@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Brain, Activity, Repeat, AlertTriangle, Layers, Moon, Clock,
-  TrendingUp, TrendingDown, Info, Sparkles, Upload,
+  TrendingUp, TrendingDown, Info, Sparkles,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import PageHeader from '@/components/shared/PageHeader';
+import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import PlainEnglish from '@/components/shared/PlainEnglish';
 import PageBenefitsDialog from '@/components/shared/PageBenefitsDialog';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
@@ -481,7 +481,7 @@ function PostTradeTimingCard({ data, priceLoadState }) {
   );
 }
 
-export default function BehavioralInsights() {
+export default function BehavioralInsights({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { transactions, realizedPositions, holdings, portfolioSnapshots, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
 
@@ -553,30 +553,12 @@ export default function BehavioralInsights() {
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
-        <PageHeader
+        {!embedded && <PageHeader
           title="Behavioral Insights"
           description="The patterns hidden in your own trading history."
           actions={<PageBenefitsDialog {...BEHAVIORAL_INSIGHTS_BENEFITS} />}
-        />
-        <div className="glass-panel rounded-2xl px-6 py-14 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <Brain className="h-5 w-5" />
-          </div>
-          <h2 className="text-base font-semibold text-foreground">No data to analyse yet</h2>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
-            Import transactions to see your behavioral patterns and drift alerts.
-          </p>
-          <div className="mt-5 flex items-center justify-center gap-3 flex-wrap">
-            <Link to="/import">
-              <Button size="sm" className="gap-1.5">
-                <Upload className="h-3.5 w-3.5" /> Import CSV
-              </Button>
-            </Link>
-            <Link to="/import?tab=plaid">
-              <Button variant="outline" size="sm">Connect Plaid</Button>
-            </Link>
-          </div>
-        </div>
+        />}
+        <EmptyPortfolioState />
       </div>
     );
   }
@@ -585,11 +567,11 @@ export default function BehavioralInsights() {
   if (tradesCount < 5) {
     return (
       <div className="space-y-4">
-        <PageHeader
+        {!embedded && <PageHeader
           title="Behavioral Insights"
           description="The patterns hidden in your own trading history."
           actions={<PageBenefitsDialog {...BEHAVIORAL_INSIGHTS_BENEFITS} />}
-        />
+        />}
         <div className="rounded-xl border border-border/40 bg-card/50 px-6 py-12 text-center">
           <Sparkles className="h-6 w-6 text-muted-foreground/40 mx-auto mb-3" />
           <p className="text-sm text-foreground">Need at least 5 trades to detect patterns.</p>
@@ -606,11 +588,11 @@ export default function BehavioralInsights() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Behavioral Insights"
         description="The patterns hidden in your own trading history. Pure observation — never prescriptive."
         actions={<PageBenefitsDialog {...BEHAVIORAL_INSIGHTS_BENEFITS} />}
-      />
+      />}
 
       <PlainEnglish>
         A mirror of your own trading habits — what you actually do, not what you think you do. No advice, no judgment, just data about your own clicks.

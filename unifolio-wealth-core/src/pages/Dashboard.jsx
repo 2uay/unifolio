@@ -20,7 +20,7 @@ export default function Dashboard() {
   const { chartColors } = useTheme();
   const { convert, displayCurrency } = useCurrency();
   const { registerTicker, liveHoldings } = useLiveData();
-  const { holdings, accounts, getAccount, getInstitutionForAccount, isEmptyPortfolio, loadError, refreshPortfolioData, isSample, calcContributionTotals } = usePortfolioData();
+  const { holdings, accounts, getAccount, getInstitutionForAccount, isEmptyPortfolio, loadError, refreshPortfolioData, isSample, calcContributionTotals, portfolioSnapshots } = usePortfolioData();
   const PM = '••••••';
 
   const allAccountIds = useMemo(() => accounts.filter((a) => a.included_in_portfolio !== false && !a.excluded).map((a) => a.id), [accounts]);
@@ -104,6 +104,11 @@ export default function Dashboard() {
     sum + convert(safeNumber(value.deposited) - safeNumber(value.withdrawn), currency)
   ), 0), [contributionTotals, convert, displayCurrency]);
 
+  const portfolioSparkline = useMemo(() => {
+    const snaps = (portfolioSnapshots || []).slice(-30);
+    return snaps.length >= 2 ? snaps.map(s => safeNumber(s.value, 0)) : null;
+  }, [portfolioSnapshots]);
+
   const topMovers = useMemo(() => [...activeHoldings].
   sort((a, b) => Math.abs(convert(safeNumber(b.daily_pnl_amount), b.currency || 'USD')) - Math.abs(convert(safeNumber(a.daily_pnl_amount), a.currency || 'USD'))).
   slice(0, 6), [activeHoldings, convert, displayCurrency]);
@@ -166,7 +171,8 @@ export default function Dashboard() {
           value={formatCurrency(totals.totalValue)}
           icon={DollarSign}
           trend={safeDivide(totals.totalDailyPnl, totals.totalValue) * 100}
-          trendLabel="today" />
+          trendLabel="today"
+          sparkline={portfolioSparkline} />
         
         <StatCard
           title="Daily P&L"

@@ -8,6 +8,7 @@ import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import { calcTrueExposure } from '@/lib/etfOverlapEngine';
 import { normalizeTicker } from '@/lib/etfHoldings';
 import { supabase } from '@/lib/supabaseClient';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 const StockChart = lazy(() => import('@/components/charts/StockChart'));
 import { inferQuoteSymbol } from '@/lib/stockApi';
@@ -45,45 +46,89 @@ const HoldingDetailRow = memo(function HoldingDetailRow({ holding, allHoldings, 
     if (!Number.isFinite(qty) || qty <= 0) { alert('Enter a positive quantity.'); return; }
     setSavingBasis(true);
     try {
-      // Insert a synthetic Transfer In transaction. The engine treats the
-      // explicit price as the highest-priority pricing source (it lands as
-      // either tx.price or the cash-fallback), and any subsequent reload
-      // includes these shares with the user-specified cost basis.
+      // Pull the auth user inline — `holding.user_id` is not always
+      // populated on the derived row, and a null user_id silently
+      // failed the insert under RLS (which is why the old flow appeared
+      // to "do nothing" after clicking Approve).
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user?.id) throw new Error('You must be signed in to set a manual basis.');
+
       const accountId = holding.account_id || holding.accountId;
       const ticker = holding.display_ticker || holding.ticker;
       const today = new Date().toISOString().slice(0, 10);
       const totalCash = qty * price;
-      const { error } = await supabase.from('transactions').insert({
-        user_id: holding.user_id,
-        account_id: accountId,
-        date: today,
-        transaction_type: 'Transfer In',
-        ticker,
-        display_ticker: ticker,
-        quote_symbol: holding.quote_symbol || ticker,
-        underlying_ticker: holding.underlying_ticker || ticker,
-        quantity: qty,
-        price,
-        total_amount: totalCash,
-        fees: 0,
-        currency: holding.currency || holding.listing_currency || 'USD',
-        listing_currency: holding.listing_currency || holding.currency || 'USD',
-        listing_exchange: holding.listing_exchange || holding.exchange || null,
-        asset_class: holding.asset_class || holding.assetClass || 'Stock',
-        asset_name: holding.asset_name || holding.name || ticker,
-        security_key: holding.security_key || null,
-        security_identity: holding.security_identity || null,
-        identity_confidence: 'confirmed',
-        transfer_direction: 'in',
-        source_section: 'MANUAL_BASIS_OVERRIDE',
-        notes: `User-entered cost basis for untracked transferred shares (${qty} @ ${price})`,
-      });
-      if (error) throw error;
+
+      // 1) Update the holdings row directly so the new average price /
+      //    cost basis are visible immediately, regardless of whether
+      //    the transaction-engine recompute path runs.
+      //
+      // The GAP scenario: the broker reports `holding.quantity` shares
+      // but only `existingBasis / something` are backed by transactions.
+      // The user is filling in the MISSING basis for `qty` shares — the
+      // total position quantity does NOT change. We add the entered
+      // total to the existing tracked basis, then divide by the broker
+      // quantity to get a true weighted ACB for the whole position.
+      if (!holding.id) {
+        throw new Error('This holding has no database row — re-import the position first.');
+      }
+      const brokerQty     = safeNumber(holding.quantity, 0);
+      const existingBasis = safeNumber(holding.cost_basis, 0);
+      const newBasis = existingBasis + totalCash;
+      const newAvg   = brokerQty > 0 ? newBasis / brokerQty : price;
+
+      const { error: updErr } = await supabase
+        .from('holdings')
+        .update({
+          cost_basis: newBasis,
+          average_price: newAvg,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', holding.id)
+        .eq('user_id', user.id);
+      if (updErr) throw updErr;
+
+      // 2) Insert a synthetic Transfer In transaction so the change is
+      //    auditable in /transactions and re-imports replay correctly.
+      //    Errors here are non-fatal — the holding row was already
+      //    updated in step (1), so the user-visible state is correct.
+      try {
+        await supabase.from('transactions').insert({
+          user_id: user.id,
+          account_id: accountId,
+          date: today,
+          transaction_type: 'Transfer In',
+          ticker,
+          display_ticker: ticker,
+          quote_symbol: holding.quote_symbol || ticker,
+          underlying_ticker: holding.underlying_ticker || ticker,
+          quantity: qty,
+          price,
+          total_amount: totalCash,
+          fees: 0,
+          currency: holding.currency || holding.listing_currency || 'USD',
+          listing_currency: holding.listing_currency || holding.currency || 'USD',
+          listing_exchange: holding.listing_exchange || holding.exchange || null,
+          asset_class: holding.asset_class || holding.assetClass || 'Stock',
+          asset_name: holding.asset_name || holding.name || ticker,
+          security_key: holding.security_key || null,
+          security_identity: holding.security_identity || null,
+          identity_confidence: 'confirmed',
+          transfer_direction: 'in',
+          source_section: 'MANUAL_BASIS_OVERRIDE',
+          notes: `User-entered cost basis for untracked transferred shares (${qty} @ ${price})`,
+        });
+      } catch (auditErr) {
+        console.warn('[HoldingDetailRow] audit Transfer In insert failed (holding still updated):', auditErr);
+      }
+
       window.dispatchEvent(new CustomEvent('unifolio:portfolio-imported'));
       setEditingBasis(false);
+      toast.success(`Cost basis set: ${qty} sh @ ${price.toFixed(2)} ${holding.currency || 'USD'}`, {
+        description: `New average: ${newAvg.toFixed(2)} ${holding.currency || 'USD'}`,
+      });
     } catch (err) {
       console.error('[HoldingDetailRow] manual basis save failed:', err);
-      alert(err?.message || 'Could not save manual cost basis.');
+      toast.error('Could not save cost basis', { description: err?.message || 'Unknown error' });
     } finally {
       setSavingBasis(false);
     }

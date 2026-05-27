@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Scissors, AlertTriangle, Calendar, Download, Info,
-  TrendingDown, CheckCircle2, Clock, Sparkles, ExternalLink, Upload,
+  TrendingDown, CheckCircle2, Clock, Sparkles, ExternalLink,
 } from 'lucide-react';
 import PageHeader from '@/components/shared/PageHeader';
 import PlainEnglish from '@/components/shared/PlainEnglish';
 import PageBenefitsDialog from '@/components/shared/PageBenefitsDialog';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
+import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -300,7 +301,7 @@ async function loadOptProfile(userId) {
   }
 }
 
-export default function HarvestCenter() {
+export default function HarvestCenter({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { user, fullName } = useAuth();
   const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
@@ -374,30 +375,12 @@ export default function HarvestCenter() {
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
-        <PageHeader
+        {!embedded && <PageHeader
           title="Loss Harvest Center"
           description="Year-end tax-loss harvesting plan with superficial-loss detection and safe replacement suggestions."
           actions={<PageBenefitsDialog {...HARVEST_CENTER_BENEFITS} />}
-        />
-        <div className="glass-panel rounded-2xl px-6 py-14 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <Scissors className="h-5 w-5" />
-          </div>
-          <h2 className="text-base font-semibold text-foreground">No positions to harvest yet</h2>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
-            Import a CSV or connect Plaid to find tax-loss harvesting opportunities.
-          </p>
-          <div className="mt-5 flex items-center justify-center gap-3 flex-wrap">
-            <Link to="/import">
-              <Button size="sm" className="gap-1.5">
-                <Upload className="h-3.5 w-3.5" /> Import CSV
-              </Button>
-            </Link>
-            <Link to="/import?tab=plaid">
-              <Button variant="outline" size="sm">Connect Plaid</Button>
-            </Link>
-          </div>
-        </div>
+        />}
+        <EmptyPortfolioState />
       </div>
     );
   }
@@ -407,11 +390,11 @@ export default function HarvestCenter() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Loss Harvest Center"
         description="Year-end tax-loss harvesting plan. Detects superficial-loss conflicts across every account and suggests safe replacements using ETF underlying-overlap data."
         actions={<PageBenefitsDialog {...HARVEST_CENTER_BENEFITS} />}
-      />
+      />}
 
       <PlainEnglish>
         Selling losers on purpose to lower this year&rsquo;s tax bill — with guardrails so the CRA actually lets you keep the deduction.

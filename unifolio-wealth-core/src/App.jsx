@@ -10,6 +10,8 @@ import { CurrencyProvider } from '@/lib/CurrencyContext';
 import { PrivacyProvider } from '@/lib/PrivacyContext.jsx';
 import { ResearchWindowProvider } from '@/lib/ResearchWindowContext';
 import { ThemeProvider } from '@/lib/ThemeContext';
+import { MotionProvider } from '@/lib/MotionContext';
+import { LargeTextProvider } from '@/lib/LargeTextContext';
 import { LiveDataProvider } from '@/lib/LiveDataContext';
 import { SecondaryColorsProvider } from '@/lib/SecondaryColorsContext';
 import { AccentBarsProvider } from '@/lib/AccentBarsContext';
@@ -29,13 +31,12 @@ const Holdings          = lazy(() => import('@/pages/Holdings'));
 const Accounts          = lazy(() => import('@/pages/Accounts'));
 const Performance       = lazy(() => import('@/pages/Performance'));
 const Transactions      = lazy(() => import('@/pages/Transactions'));
-const Insights          = lazy(() => import('@/pages/Insights'));
+// Insights, BehavioralInsights, TaxReport, TaxOptimizer, HarvestCenter
+// are now consumed by their hub wrappers (InsightsHub, TaxHub) rather
+// than being top-level routes — kept off this lazy list to avoid stale
+// unused imports.
 const Instructions      = lazy(() => import('@/pages/Instructions'));
 const PrivacyAndData    = lazy(() => import('@/pages/PrivacyAndData'));
-const TaxReport         = lazy(() => import('@/pages/TaxReport'));
-const TaxOptimizer      = lazy(() => import('@/pages/TaxOptimizer'));
-const HarvestCenter     = lazy(() => import('@/pages/HarvestCenter'));
-const BehavioralInsights = lazy(() => import('@/pages/BehavioralInsights'));
 const Settings          = lazy(() => import('@/pages/Settings'));
 const Profile           = lazy(() => import('@/pages/Profile'));
 const Plans             = lazy(() => import('@/pages/Plans'));
@@ -46,6 +47,9 @@ const Learn             = lazy(() => import('@/pages/Learn'));
 const Checkout          = lazy(() => import('@/pages/Checkout'));
 const CheckoutSuccess   = lazy(() => import('@/pages/CheckoutSuccess'));
 const HouseholdAccept   = lazy(() => import('@/pages/HouseholdAccept'));
+const Notes             = lazy(() => import('@/pages/Notes'));
+const InsightsHub       = lazy(() => import('@/pages/InsightsHub'));
+const TaxHub            = lazy(() => import('@/pages/TaxHub'));
 
 const isProDomain = typeof window !== 'undefined' &&
   (window.location.hostname === 'unifolio.pro' || window.location.hostname === 'www.unifolio.pro');
@@ -111,7 +115,9 @@ const AuthenticatedApp = () => {
           <Route path="/accounts" element={<PageErrorBoundary><Accounts /></PageErrorBoundary>} />
           <Route path="/performance" element={<PageErrorBoundary><Performance /></PageErrorBoundary>} />
           <Route path="/transactions" element={<PageErrorBoundary><Transactions /></PageErrorBoundary>} />
-          <Route path="/insights" element={<PageErrorBoundary><Insights /></PageErrorBoundary>} />
+          <Route path="/insights" element={<PageErrorBoundary><InsightsHub /></PageErrorBoundary>} />
+          <Route path="/behavioral" element={<PageErrorBoundary><InsightsHub /></PageErrorBoundary>} />
+          <Route path="/notes" element={<PageErrorBoundary><Notes /></PageErrorBoundary>} />
           {/* /institutions removed — use /import for connection management */}
           <Route path="/instructions" element={<PageErrorBoundary><Instructions /></PageErrorBoundary>} />
           <Route path="/privacy" element={<PageErrorBoundary><PrivacyAndData /></PageErrorBoundary>} />
@@ -121,11 +127,13 @@ const AuthenticatedApp = () => {
           <Route path="/checkout" element={<PageErrorBoundary><Checkout /></PageErrorBoundary>} />
           <Route path="/checkout/success" element={<PageErrorBoundary><CheckoutSuccess /></PageErrorBoundary>} />
           <Route path="/household/accept" element={<PageErrorBoundary><HouseholdAccept /></PageErrorBoundary>} />
+          {/* /import was the standalone Import Center; it now lives as a tab
+              inside /accounts. Redirect with `replace` so the back button
+              doesn't bounce the user into a 404. */}
           <Route path="/import" element={<Navigate to="/accounts?tab=add" replace />} />
-          <Route path="/tax" element={<PageErrorBoundary><TaxReport /></PageErrorBoundary>} />
-          <Route path="/optimize" element={<PageErrorBoundary><TaxOptimizer /></PageErrorBoundary>} />
-          <Route path="/harvest" element={<PageErrorBoundary><HarvestCenter /></PageErrorBoundary>} />
-          <Route path="/behavioral" element={<PageErrorBoundary><BehavioralInsights /></PageErrorBoundary>} />
+          <Route path="/tax" element={<PageErrorBoundary><TaxHub /></PageErrorBoundary>} />
+          <Route path="/optimize" element={<PageErrorBoundary><TaxHub /></PageErrorBoundary>} />
+          <Route path="/harvest" element={<PageErrorBoundary><TaxHub /></PageErrorBoundary>} />
           <Route path="/settings" element={<PageErrorBoundary><Settings /></PageErrorBoundary>} />
           <Route path="/profile" element={<PageErrorBoundary><Profile /></PageErrorBoundary>} />
         </Route>
@@ -138,6 +146,8 @@ const AuthenticatedApp = () => {
 function App() {
   return (
     <ErrorBoundary>
+      <MotionProvider>
+      <LargeTextProvider>
       <ThemeProvider>
         <SecondaryColorsProvider>
           <AccentBarsProvider>
@@ -173,6 +183,8 @@ function App() {
           </AccentBarsProvider>
         </SecondaryColorsProvider>
       </ThemeProvider>
+      </LargeTextProvider>
+      </MotionProvider>
     </ErrorBoundary>
   );
 }

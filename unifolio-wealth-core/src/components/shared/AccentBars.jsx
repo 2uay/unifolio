@@ -27,9 +27,9 @@ export default function AccentBars() {
       <div
         className="fixed top-0 left-0 right-0 h-[3px] z-50 pointer-events-none"
         style={{
-          background: `linear-gradient(90deg, ${accentColor}, ${accentColor}, ${accentColor})`,
-          opacity: 0.8,
-          boxShadow: `0 2px 8px ${accentColor}40`,
+          background: `linear-gradient(90deg, transparent 0%, ${accentColor} 20%, ${accentColor} 80%, transparent 100%)`,
+          opacity: 0.85,
+          boxShadow: `0 2px 10px ${accentColor}50`,
           animation: 'accent-shimmer 4s ease-in-out infinite',
         }}
       />
@@ -38,9 +38,9 @@ export default function AccentBars() {
       <div
         className="fixed bottom-0 left-0 right-0 h-[3px] z-50 pointer-events-none"
         style={{
-          background: `linear-gradient(90deg, ${accentColor}, ${accentColor}, ${accentColor})`,
-          opacity: 0.8,
-          boxShadow: `0 -2px 8px ${accentColor}40`,
+          background: `linear-gradient(90deg, transparent 0%, ${accentColor} 20%, ${accentColor} 80%, transparent 100%)`,
+          opacity: 0.85,
+          boxShadow: `0 -2px 10px ${accentColor}50`,
           animation: 'accent-shimmer 4s ease-in-out infinite 0.2s',
         }}
       />

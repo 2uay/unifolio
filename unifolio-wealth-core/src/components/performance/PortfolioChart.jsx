@@ -14,6 +14,7 @@ import { CustomLineTooltip } from '@/lib/chartTooltip';
 import { BENCHMARKS, COMMON_BENCHMARKS, fetchBenchmarkSeries, alignBenchmarkSeriesToDates } from '@/lib/benchmarks';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import { useTheme } from '@/lib/ThemeContext';
+import { computeTwrSeries } from '@/lib/portfolioEngine';
 
 const PERIOD_MAP = { '1M': 30, '3M': 90, '6M': 180, '1Y': 365 };
 
@@ -313,6 +314,16 @@ export default function PortfolioChart() {
   // Benchmarks are only meaningful as a % comparison — a raw-$ index line vs
   // the portfolio is unreadable (different scales). The Benchmarks dropdown +
   // lines are shown only in % mode.
+  // Time-weighted return (Modified Dietz) for the portfolio line — strips
+  // deposits/withdrawals so the % is investment-only and directly
+  // comparable to S&P returns over the same window. Benchmarks have no
+  // cash flows so they still use the simple rebase below.
+  const portfolioTwrByDate = useMemo(() => {
+    if (viewMode !== 'pct') return null;
+    const twr = computeTwrSeries(baseSnapshots);
+    return Object.fromEntries(twr.map(s => [s.date, s.twr_pct]));
+  }, [baseSnapshots, viewMode]);
+
   const displayData = useMemo(() => {
     if (viewMode === 'dollar') return chartData;
     // First-non-null per key — a benchmark whose series only starts mid-window
@@ -330,6 +341,11 @@ export default function PortfolioChart() {
       const out = { date: row.date };
       Object.keys(row).forEach(k => {
         if (k === 'date') return;
+        if (k === 'portfolio') {
+          const twr = portfolioTwrByDate?.[row.date];
+          out[k] = twr == null ? null : parseFloat(twr.toFixed(3));
+          return;
+        }
         const base = baseByKey[k];
         const raw = safeNumber(row[k], null);
         // Critical: null in → null out. The old code coerced null to 0,
@@ -341,7 +357,7 @@ export default function PortfolioChart() {
       });
       return out;
     });
-  }, [chartData, viewMode]);
+  }, [chartData, viewMode, portfolioTwrByDate]);
 
   const toggleBenchmark = (id) => {
     if (!validBenchmarkIds.has(id)) return;

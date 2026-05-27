@@ -1,11 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Check, PenLine } from 'lucide-react';
-
-const STORAGE_KEY = 'unifolio_stock_notes';
-
-function loadNotes() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }
-}
+import { getNote, setNote } from '@/lib/stockNotesStore';
 
 export default function StockNotes({ ticker }) {
   const [draft, setDraft] = useState('');
@@ -13,8 +8,7 @@ export default function StockNotes({ ticker }) {
   const [status, setStatus] = useState('idle'); // idle | unsaved | saving | saved
 
   useEffect(() => {
-    const notes = loadNotes();
-    const val = notes[ticker] || '';
+    const val = getNote(ticker);
     setDraft(val);
     setSaved(val);
     setStatus('idle');
@@ -27,9 +21,7 @@ export default function StockNotes({ ticker }) {
 
   const handleSave = () => {
     setStatus('saving');
-    const notes = loadNotes();
-    notes[ticker] = draft;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+    setNote(ticker, draft);
     setSaved(draft);
     setTimeout(() => setStatus('saved'), 300);
     setTimeout(() => setStatus('idle'), 2000);

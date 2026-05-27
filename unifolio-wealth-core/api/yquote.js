@@ -4,6 +4,7 @@
  *
  * Query params:
  *   symbols — comma-separated list of ticker symbols (e.g. VFV.TO,SHOP.TO,AAPL)
+ *   kind=news&symbol=AAPL — fetch news headlines for a ticker
  */
 
 // A ticker symbol: letters, digits, dot, dash, caret, equals (FX/index forms).
@@ -12,6 +13,39 @@
 const SYMBOL_RE = /^[A-Za-z0-9.\-^=]{1,20}$/;
 const MAX_SYMBOLS = 60;
 const MAX_SYMBOLS_LEN = 1500;
+
+// Fetch news headlines for a ticker via Yahoo's public search endpoint.
+// Co-located with yquote (rather than a dedicated /api/ynews function)
+// because Vercel's Hobby plan caps total Serverless Functions at 12 —
+// keeping every Yahoo-derived lookup behind one entrypoint preserves
+// headroom.
+async function fetchNewsFor(symbol, count = 8) {
+  const url =
+    `https://query1.finance.yahoo.com/v1/finance/search` +
+    `?q=${encodeURIComponent(symbol)}` +
+    `&newsCount=${Math.min(count, 20)}` +
+    `&quotesCount=0&enableFuzzyQuery=false&enableEnhancedTrivialQuery=true`;
+  const upstream = await fetch(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+      'Accept': 'application/json',
+      'Accept-Language': 'en-US,en;q=0.9',
+    },
+  });
+  if (!upstream.ok) return [];
+  const data = await upstream.json();
+  const raw = Array.isArray(data?.news) ? data.news : [];
+  return raw.map(n => ({
+    id: n.uuid || n.link,
+    headline: n.title,
+    source: n.publisher || 'Yahoo Finance',
+    url: n.link,
+    published_at: n.providerPublishTime
+      ? new Date(n.providerPublishTime * 1000).toISOString()
+      : new Date().toISOString(),
+    summary: n.summary || '',
+  })).filter(n => n.headline);
+}
 
 export default async function handler(req, res) {
   const allowOrigin = process.env.APP_ORIGIN || '*';
@@ -28,9 +62,26 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const raw = req.query?.symbols;
+  res.setHeader('Access-Control-Allow-Origin', allowOrigin);
+
+  const { symbols: rawSymbols, kind, symbol, count } = req.query;
+
+  // News mode — caller passes ?kind=news&symbol=AAPL
+  if (kind === 'news') {
+    const s = String(symbol || rawSymbols || '').trim();
+    if (!s) return res.status(400).json({ error: 'symbol required for kind=news' });
+    res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=900');
+    try {
+      const items = await fetchNewsFor(s, parseInt(count, 10) || 8);
+      return res.status(200).json({ items });
+    } catch (err) {
+      return res.status(500).json({ error: err?.message || 'news fetch failed', items: [] });
+    }
+  }
+
+  // Default: quote mode
   // `symbols` may arrive as an array if repeated in the query string.
-  const symbolsParam = Array.isArray(raw) ? raw.join(',') : raw;
+  const symbolsParam = Array.isArray(rawSymbols) ? rawSymbols.join(',') : rawSymbols;
 
   if (typeof symbolsParam !== 'string' || !symbolsParam.trim()) {
     return res.status(400).json({ error: 'symbols is required' });
@@ -69,14 +120,12 @@ export default async function handler(req, res) {
     });
 
     if (!upstream.ok) {
-      res.setHeader('Access-Control-Allow-Origin', allowOrigin);
       return res.status(200).json({ error: `No data: upstream returned ${upstream.status}`, quotes: {} });
     }
 
     const data = await upstream.json();
 
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
-    res.setHeader('Access-Control-Allow-Origin', allowOrigin);
 
     return res.json(data);
   } catch (err) {

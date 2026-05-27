@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { cn } from '@/lib/utils';
 import { safeNumber, safeCurrency, safeArray } from '@/lib/safeNum';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
@@ -57,39 +57,50 @@ export function PnlValue({ value, className, showSign = true, isCurrency = true 
 }
 
 export function MiniSparkline({ data, width = 80, height = 24, className }) {
+  const uid = useId();
   const arr = safeArray(data).filter(v => safeNumber(v, null) !== null);
   if (arr.length < 2) return null;
   const min = Math.min(...arr);
   const max = Math.max(...arr);
   const range = max - min || 1;
   const isUp = arr[arr.length - 1] >= arr[0];
+  const color = isUp ? 'hsl(var(--gain))' : 'hsl(var(--loss))';
+  const gradId = `sg${uid.replace(/:/g, '')}`;
 
-  const points = arr.map((v, i) => {
+  const pts = arr.map((v, i) => {
     const x = (i / (arr.length - 1)) * width;
-    const y = height - ((v - min) / range) * height;
-    return `${x},${y}`;
-  }).join(' ');
+    const y = height - ((v - min) / range) * (height - 2) - 1;
+    return [x, y];
+  });
+
+  const linePath = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const areaPath = `${linePath} L${width},${height} L0,${height} Z`;
 
   return (
     <svg width={width} height={height} className={cn('inline-block', className)}>
-      <polyline
-        points={points}
-        fill="none"
-        stroke={isUp ? 'hsl(var(--gain))' : 'hsl(var(--loss))'}
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.3" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill={`url(#${gradId})`} />
+      <path d={linePath} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
 
-export function StatCard({ title, value, subtitle, icon: Icon, trend, trendLabel, sensitive = true }) {
+export function StatCard({ title, value, subtitle, icon: Icon, trend, trendLabel, sensitive = true, sparkline }) {
   const { privacyMode } = usePrivacy();
   const displayValue = (sensitive && privacyMode) ? <span className="tracking-widest text-muted-foreground/50">{CURRENCY_MASK}</span> : value;
 
   return (
-    <div className="stat-card-hover glass-panel rounded-xl p-3.5 sm:p-4">
+    <div className="stat-card-hover glass-panel rounded-xl p-3.5 sm:p-4 overflow-hidden relative">
+      {sparkline && !privacyMode && (
+        <div className="absolute bottom-0 right-0 opacity-20 pointer-events-none">
+          <MiniSparkline data={sparkline} width={80} height={32} />
+        </div>
+      )}
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-1 min-w-0">
           <p className="text-[9px] sm:text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">{title}</p>

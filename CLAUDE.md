@@ -25,7 +25,7 @@ Quality bar: institutional-grade. Money math correctness is non-negotiable.
 
 ```
 unifolio/
-├── unifolio-wealth-core/   React app (Vite + Base44) — the product
+├── unifolio-wealth-core/   React app (Vite + React) — the product
 ├── obsidian-unifolio/      Obsidian plugin — planning/memory workspace
 ├── .claude/agents/         Specialist sub-agents (see below)
 └── CLAUDE.md               This file
@@ -49,8 +49,8 @@ Always run `lint` and `typecheck` before reporting frontend work done.
 
 - **Frontend:** React 18 + Vite, Tailwind, Radix UI (shadcn-style primitives in
   `src/components/ui/`), Framer Motion, Recharts, three.js.
-- **Backend/data:** Base44 SDK (`@base44/sdk`) for entities; Supabase
-  (`@supabase/supabase-js`).
+- **Backend/data:** Supabase (`@supabase/supabase-js`) for auth, profiles,
+  holdings, transactions, and audit log.
 - **State:** React Context providers — `PortfolioDataContext`, `LiveDataContext`,
   `CurrencyContext`, `PrivacyContext`, `ThemeContext`, `AuthProvider` — plus
   TanStack Query. Provider nesting order is documented in `docs/PAGES.md`.
@@ -93,8 +93,6 @@ Always run `lint` and `typecheck` before reporting frontend work done.
 
 ## Known issues / watch-outs
 
-- Base44 SDK 404 / null-entity errors — guard every entity read (see the
-  `listEntity` pattern in `src/pages/DebtsAndBalances.jsx`).
 - Stale realtime refresh — lives in `LiveDataContext`.
 - Routing and deployment inconsistencies surface intermittently.
 - `transactionEngine.js` is verified but not yet the default — see

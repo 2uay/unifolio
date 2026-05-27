@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X } from 'lucide-react';
 import { calcTrueExposure, getHeldETFs, buildEtfXRay } from '@/lib/etfOverlapEngine';
 import { calcHealthScore } from '@/lib/healthScore';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
@@ -11,6 +10,7 @@ import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
+import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { calcSectorDrift, SPY_WEIGHTS, XIC_WEIGHTS } from '@/lib/benchmarkSectorWeights';
@@ -148,7 +148,7 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
   );
 }
 
-export default function Insights() {
+export default function Insights({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { convert, displayCurrency } = useCurrency();
   const { accounts, holdings, portfolioSnapshots, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
@@ -278,30 +278,8 @@ export default function Insights() {
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Insights" description="ETF X-Ray: see what you really own" />
-        <div className="glass-panel rounded-2xl px-6 py-14 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <Layers className="h-5 w-5" />
-          </div>
-          <h2 className="text-base font-semibold text-foreground">Nothing to analyse yet</h2>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
-            Import a CSV or connect Plaid to see your ETF X-Ray and security-identity graph.
-          </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-3">
-            <Link
-              to="/import"
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              <Upload className="h-4 w-4" /> Import CSV
-            </Link>
-            <Link
-              to="/import?tab=plaid"
-              className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-accent/50 transition-colors"
-            >
-              Connect Plaid
-            </Link>
-          </div>
-        </div>
+        {!embedded && <PageHeader title="Insights" description="ETF X-Ray: see what you really own" />}
+        <EmptyPortfolioState />
       </div>
     );
   }
@@ -323,7 +301,7 @@ export default function Insights() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Insights" description="ETF X-Ray — see your true exposure once we look through every fund you hold." />
+      {!embedded && <PageHeader title="Insights" description="ETF X-Ray — see your true exposure once we look through every fund you hold." />}
 
       <HealthScoreCard holdings={activeHoldings} accounts={accounts} totalValue={totalValue} cashTotal={cashTotal} portfolioSnapshots={portfolioSnapshots} />
 
