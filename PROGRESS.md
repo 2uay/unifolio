@@ -1425,3 +1425,25 @@ coverage gaps and architecture improvements.
 - `PortfolioDataContext.jsx` is now ~80 lines shorter. The file is ~968 lines — further extractions (e.g. `enrichHoldingsWithMarketData`, `buildSnapshotsFallback`) would continue the I14 decomposition but are separate tasks.
 - No behavior change — pure structural refactor. All call sites in the context file use the same function names.
 - Build passes, 0 lint errors, 335/335 tests passing.
+
+---
+
+### 2026-05-27 — X5: Validate HouseholdAccept invite token before rendering accept UI
+
+**Task:** X5 — Validate `HouseholdAccept` invite token before rendering the accept UI (security/UX)
+
+**Root cause:** `src/pages/HouseholdAccept.jsx` read `?token=` from the URL and passed it directly to `acceptHouseholdInvite(token)` on mount without validating the token format. Any non-empty string would trigger a server round-trip; malformed or tampered tokens would only fail at the API layer with a generic error.
+
+**Changes:**
+- `src/pages/HouseholdAccept.jsx`:
+  - Added module-level `const TOKEN_RE = /^[0-9a-f-]{36}$/i` for the UUID pattern check.
+  - Added `const tokenInvalid = !token || !TOKEN_RE.test(token)` derived immediately after the `token` state — recomputed on each render but token never changes so this is constant.
+  - Updated the `useEffect` guard from `if (!token || state !== 'idle')` to `if (tokenInvalid || state !== 'idle')` — prevents any server call for malformed tokens.
+  - Replaced the bare `{!token && <p>missing token message</p>}` UI block with `{tokenInvalid && ...}` rendering a rose-colored error panel ("This invitation link is invalid or has expired.") plus a "Go to Dashboard" link — matching the existing `state === 'error'` panel style.
+  - Updated the two subsequent `{token && ...}` guards in the render to `{!tokenInvalid && ...}` (loading spinner and sign-in prompt).
+  - Added `tokenInvalid` to the `useEffect` dependency array.
+
+**Decisions for future runs:**
+- Server-side error state (`state === 'error'`) is unchanged — still handles valid-format tokens that fail the API (expired, already-accepted, user mismatch).
+- The UUID regex `/^[0-9a-f-]{36}$/i` matches standard UUIDs (8-4-4-4-12 with hyphens = 36 chars). A non-UUID invite token would need a different regex, but UUID is the expected format for `householdClient.acceptInvite`.
+- Build passes, 0 lint errors, 335/335 tests passing.

@@ -12,17 +12,20 @@ import { acceptHouseholdInvite } from '@/lib/householdClient';
 //   1. Not signed in → prompt to sign in with the invited email
 //   2. Signed in, accepting → spinner, posts to api/household/accept
 //   3. Done → success or error display
+const TOKEN_RE = /^[0-9a-f-]{36}$/i;
+
 export default function HouseholdAccept() {
   const navigate = useNavigate();
   const { isAuthenticated, isLoadingAuth, user } = useAuth();
   const [token] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
+  const tokenInvalid = !token || !TOKEN_RE.test(token);
   const [state, setState] = useState('idle'); // 'idle' | 'accepting' | 'done' | 'error'
   const [errorMessage, setErrorMessage] = useState(null);
 
   useEffect(() => {
     if (isLoadingAuth) return;
     if (!isAuthenticated) return;
-    if (!token || state !== 'idle') return;
+    if (tokenInvalid || state !== 'idle') return;
     setState('accepting');
     acceptHouseholdInvite(token)
       .then(() => setState('done'))
@@ -30,7 +33,7 @@ export default function HouseholdAccept() {
         setErrorMessage(err?.message || 'Could not accept invite');
         setState('error');
       });
-  }, [isAuthenticated, isLoadingAuth, token, state]);
+  }, [isAuthenticated, isLoadingAuth, token, tokenInvalid, state]);
 
   return (
     <div className="relative min-h-screen overflow-hidden">
@@ -51,20 +54,29 @@ export default function HouseholdAccept() {
         </div>
 
         <div className="rounded-2xl border border-border bg-card/80 backdrop-blur-md p-6 sm:p-8 space-y-5">
-          {!token && (
-            <p className="text-sm text-foreground/85">
-              This link is missing its invite token. Ask whoever sent it to share the full URL.
-            </p>
+          {tokenInvalid && (
+            <div className="space-y-3">
+              <div className="rounded-lg border border-rose-400/40 bg-rose-400/5 px-3 py-2 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <p className="text-sm text-foreground/85">This invitation link is invalid or has expired.</p>
+              </div>
+              <Link
+                to="/"
+                className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold border border-border text-foreground hover:bg-secondary/80"
+              >
+                Go to Dashboard
+              </Link>
+            </div>
           )}
 
-          {token && isLoadingAuth && (
+          {!tokenInvalid && isLoadingAuth && (
             <div className="flex items-center gap-3 text-sm text-foreground/85">
               <Loader2 className="w-4 h-4 animate-spin text-primary" />
               <span>Checking your session…</span>
             </div>
           )}
 
-          {token && !isLoadingAuth && !isAuthenticated && (
+          {!tokenInvalid && !isLoadingAuth && !isAuthenticated && (
             <div className="space-y-3">
               <p className="text-sm text-foreground/85 leading-relaxed">
                 You need to be signed in to accept this invite. Make sure to sign in

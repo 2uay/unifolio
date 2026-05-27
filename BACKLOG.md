@@ -909,7 +909,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/lib/holdingsNormalizer.js` (add exports), `src/lib/PortfolioDataContext.jsx`
   (import substitution), `test/holdingsNormalizer.test.js` (append tests)
 
-- [ ] **X5 — Validate `HouseholdAccept` invite token before rendering the accept UI (security/UX).**
+- [x] **X5 — Validate `HouseholdAccept` invite token before rendering the accept UI (security/UX).**
   `src/pages/HouseholdAccept.jsx` reads `?token=` from the URL and passes it directly to
   `householdClient.acceptInvite(token)` on button click without validating the token format
   client-side. An obviously malformed or missing token (empty string, wrong format) will make
