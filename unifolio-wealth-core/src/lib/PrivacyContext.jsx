@@ -1,32 +1,45 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 
+const LS_KEY = 'unifolio_privacy_mode';
 const PrivacyContext = createContext(null);
 
 export function PrivacyProvider({ children }) {
-  const [privacyMode, setPrivacyMode] = useState(false);
+  const [privacyMode, setPrivacyMode] = useState(() => localStorage.getItem(LS_KEY) === 'true');
 
+  // Load from Supabase once auth is ready — overrides the localStorage fast-path
   useEffect(() => {
-    const load = async () => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (!session?.user) return;
       try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
-        const { data } = await supabase.from('user_profiles').select('privacy_mode_preference').eq('user_id', user.id).single();
-        setPrivacyMode(data?.privacy_mode_preference || false);
-      } catch { /* stay false */ }
-    };
-    load();
+        const { data } = await supabase
+          .from('user_profiles')
+          .select('privacy_mode_preference')
+          .eq('user_id', session.user.id)
+          .single();
+        if (data && typeof data.privacy_mode_preference === 'boolean') {
+          setPrivacyMode(data.privacy_mode_preference);
+          localStorage.setItem(LS_KEY, String(data.privacy_mode_preference));
+        }
+      } catch { /* stay with localStorage value */ }
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
   const togglePrivacy = async () => {
     const newValue = !privacyMode;
     setPrivacyMode(newValue);
+    localStorage.setItem(LS_KEY, String(newValue));
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        await supabase.from('user_profiles').upsert({ user_id: user.id, privacy_mode_preference: newValue, updated_at: new Date().toISOString() });
+        await supabase.from('user_profiles').upsert({
+          user_id: user.id,
+          privacy_mode_preference: newValue,
+          updated_at: new Date().toISOString(),
+        });
       }
-    } catch { /* silent */ }
+    } catch { /* silent — localStorage already updated */ }
   };
 
   const mask = (value, placeholder = '••••••') => privacyMode ? placeholder : value;

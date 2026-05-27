@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
@@ -22,33 +22,36 @@ import { PortfolioDataProvider } from '@/lib/PortfolioDataContext';
 import AppLayout from '@/components/layout/AppLayout';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import CustomCursor from '@/components/shared/CustomCursor';
-import Dashboard from '@/pages/Dashboard';
-import Holdings from '@/pages/Holdings';
-import Accounts from '@/pages/Accounts';
-import Performance from '@/pages/Performance';
-import Transactions from '@/pages/Transactions';
-import Insights from '@/pages/Insights';
-// Institutions page removed — connection management lives in Import Center now.
-// import Institutions from '@/pages/Institutions';
-import Instructions from '@/pages/Instructions';
-import PrivacyAndData from '@/pages/PrivacyAndData';
-// ImportCenter is rendered as a tab inside Accounts now (see /accounts route)
-// rather than as its own top-level page. The /import path redirects to it.
-import TaxReport from '@/pages/TaxReport';
-import TaxOptimizer from '@/pages/TaxOptimizer';
-import HarvestCenter from '@/pages/HarvestCenter';
-import BehavioralInsights from '@/pages/BehavioralInsights';
-import Settings from '@/pages/Settings';
-import Profile from '@/pages/Profile';
-import ProLanding from '@/pages/ProLanding';
-import Plans from '@/pages/Plans';
-import ResetPassword from '@/pages/ResetPassword';
-import Welcome from '@/pages/Welcome';
-import Community from '@/pages/Community';
-import Learn from '@/pages/Learn';
-import Checkout from '@/pages/Checkout';
-import CheckoutSuccess from '@/pages/CheckoutSuccess';
-import HouseholdAccept from '@/pages/HouseholdAccept';
+
+// Lazy-load all page components so each route is its own JS chunk
+const Dashboard         = lazy(() => import('@/pages/Dashboard'));
+const Holdings          = lazy(() => import('@/pages/Holdings'));
+const Accounts          = lazy(() => import('@/pages/Accounts'));
+const Performance       = lazy(() => import('@/pages/Performance'));
+const Transactions      = lazy(() => import('@/pages/Transactions'));
+const Insights          = lazy(() => import('@/pages/Insights'));
+const Instructions      = lazy(() => import('@/pages/Instructions'));
+const PrivacyAndData    = lazy(() => import('@/pages/PrivacyAndData'));
+const TaxReport         = lazy(() => import('@/pages/TaxReport'));
+const TaxOptimizer      = lazy(() => import('@/pages/TaxOptimizer'));
+const HarvestCenter     = lazy(() => import('@/pages/HarvestCenter'));
+const BehavioralInsights = lazy(() => import('@/pages/BehavioralInsights'));
+const Settings          = lazy(() => import('@/pages/Settings'));
+const Profile           = lazy(() => import('@/pages/Profile'));
+const Plans             = lazy(() => import('@/pages/Plans'));
+const ResetPassword     = lazy(() => import('@/pages/ResetPassword'));
+const Welcome           = lazy(() => import('@/pages/Welcome'));
+const Community         = lazy(() => import('@/pages/Community'));
+const Learn             = lazy(() => import('@/pages/Learn'));
+const Checkout          = lazy(() => import('@/pages/Checkout'));
+const CheckoutSuccess   = lazy(() => import('@/pages/CheckoutSuccess'));
+const HouseholdAccept   = lazy(() => import('@/pages/HouseholdAccept'));
+
+const PageLoader = () => (
+  <div className="fixed inset-0 flex items-center justify-center bg-background">
+    <div className="w-8 h-8 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
+  </div>
+);
 
 const isProDomain = typeof window !== 'undefined' &&
   (window.location.hostname === 'unifolio.pro' || window.location.hostname === 'www.unifolio.pro');
@@ -60,30 +63,27 @@ const AuthenticatedApp = () => {
   // unifolio.pro shows the Plans/pricing page (or the Checkout flow when
   // the CTA was clicked) regardless of auth state.
   if (isProDomain) {
-    if (location.pathname === '/checkout') return <Checkout />;
-    if (location.pathname === '/checkout/success') return <CheckoutSuccess />;
-    return <Plans />;
+    if (location.pathname === '/checkout') return <Suspense fallback={<PageLoader />}><Checkout /></Suspense>;
+    if (location.pathname === '/checkout/success') return <Suspense fallback={<PageLoader />}><CheckoutSuccess /></Suspense>;
+    return <Suspense fallback={<PageLoader />}><Plans /></Suspense>;
   }
 
   // Password reset link — must be reachable without auth
   if (location.pathname === '/reset-password') {
-    return <ResetPassword />;
+    return <Suspense fallback={<PageLoader />}><ResetPassword /></Suspense>;
   }
 
   if (isLoadingAuth) {
-    return (
-      <div className="fixed inset-0 flex items-center justify-center bg-background">
-        <div className="w-8 h-8 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
-      </div>
-    );
+    return <PageLoader />;
   }
 
   // Not authenticated and not in demo mode → show Welcome page
   if (!isAuthenticated && !isDemoMode) {
-    return <Welcome />;
+    return <Suspense fallback={<PageLoader />}><Welcome /></Suspense>;
   }
 
   return (
+    <Suspense fallback={<PageLoader />}>
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<Dashboard />} />
@@ -115,6 +115,7 @@ const AuthenticatedApp = () => {
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>
+    </Suspense>
   );
 };
 

@@ -144,11 +144,12 @@ export const AuthProvider = ({ children }) => {
           // resolved plan to whoever signs in next.
           const expectedUserId = session.user.id;
           supabase.from('user_profiles').select('plan').eq('user_id', expectedUserId).single()
-            .then(({ data }) => {
+            .then(({ data, error }) => {
               if (!mounted) return;
+              if (error && error.code !== 'PGRST116') console.warn('[auth] plan lookup failed:', error.message);
               if (data?.plan) setPlan(prev => (prev === 'free' ? data.plan : prev));
             })
-            .catch(() => {})
+            .catch(err => { console.warn('[auth] plan fetch error:', err?.message || err); })
             .finally(() => { if (mounted) setIsPlanLoaded(true); });
         }
       } else {

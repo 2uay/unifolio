@@ -125,8 +125,8 @@ export function LiveDataProvider({ children }) {
     const importedTickers = importedRows.map(h => h.quote_symbol || h.quoteSymbol || h.ticker);
     const allTickers = (isSample || isDemoMode || source === 'sample')
       ? [
-          ...rawHoldings.map(h => h.ticker),
-          ...watchlist.map(w => w.ticker),
+          ...(rawHoldings || []).map(h => h.ticker),
+          ...(watchlist || []).map(w => w.ticker),
         ]
       : importedTickers;
     const unique = [...new Set(allTickers.filter(Boolean))];

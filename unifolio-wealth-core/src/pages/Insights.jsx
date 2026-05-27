@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Info, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X } from 'lucide-react';
 import { calcTrueExposure, getHeldETFs, buildEtfXRay } from '@/lib/etfOverlapEngine';
 import { calcHealthScore } from '@/lib/healthScore';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
-import { safeNumber, safeDivide } from '@/lib/safeNum';
+import { safeNumber } from '@/lib/safeNum';
 import PageHeader from '@/components/shared/PageHeader';
 import { cn } from '@/lib/utils';
 import { calcSectorDrift, SPY_WEIGHTS, XIC_WEIGHTS } from '@/lib/benchmarkSectorWeights';
@@ -239,6 +239,14 @@ export default function Insights() {
     return rows;
   }, [fullExposure, selectedEtf, search]);
 
+  // Hooks must be declared before any early returns — moved above the isEmptyPortfolio guard
+  const [driftBenchmark, setDriftBenchmark] = useState('spy');
+  const sectorDriftRows = useMemo(() => {
+    const weights = driftBenchmark === 'xic' ? XIC_WEIGHTS : SPY_WEIGHTS;
+    return calcSectorDrift(activeHoldings, convert, weights);
+  }, [activeHoldings, convert, driftBenchmark]);
+  const maxAbsDrift = sectorDriftRows.reduce((m, r) => Math.max(m, Math.abs(r.drift)), 0) || 1;
+
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-6">
@@ -250,17 +258,6 @@ export default function Insights() {
 
   const overlapCount = fullExposure.filter(r => r.hasOverlap).length;
   const concentratedCount = fullExposure.filter(r => r.totalPct > 8).length;
-
-  // Sector-drift comparison. Default benchmark is SPY (S&P 500); user
-  // can flip to XIC.TO (TSX Composite) for Canadian-portfolio relevance.
-  // Heavy lift: just a vector subtract per sector — the data is right
-  // here on the holdings.
-  const [driftBenchmark, setDriftBenchmark] = useState('spy');
-  const sectorDriftRows = useMemo(() => {
-    const weights = driftBenchmark === 'xic' ? XIC_WEIGHTS : SPY_WEIGHTS;
-    return calcSectorDrift(activeHoldings, convert, weights);
-  }, [activeHoldings, convert, driftBenchmark]);
-  const maxAbsDrift = sectorDriftRows.reduce((m, r) => Math.max(m, Math.abs(r.drift)), 0) || 1;
 
   // Concentration scorecard — top exposures with a risk threshold flag.
   // Direct >=10% OR total (direct + look-through) >=15% triggers a

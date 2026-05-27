@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, memo } from 'react';
 import { ChevronDown, ChevronUp, Trash2, Bell, ArrowRightLeft, StickyNote, TrendingUp, TrendingDown, ExternalLink } from 'lucide-react';
 import { useResearchWindows } from '@/lib/ResearchWindowContext';
 import { MiniSparkline, PnlValue, formatCurrency } from '@/components/shared/ValueDisplay';
@@ -18,7 +18,7 @@ function StatItem({ label, value, className }) {
   );
 }
 
-export default function WatchlistRow({ item, onRemove }) {
+const WatchlistRow = memo(function WatchlistRow({ item, onRemove }) {
   const [expanded, setExpanded] = useState(false);
   const { privacyMode } = usePrivacy();
   const { convert, displayCurrency } = useCurrency();
@@ -246,4 +246,6 @@ export default function WatchlistRow({ item, onRemove }) {
       )}
     </>
   );
-}
+});
+
+export default WatchlistRow;

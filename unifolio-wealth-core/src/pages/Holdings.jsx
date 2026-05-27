@@ -1190,8 +1190,8 @@ export default function Holdings() {
         </div>
       ) : (
         <div className="bg-card rounded-lg border border-border/30 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-[11px] sm:text-sm">
+          <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-border/50 scrollbar-track-transparent">
+            <table className="w-full text-[11px] sm:text-sm" style={{ minWidth: '640px' }}>
               <DraggableTableHeader
                 columns={COLUMN_DEFINITIONS.map(col => ({
                   ...col,

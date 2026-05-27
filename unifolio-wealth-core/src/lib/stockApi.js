@@ -343,14 +343,14 @@ export async function fetchValidatedPrices(tickers, brokerRows = []) {
       console.warn('[stockApi] Finnhub validation quotes failed:', error?.message || error);
       return {};
     }),
-    fetchLatestYahooPrices(quoteSymbols),
+    fetchLatestYahooPrices(quoteSymbols).catch(err => { console.warn('[stockApi] Yahoo candle prices failed:', err?.message || err); return {}; }),
     fetchYahooQuotes(quoteSymbols).catch(() => ({})),
   ]);
 
   // Patch previous_close with regularMarketPreviousClose from Yahoo spot quotes.
   // This is especially important for TSX (.TO) tickers where Finnhub returns null
   // and the candle approach gives the second-to-last bar rather than end-of-session.
-  const yahooQuotes = { ...yahooCandleQuotes };
+  const yahooQuotes = { ...(yahooCandleQuotes || {}) };
   Object.entries(yahooSpotQuotes).forEach(([ticker, spotData]) => {
     if (yahooQuotes[ticker]) {
       // Patch previous_close but keep candle's current_price (more reliable for closed markets)

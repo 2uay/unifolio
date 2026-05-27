@@ -1,0 +1,11 @@
+{
+  "name": "unifolio-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.4",
+    "jsonwebtoken": "^9.0.2",
+    "plaid": "^29.0.0"
+  }
+}
