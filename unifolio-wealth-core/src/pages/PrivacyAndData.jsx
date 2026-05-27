@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Shield, Lock, Eye, EyeOff, Database, Download, Trash2,
+  Shield, Lock, Eye, Database, Download, Trash2,
   Link2Off, CheckCircle2, XCircle, Server, Smartphone, AlertTriangle,
   FileJson, FileSpreadsheet, ChevronRight, ChevronDown,
 } from 'lucide-react';

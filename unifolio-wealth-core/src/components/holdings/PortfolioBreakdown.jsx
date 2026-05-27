@@ -16,7 +16,6 @@ import {
   savePortfolioBreakdownPreferences,
 } from '@/lib/portfolioBreakdownPrefs';
 import { safeNumber } from '@/lib/safeNum';
-import { cn } from '@/lib/utils';
 import { classifyRisk } from '@/lib/riskClassifier';
 import { classifyIncome } from '@/lib/incomeClassifier';
 import { getEtfBasket } from '@/lib/etfManifest';

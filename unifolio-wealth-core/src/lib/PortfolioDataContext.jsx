@@ -1163,6 +1163,10 @@ export function PortfolioDataProvider({ children }) {
 
   const value = useMemo(() => ({
     ...bundle,
+    // Suppress the empty-state flash: while Supabase is still in-flight,
+    // treat the portfolio as non-empty so pages don't briefly render
+    // EmptyPortfolioState before real data arrives.
+    isEmptyPortfolio: bundle.isEmptyPortfolio && !isLoadingPortfolio,
     ...helpers,
     isLoadingPortfolio,
     loadError,

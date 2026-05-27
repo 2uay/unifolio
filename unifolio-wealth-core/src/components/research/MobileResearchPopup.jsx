@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ArrowLeft } from 'lucide-react';
+import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useResearchWindows } from '@/lib/ResearchWindowContext';
 import { useCurrency } from '@/lib/CurrencyContext';
@@ -8,7 +8,6 @@ import { PnlValue, formatCurrency } from '@/components/shared/ValueDisplay';
 import StockChart from '@/components/charts/StockChart';
 import StockNotes from '@/components/watchlist/StockNotes';
 import StockNews from '@/components/watchlist/StockNews';
-import StockAIReport from '@/components/watchlist/StockAIReport';
 import MobileComparisonTab from './MobileComparisonTab';
 
 function StatBox({ label, value }) {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crosshair, Pencil, Minus, TrendingUp, Square, Circle, Triangle, Type, Trash2, X } from 'lucide-react';
+import { Crosshair, Pencil, Minus, TrendingUp, Square, Circle, Triangle, Type, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 

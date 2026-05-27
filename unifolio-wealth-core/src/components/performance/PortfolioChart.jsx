@@ -4,7 +4,7 @@ import {
   ResponsiveContainer, CartesianGrid
 } from 'recharts';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { safeNumber, safeArray, safeDivide } from '@/lib/safeNum';
+import { safeNumber, safeArray } from '@/lib/safeNum';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { cn } from '@/lib/utils';
 import { Check, ChevronDown, AlertTriangle } from 'lucide-react';

@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import { Archive, Download, Trash2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import CacheStatusBadge from '@/components/cache/CacheStatusBadge';
-import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';

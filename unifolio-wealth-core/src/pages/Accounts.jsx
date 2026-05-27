@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Clock, Plus, Upload, Trash2, Loader2, Pencil, AlertTriangle, Building2, FileUp } from 'lucide-react';
+import { Clock, Plus, Trash2, Loader2, Pencil, AlertTriangle, Building2, FileUp } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import ImportCenter from '@/pages/ImportCenter';
 import { formatCurrency, PnlValue } from '@/components/shared/ValueDisplay';

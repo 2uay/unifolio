@@ -3,7 +3,7 @@ import {
   LineChart, Line, XAxis, YAxis, Tooltip,
   ResponsiveContainer, CartesianGrid
 } from 'recharts';
-import { safeNumber, safeArray, safeDivide } from '@/lib/safeNum';
+import { safeNumber, safeArray } from '@/lib/safeNum';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { cn } from '@/lib/utils';
 import { Check, ChevronDown, AlertTriangle, Calendar } from 'lucide-react';
