@@ -1537,3 +1537,37 @@ coverage gaps and architecture improvements.
 - `normalizeExchange` is also exported and exercised indirectly via `currencyForListing` tests.
 - 'TSX-V' (with hyphen) does NOT normalise to 'TSXV' via the current regex; tests use 'TSXV' directly. This is a documented limitation, not a bug — the import path receives clean exchange strings from broker rows.
 - Build passes, 0 lint errors, 429/429 tests passing (31 new).
+
+---
+
+### 2026-05-27 — Y5: Extract `enrichHoldingsWithMarketData` from PortfolioDataContext.jsx
+
+**Task:** Y5 — Extract `enrichHoldingsWithMarketData` from `PortfolioDataContext.jsx` (I14 Phase 3, architecture)
+
+**Root cause:** `enrichHoldingsWithMarketData` (~95 lines) lived inline in `PortfolioDataContext.jsx` as an unexported async function. It is the most computationally significant logic in the system — applying live prices, computing daily P/L, unrealized gain/loss, and enriching sector/industry/country from Finnhub profiles — yet it had zero test coverage because it was impossible to import in isolation.
+
+**Changes:**
+- `src/lib/marketEnricher.js` (new): Exports `enrichHoldingsWithMarketData` with a dependency-injection `opts` parameter (`{ fetchQuotes, fetchProfiles }`) that defaults to the real stock API calls but can be overridden in tests. Includes a local `withTimeout` helper (same implementation as in PortfolioDataContext.jsx — both files use it independently for different purposes). JSDoc documents the input and all output fields.
+- `src/lib/PortfolioDataContext.jsx`:
+  - Removed the ~95-line inline `enrichHoldingsWithMarketData` definition.
+  - Removed `fetchValidatedPrices` and `fetchManyProfiles` from the `stockApi` import (no longer needed directly — both are used inside `marketEnricher.js`).
+  - Added `import { enrichHoldingsWithMarketData } from '@/lib/marketEnricher'`.
+  - Two call sites (`lines 488, 550`) now use the imported function identically — no behavior change.
+- `test/marketEnricher.test.js` (new): 12 unit tests covering:
+  1. Zero-quantity holdings → no fetch, returns unchanged.
+  2. Live quote: `market_value = qty × current_price`.
+  3. `daily_pnl_amount = (currentPrice − previousClose) × qty`.
+  4. `daily_pnl_percent` uses `qty × previousClose` as denominator (B8/R10 invariant — NOT cost basis).
+  5. `daily_pnl_amount` is `null` when no quote and no broker daily P/L (not 0 — B8 invariant).
+  6. Broker-provided `daily_pnl_amount` preserved when no live quote.
+  7. `unrealized_gain_loss_amount = market_value − cost_basis`.
+  8. Profile data enriches `sector`, `country`, `logo`, `market_cap` when broker didn't supply them.
+  9. Broker-supplied `sector`/`country` are not overwritten by profile data.
+  10. Falls back to broker price + `price_source: 'broker'` when no live quote.
+  11. Quote fetch failure (timeout/error) is handled gracefully — falls back, no throw.
+  12. `quote_symbol` is used as lookup key instead of `ticker` for CDR holdings.
+
+**Decisions for future runs:**
+- `PortfolioDataContext.jsx` is now ~95 lines shorter. The remaining large functions (`buildSnapshotsFallback`, `mergeEngineRecomputation`, etc.) are candidates for further extraction but are lower priority.
+- The production call sites pass no `opts` — the defaults (`fetchValidatedPrices`, `fetchManyProfiles`) apply. The injection pattern avoids any mock complexity in tests.
+- Build passes, 0 lint errors, 441/441 tests passing (12 new from marketEnricher.test.js).

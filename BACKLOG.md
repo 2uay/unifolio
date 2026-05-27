@@ -989,7 +989,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   `'CAD'`; unknown → `null`. Keep fixtures minimal — no DOM required.
   **Files:** new `test/securityIdentity.test.js`, `src/lib/securityIdentity.js`
 
-- [ ] **Y5 — Extract `enrichHoldingsWithMarketData` from PortfolioDataContext.jsx (I14 Phase 3, architecture).**
+- [x] **Y5 — Extract `enrichHoldingsWithMarketData` from PortfolioDataContext.jsx (I14 Phase 3, architecture).**
   Following W4 (extracting `inferCanonicalCurrency`/`withAliases`) and X4 (extracting
   `normalizeTransaction`/`normalizeRealized`), the next largest untestable function in
   `PortfolioDataContext.jsx` is `enrichHoldingsWithMarketData` (~lines 448–640, ~190 lines).
