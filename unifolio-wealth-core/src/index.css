@@ -581,31 +581,68 @@ a:hover:not([class*="btn"]):not([class*="button"]) {
 /* themes keep their solid popover treatment.                        */
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
-/* Apply the see-through glass treatment to every theme. Each theme
-   provides its own --popover / --border tokens, so the same rule
-   produces a light frosted panel on light themes and a dark frosted
-   panel on dark themes — content underneath always shows through. */
+/* ──────────────────────────────────────────────────────────────────
+   Liquid Glass — applied to every dropdown / popover / select /
+   tooltip-style surface across every theme. The goal is a heavily
+   blurred, lightly tinted pane that shows what's behind it, with a
+   crisp white highlight along the top edge (a "specular") and a
+   second softer inner stroke that gives the surface a polished,
+   air-brushed depth. Tokens come from the theme so light themes
+   get a frosted-white panel and dark themes a frosted-dark panel.
+   ────────────────────────────────────────────────────────────── */
 .liquid-glass-content {
-  background-color: hsl(var(--popover) / 0.55) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
-  backdrop-filter: blur(40px) saturate(180%);
-  border: 1px solid hsl(var(--border) / 0.6) !important;
-  /* Top-edge specular highlight + soft drop = the liquid-glass look.
-     The highlight uses pure white at low alpha so it reads as light
-     reflecting off the panel on every theme. */
+  position: relative;
+  background-color: hsl(var(--popover) / 0.32) !important;
+  -webkit-backdrop-filter: blur(56px) saturate(200%) contrast(108%) brightness(1.06);
+  backdrop-filter: blur(56px) saturate(200%) contrast(108%) brightness(1.06);
+  border: 1px solid hsl(var(--border) / 0.45) !important;
+  border-radius: 14px;
+  /* Layered shadows = the airbrushed depth. */
   box-shadow:
-    inset 0 1px 0 0 hsl(0 0% 100% / 0.18),
-    inset 0 0 0 1px hsl(0 0% 100% / 0.06),
-    0 14px 40px -8px hsl(0 0% 0% / 0.35),
-    0 4px 12px -2px hsl(0 0% 0% / 0.18) !important;
+    /* top-edge specular highlight (light catching the surface) */
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.32),
+    /* inner glass stroke just inside the border for body */
+    inset 0 0 0 1px hsl(0 0% 100% / 0.05),
+    /* soft inner bottom shadow → mass + dimensionality */
+    inset 0 -1px 0 0 hsl(0 0% 0% / 0.18),
+    /* main outer drop */
+    0 24px 60px -16px hsl(0 0% 0% / 0.55),
+    /* tight outer shadow for contact with surface beneath */
+    0 6px 16px -4px hsl(0 0% 0% / 0.28) !important;
 }
 
-/* Browsers without backdrop-filter (rare on modern macOS/iOS) fall
-   back to a more opaque popover background so text stays legible. */
+/* The "sheen" overlay — a single very-faint diagonal white gradient
+   across the top half of the panel, painted via a ::before
+   pseudo-element. This is what reads as the airbrushed gloss. */
+.liquid-glass-content::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    160deg,
+    hsl(0 0% 100% / 0.10) 0%,
+    hsl(0 0% 100% / 0.04) 22%,
+    transparent 45%,
+    transparent 100%
+  );
+  /* Sit underneath content so it never blocks clicks. */
+  z-index: 0;
+}
+/* Make sure children sit above the sheen overlay. */
+.liquid-glass-content > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Fallback for browsers without backdrop-filter — go opaque so text
+   stays legible. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .liquid-glass-content {
-    background-color: hsl(var(--popover) / 0.96) !important;
+    background-color: hsl(var(--popover) / 0.94) !important;
   }
+  .liquid-glass-content::before { display: none; }
 }
 
 /* ── Large-text accessibility mode ──────────────────────────────────
