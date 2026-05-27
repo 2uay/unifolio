@@ -77,7 +77,7 @@ export function getMockNewsForTicker(ticker) {
 export async function fetchNewsForTicker(ticker, count = 8) {
   if (!ticker) return [];
   try {
-    const res = await fetch(`/api/ynews?symbol=${encodeURIComponent(ticker)}&count=${count}`);
+    const res = await fetch(`/api/yquote?kind=news&symbol=${encodeURIComponent(ticker)}&count=${count}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const items = Array.isArray(data?.items) ? data.items : [];
