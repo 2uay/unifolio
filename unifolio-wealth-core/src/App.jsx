@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
-import { BrowserRouter as Router, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Route, Routes, useLocation, Navigate } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { SidebarProvider } from '@/lib/SidebarContext';
@@ -24,25 +24,28 @@ import PageErrorBoundary from '@/components/shared/PageErrorBoundary';
 import CustomCursor from '@/components/shared/CustomCursor';
 import MfaGate from '@/components/auth/MfaGate';
 
-const Dashboard = lazy(() => import('@/pages/Dashboard'));
-const Holdings = lazy(() => import('@/pages/Holdings'));
-const Accounts = lazy(() => import('@/pages/Accounts'));
-const Performance = lazy(() => import('@/pages/Performance'));
-const Transactions = lazy(() => import('@/pages/Transactions'));
-const Insights = lazy(() => import('@/pages/Insights'));
-const Instructions = lazy(() => import('@/pages/Instructions'));
-const PrivacyAndData = lazy(() => import('@/pages/PrivacyAndData'));
-const ImportCenter = lazy(() => import('@/pages/ImportCenter'));
-const TaxReport = lazy(() => import('@/pages/TaxReport'));
-const Settings = lazy(() => import('@/pages/Settings'));
-const Profile = lazy(() => import('@/pages/Profile'));
-const ProLanding = lazy(() => import('@/pages/ProLanding'));
-const Plans = lazy(() => import('@/pages/Plans'));
-const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
-const Welcome = lazy(() => import('@/pages/Welcome'));
-const Community = lazy(() => import('@/pages/Community'));
-const Learn = lazy(() => import('@/pages/Learn'));
-const Checkout = lazy(() => import('@/pages/Checkout'));
+const Dashboard         = lazy(() => import('@/pages/Dashboard'));
+const Holdings          = lazy(() => import('@/pages/Holdings'));
+const Accounts          = lazy(() => import('@/pages/Accounts'));
+const Performance       = lazy(() => import('@/pages/Performance'));
+const Transactions      = lazy(() => import('@/pages/Transactions'));
+const Insights          = lazy(() => import('@/pages/Insights'));
+const Instructions      = lazy(() => import('@/pages/Instructions'));
+const PrivacyAndData    = lazy(() => import('@/pages/PrivacyAndData'));
+const TaxReport         = lazy(() => import('@/pages/TaxReport'));
+const TaxOptimizer      = lazy(() => import('@/pages/TaxOptimizer'));
+const HarvestCenter     = lazy(() => import('@/pages/HarvestCenter'));
+const BehavioralInsights = lazy(() => import('@/pages/BehavioralInsights'));
+const Settings          = lazy(() => import('@/pages/Settings'));
+const Profile           = lazy(() => import('@/pages/Profile'));
+const Plans             = lazy(() => import('@/pages/Plans'));
+const ResetPassword     = lazy(() => import('@/pages/ResetPassword'));
+const Welcome           = lazy(() => import('@/pages/Welcome'));
+const Community         = lazy(() => import('@/pages/Community'));
+const Learn             = lazy(() => import('@/pages/Learn'));
+const Checkout          = lazy(() => import('@/pages/Checkout'));
+const CheckoutSuccess   = lazy(() => import('@/pages/CheckoutSuccess'));
+const HouseholdAccept   = lazy(() => import('@/pages/HouseholdAccept'));
 
 const isProDomain = typeof window !== 'undefined' &&
   (window.location.hostname === 'unifolio.pro' || window.location.hostname === 'www.unifolio.pro');
@@ -60,24 +63,14 @@ const AuthenticatedApp = () => {
   // unifolio.pro shows the Plans/pricing page (or the Checkout flow when
   // the CTA was clicked) regardless of auth state.
   if (isProDomain) {
-    return (
-      <ErrorBoundary key={location.pathname}>
-        <Suspense fallback={<PageSpinner />}>
-          {location.pathname === '/checkout' ? <Checkout /> : <Plans />}
-        </Suspense>
-      </ErrorBoundary>
-    );
+    if (location.pathname === '/checkout') return <Suspense fallback={<PageSpinner />}><Checkout /></Suspense>;
+    if (location.pathname === '/checkout/success') return <Suspense fallback={<PageSpinner />}><CheckoutSuccess /></Suspense>;
+    return <Suspense fallback={<PageSpinner />}><Plans /></Suspense>;
   }
 
   // Password reset link — must be reachable without auth
   if (location.pathname === '/reset-password') {
-    return (
-      <ErrorBoundary>
-        <Suspense fallback={<PageSpinner />}>
-          <ResetPassword />
-        </Suspense>
-      </ErrorBoundary>
-    );
+    return <Suspense fallback={<PageSpinner />}><ResetPassword /></Suspense>;
   }
 
   if (isLoadingAuth) {
@@ -86,13 +79,7 @@ const AuthenticatedApp = () => {
 
   // Not authenticated and not in demo mode → show Welcome page
   if (!isAuthenticated && !isDemoMode) {
-    return (
-      <ErrorBoundary>
-        <Suspense fallback={<PageSpinner />}>
-          <Welcome />
-        </Suspense>
-      </ErrorBoundary>
-    );
+    return <Suspense fallback={<PageSpinner />}><Welcome /></Suspense>;
   }
 
   // AAL2 gate. A signed-in user with a verified TOTP factor whose session is
@@ -132,8 +119,13 @@ const AuthenticatedApp = () => {
           <Route path="/learn" element={<PageErrorBoundary><Learn /></PageErrorBoundary>} />
           <Route path="/plans" element={<PageErrorBoundary><Plans /></PageErrorBoundary>} />
           <Route path="/checkout" element={<PageErrorBoundary><Checkout /></PageErrorBoundary>} />
-          <Route path="/import" element={<PageErrorBoundary><ImportCenter /></PageErrorBoundary>} />
+          <Route path="/checkout/success" element={<PageErrorBoundary><CheckoutSuccess /></PageErrorBoundary>} />
+          <Route path="/household/accept" element={<PageErrorBoundary><HouseholdAccept /></PageErrorBoundary>} />
+          <Route path="/import" element={<Navigate to="/accounts?tab=add" replace />} />
           <Route path="/tax" element={<PageErrorBoundary><TaxReport /></PageErrorBoundary>} />
+          <Route path="/optimize" element={<PageErrorBoundary><TaxOptimizer /></PageErrorBoundary>} />
+          <Route path="/harvest" element={<PageErrorBoundary><HarvestCenter /></PageErrorBoundary>} />
+          <Route path="/behavioral" element={<PageErrorBoundary><BehavioralInsights /></PageErrorBoundary>} />
           <Route path="/settings" element={<PageErrorBoundary><Settings /></PageErrorBoundary>} />
           <Route path="/profile" element={<PageErrorBoundary><Profile /></PageErrorBoundary>} />
         </Route>

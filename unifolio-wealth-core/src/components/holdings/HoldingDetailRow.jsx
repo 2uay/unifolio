@@ -1,4 +1,4 @@
-import React, { useMemo, useState, lazy, Suspense } from 'react';
+import React, { useMemo, useState, lazy, Suspense, memo } from 'react';
 import { Pencil, Check, X as XIcon } from 'lucide-react';
 import { formatCurrency, PnlValue } from '@/components/shared/ValueDisplay';
 import { safeNumber } from '@/lib/safeNum';
@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 const StockChart = lazy(() => import('@/components/charts/StockChart'));
 import { inferQuoteSymbol } from '@/lib/stockApi';
 
-export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal, showChart = false, showLots = false }) {
+const HoldingDetailRow = memo(function HoldingDetailRow({ holding, allHoldings, portfolioTotal, showChart = false, showLots = false }) {
   const { privacyMode } = usePrivacy();
   const { convert } = useCurrency();
   const { getAccount, getInstitutionForAccount } = usePortfolioData();
@@ -495,4 +495,6 @@ export default function HoldingDetailRow({ holding, allHoldings, portfolioTotal,
       </td>
     </tr>
   );
-}
+});
+
+export default HoldingDetailRow;

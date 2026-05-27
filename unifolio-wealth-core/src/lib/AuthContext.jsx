@@ -205,11 +205,18 @@ export const AuthProvider = ({ children }) => {
           setPlan(metaPlan);
           setIsPlanLoaded(true);
         } else {
-          // Fall back to user_profiles table (legacy / future migration path)
-          supabase.from('user_profiles').select('plan').eq('user_id', session.user.id).single()
-            .then(({ data }) => { if (data?.plan) setPlan(data.plan); })
-            .catch(() => {})
-            .finally(() => setIsPlanLoaded(true));
+          // Fall back to user_profiles table (legacy / future migration path).
+          // Capture the user id so a sign-out mid-flight doesn't apply the
+          // resolved plan to whoever signs in next.
+          const expectedUserId = session.user.id;
+          supabase.from('user_profiles').select('plan').eq('user_id', expectedUserId).single()
+            .then(({ data, error }) => {
+              if (!mounted) return;
+              if (error && error.code !== 'PGRST116') console.warn('[auth] plan lookup failed:', error.message);
+              if (data?.plan) setPlan(prev => (prev === 'free' ? data.plan : prev));
+            })
+            .catch(err => { console.warn('[auth] plan fetch error:', err?.message || err); })
+            .finally(() => { if (mounted) setIsPlanLoaded(true); });
         }
       } else {
         setUser(null);

@@ -231,6 +231,7 @@ export default function Insights() {
     return rows;
   }, [fullExposure, selectedEtf, search]);
 
+<<<<<<< HEAD
   if (isLoadingPortfolio) {
     return (
       <div className="space-y-6">
@@ -265,6 +266,15 @@ export default function Insights() {
       </div>
     );
   }
+=======
+  // Hooks must be declared before any early returns — moved above the isEmptyPortfolio guard
+  const [driftBenchmark, setDriftBenchmark] = useState('spy');
+  const sectorDriftRows = useMemo(() => {
+    const weights = driftBenchmark === 'xic' ? XIC_WEIGHTS : SPY_WEIGHTS;
+    return calcSectorDrift(activeHoldings, convert, weights);
+  }, [activeHoldings, convert, driftBenchmark]);
+  const maxAbsDrift = sectorDriftRows.reduce((m, r) => Math.max(m, Math.abs(r.drift)), 0) || 1;
+>>>>>>> origin/main
 
   if (isEmptyPortfolio) {
     return (
@@ -300,6 +310,24 @@ export default function Insights() {
   const overlapCount = fullExposure.filter(r => r.hasOverlap).length;
   const concentratedCount = fullExposure.filter(r => r.totalPct > 8).length;
 
+<<<<<<< HEAD
+=======
+  // Concentration scorecard — top exposures with a risk threshold flag.
+  // Direct >=10% OR total (direct + look-through) >=15% triggers a
+  // warning; total >=8% triggers a watch. Same data as the rest of the
+  // page, just ranked and surfaced as an actionable list instead of
+  // buried in a long table.
+  const concentrationRows = fullExposure
+    .filter(r => r.totalPct >= 5)
+    .slice(0, 10)
+    .map(r => {
+      const isHigh = r.directPct >= 10 || r.totalPct >= 15;
+      const isWatch = !isHigh && r.totalPct >= 8;
+      return { ...r, severity: isHigh ? 'high' : isWatch ? 'watch' : 'ok' };
+    });
+  const highRisks = concentrationRows.filter(r => r.severity === 'high');
+
+>>>>>>> origin/main
   return (
     <div className="space-y-6">
       <PageHeader title="Insights" description="ETF X-Ray — see your true exposure once we look through every fund you hold." />

@@ -5,10 +5,12 @@ import { X, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { COLUMN_DEFINITIONS, getDefaultColumnOrder, saveColumnOrder, saveColumnOrderToSupabase } from '@/lib/columnConfig';
 import { cn } from '@/lib/utils';
+import { useToast } from '@/components/ui/use-toast';
 
 export default function ColumnCustomizeModal({ visibleColumns, onClose, onSave }) {
   const [visible, setVisible] = useState(visibleColumns || []);
   const [isDirty, setIsDirty] = useState(false);
+  const { toast } = useToast();
   // Guards against React batching two click events before onClose unmounts
   // us, which would dispatch two Supabase fire-and-forget writes for the
   // same column-order update.
@@ -51,10 +53,11 @@ export default function ColumnCustomizeModal({ visibleColumns, onClose, onSave }
   const handleSave = () => {
     if (savingRef.current) return;
     savingRef.current = true;
-    saveColumnOrder(visible);          // localStorage — instant
-    saveColumnOrderToSupabase(visible); // Supabase — async, fire-and-forget
+    saveColumnOrder(visible);
+    saveColumnOrderToSupabase(visible);
     onSave(visible);
     onClose();
+    toast({ title: 'Columns saved', description: `${visible.length} columns applied and synced.`, duration: 2500 });
   };
 
   const visibleColumnDefs = visible.map(id => COLUMN_DEFINITIONS.find(c => c.id === id)).filter(Boolean);
