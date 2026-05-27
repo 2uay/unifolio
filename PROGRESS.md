@@ -1475,3 +1475,25 @@ coverage gaps and architecture improvements.
 - `EmptyPortfolioState` remains correct on Dashboard, Holdings, and Profile — those pages were not changed.
 - Institutions.jsx still uses `EmptyPortfolioState` — that is Y6's scope.
 - Build passes, 0 lint errors, 335/335 tests passing.
+
+---
+
+### 2026-05-27 — Y2: Add ARIA roles and keyboard navigation to InsightsHub + TaxHub tab strips
+
+**Task:** Y2 — Add ARIA roles and keyboard navigation to InsightsHub + TaxHub tab strips (accessibility)
+
+**Changes:**
+- `src/pages/InsightsHub.jsx`:
+  - Added `useCallback` to the React import.
+  - Added `handleTabListKeyDown` callback: Arrow Right → next tab; Arrow Left → previous tab; Home → first tab; End → last tab; all using `navigate(tab.path)` (wraps around at edges).
+  - Tab-strip `<div>`: added `role="tablist"`, `aria-label="Insights sections"`, `onKeyDown={handleTabListKeyDown}`.
+  - Each `<button>`: added `id={`tab-${tab.id}`}`, `role="tab"`, `aria-selected={isActive}`, `aria-controls={`tabpanel-${tab.id}`}`, `tabIndex={isActive ? 0 : -1}`, and `focus-visible:ring-2 focus-visible:ring-ring` focus indicator.
+  - Icon: added `aria-hidden="true"`.
+  - Wrapped `<ActiveTab embedded />` in `<div role="tabpanel" id={`tabpanel-${active.id}`} aria-labelledby={`tab-${active.id}`} tabIndex={0} className="focus-visible:outline-none">`.
+
+- `src/pages/TaxHub.jsx`: Identical treatment with `aria-label="Tax sections"` (three tabs instead of two, same keyboard logic wraps around all three).
+
+**Decisions for future runs:**
+- Arrow key navigation wraps around both ends (Left on first tab → goes to last; Right on last → goes to first) per WAI-ARIA Tabs authoring practices.
+- `tabIndex={isActive ? 0 : -1}` on inactive tabs means only the active tab is in the Tab key sequence; Arrow keys move between tabs without leaving the tablist. This is the "activation follows focus" pattern.
+- Build passes, 0 lint errors, 335/335 tests passing.

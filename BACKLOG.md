@@ -944,7 +944,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/pages/Insights.jsx`, `src/pages/TaxReport.jsx`, `src/pages/HarvestCenter.jsx`,
   `src/pages/TaxOptimizer.jsx`, `src/pages/BehavioralInsights.jsx`
 
-- [ ] **Y2 — Add ARIA roles and keyboard navigation to InsightsHub + TaxHub tab strips (accessibility).**
+- [x] **Y2 — Add ARIA roles and keyboard navigation to InsightsHub + TaxHub tab strips (accessibility).**
   `src/pages/InsightsHub.jsx` and `src/pages/TaxHub.jsx` both render custom tab strips with
   `<button>` elements but no WAI-ARIA Tabs pattern: no `role="tablist"` on the container, no
   `role="tab"` on buttons, no `aria-selected`, no `aria-controls` pointing to the panel, and no
