@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Briefcase, Building2, TrendingUp,
   ArrowLeftRight, Lightbulb, Zap, Settings, X,
   LogOut, UserCircle, LogIn, ChevronUp, BookOpen, Shield, Receipt, Gem, Users, GraduationCap,
-  Sparkles, Scissors, Brain,
+  Sparkles, Scissors, Brain, StickyNote,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/AuthContext';
@@ -33,11 +33,18 @@ const navItems = [
   { path: '/optimize', label: 'Tax Optimizer', icon: Sparkles },
   { path: '/harvest', label: 'Loss Harvest', icon: Scissors },
   { path: '/behavioral', label: 'Behavioral', icon: Brain },
+  { path: '/notes', label: 'Notes', icon: StickyNote },
 ];
 
-const utilityNavItems = [
-  { path: '/learn', label: 'Learn', icon: GraduationCap },
+// Plans & Pricing is pinned (always visible). Everything below it
+// (Learn / Community / Instructions / Privacy & Data) is allowed to
+// scroll independently when the sidebar runs out of vertical space —
+// the main nav above stays fixed.
+const pinnedUtilityItems = [
   { path: '/plans', label: 'Plans & Pricing', icon: Gem },
+];
+const scrollableUtilityItems = [
+  { path: '/learn', label: 'Learn', icon: GraduationCap },
   { path: '/community', label: 'Community', icon: Users },
   { path: '/instructions', label: 'Import Instructions', icon: BookOpen },
   { path: '/privacy', label: 'Privacy & Data', icon: Shield },
@@ -281,8 +288,9 @@ export default function Sidebar() {
               </button>
             </div>
 
-            {/* Navigation */}
-            <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
+            {/* Primary nav — pinned, fixed. Always visible on mobile
+                drawer so the main app pages are one tap away. */}
+            <nav className="flex-shrink-0 p-3 space-y-0.5">
               {navItems.map(item => {
                 const isActive = location.pathname === item.path;
                 return (
@@ -302,18 +310,38 @@ export default function Sidebar() {
               })}
             </nav>
 
-            {/* Drawer footer */}
-            <div className="p-3 border-t border-border/30 flex-shrink-0 space-y-2">
-              {utilityNavItems.map(item => {
+            {/* Pinned Plans & Pricing — always visible. */}
+            <div className="flex-shrink-0 px-3 pb-1 space-y-0.5 border-t border-border/30 pt-2">
+              {pinnedUtilityItems.map(item => {
                 const isActive = location.pathname === item.path;
-                const isPlans = item.path === '/plans';
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    onClick={() => setMobileOpen(false)}
+                    className={cn(
+                      'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150',
+                      isActive
+                        ? 'bg-primary/10 text-primary'
+                        : 'text-primary/80 hover:text-primary hover:bg-primary/8 border border-primary/20 hover:border-primary/35',
+                    )}
+                  >
+                    <item.icon className="w-4 h-4 flex-shrink-0" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+
+            {/* Scrollable secondary nav — Learn / Community / etc. */}
+            <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-0.5">
+              {scrollableUtilityItems.map(item => {
+                const isActive = location.pathname === item.path;
                 const cls = cn(
                   'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150',
                   isActive
                     ? 'bg-primary/10 text-primary'
-                    : isPlans
-                      ? 'text-primary/80 hover:text-primary hover:bg-primary/8 border border-primary/20 hover:border-primary/35'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
                 );
                 return item.href ? (
                   <a
@@ -339,6 +367,10 @@ export default function Sidebar() {
                   </Link>
                 );
               })}
+            </nav>
+
+            {/* Drawer footer */}
+            <div className="p-3 border-t border-border/30 flex-shrink-0 space-y-2">{/* footer-start */}
               {isSample && (
                 <div className="text-[9px] px-2 py-1 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400 text-center font-medium tracking-wider uppercase">
                   Sample Data
@@ -430,8 +462,12 @@ export default function Sidebar() {
             </div>
           </div>
 
-          {/* Navigation */}
-          <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto min-h-0 overscroll-contain">
+          {/* Primary navigation — pinned (never scrolls).
+              Older revision had this scrolling and the utility tabs
+              fixed; that buried Learn/Community/Privacy under the
+              fold on short screens. Inverted so the main app pages
+              are always visible and the secondary tabs scroll. */}
+          <nav className="flex-shrink-0 p-2 space-y-0.5">
             {navItems.map(item => {
               const isActive = location.pathname === item.path;
               return (
@@ -455,19 +491,43 @@ export default function Sidebar() {
             })}
           </nav>
 
-          {/* Bottom utility area */}
-          <div className="p-3 border-t border-border/30 flex-shrink-0 flex flex-col gap-2">
-            {utilityNavItems.map(item => {
+          {/* Pinned utility item (Plans & Pricing) — stays visible
+              even when the scrollable utility list below overflows. */}
+          <div className="flex-shrink-0 px-2 pb-1 space-y-0.5 border-t border-border/30 pt-2">
+            {pinnedUtilityItems.map(item => {
               const isActive = location.pathname === item.path;
-              const isPlans = item.path === '/plans';
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  title={collapsed ? item.label : undefined}
+                  className={cn(
+                    'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200',
+                    collapsed && 'justify-center px-2',
+                    isActive
+                      ? 'bg-primary/10 text-primary'
+                      : 'text-primary/80 hover:text-primary hover:bg-primary/8 border border-primary/20 hover:border-primary/35',
+                  )}
+                >
+                  <item.icon className="w-4 h-4 flex-shrink-0" />
+                  {!collapsed && <span>{item.label}</span>}
+                </Link>
+              );
+            })}
+          </div>
+
+          {/* Scrollable utility nav — Learn / Community / Instructions
+              / Privacy & Data. Takes the remaining vertical space and
+              scrolls internally when there's not enough room. */}
+          <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-0.5">
+            {scrollableUtilityItems.map(item => {
+              const isActive = location.pathname === item.path;
               const cls = cn(
                 'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200',
                 collapsed && 'justify-center px-2',
                 isActive
                   ? 'bg-primary/10 text-primary'
-                  : isPlans
-                    ? 'text-primary/80 hover:text-primary hover:bg-primary/8 border border-primary/20 hover:border-primary/35'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
               );
               return item.href ? (
                 <a
@@ -493,6 +553,11 @@ export default function Sidebar() {
                 </Link>
               );
             })}
+          </nav>
+
+          {/* Bottom controls — fixed footer (Sample badge, demo,
+              market status, account button live below). */}
+          <div className="p-3 border-t border-border/30 flex-shrink-0 flex flex-col gap-2">{/* footer-start */}
 
             {isSample && !collapsed && (
               <div className="text-[9px] px-2 py-1 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400 text-center font-medium tracking-wider uppercase">

@@ -13,6 +13,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { useLiveData } from '@/lib/LiveDataContext';
 import { useAccentBars } from '@/lib/AccentBarsContext';
 import { useMotion } from '@/lib/MotionContext';
+import { useLargeText } from '@/lib/LargeTextContext';
 import Avatar from '@/components/shared/Avatar';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
 import { cn } from '@/lib/utils';
@@ -28,6 +29,7 @@ export default function Settings() {
   const { liveDataEnabled, setLiveDataEnabled } = useLiveData();
   const { accentBarsEnabled, toggleAccentBars } = useAccentBars();
   const { lowMotion, setLowMotion } = useMotion();
+  const { largeText, setLargeText } = useLargeText();
   const [excludedAccounts, setExcludedAccounts] = useState([]);
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [priceAlerts, setPriceAlerts] = useState(true);
@@ -146,6 +148,13 @@ export default function Settings() {
              <p className="text-xs text-muted-foreground">Turns off animations, the 3D login scene, and background motion. Recommended on older or slower machines.</p>
            </div>
            <ThemedSwitch checked={lowMotion} onCheckedChange={setLowMotion} />
+         </div>
+         <div className="flex items-center justify-between rounded-lg border border-border/50 bg-secondary/20 px-3 py-2">
+           <div>
+             <p className="text-sm font-medium">Large Text Mode</p>
+             <p className="text-xs text-muted-foreground">Accessibility mode — bumps every label, value, and number up to a comfortably readable size. Recommended if small text or tiny price numbers are hard to read.</p>
+           </div>
+           <ThemedSwitch checked={largeText} onCheckedChange={setLargeText} />
          </div>
        </div>
 

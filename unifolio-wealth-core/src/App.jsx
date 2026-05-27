@@ -11,6 +11,7 @@ import { PrivacyProvider } from '@/lib/PrivacyContext.jsx';
 import { ResearchWindowProvider } from '@/lib/ResearchWindowContext';
 import { ThemeProvider } from '@/lib/ThemeContext';
 import { MotionProvider } from '@/lib/MotionContext';
+import { LargeTextProvider } from '@/lib/LargeTextContext';
 import { LiveDataProvider } from '@/lib/LiveDataContext';
 import { SecondaryColorsProvider } from '@/lib/SecondaryColorsContext';
 import { AccentBarsProvider } from '@/lib/AccentBarsContext';
@@ -46,6 +47,7 @@ const Learn             = lazy(() => import('@/pages/Learn'));
 const Checkout          = lazy(() => import('@/pages/Checkout'));
 const CheckoutSuccess   = lazy(() => import('@/pages/CheckoutSuccess'));
 const HouseholdAccept   = lazy(() => import('@/pages/HouseholdAccept'));
+const Notes             = lazy(() => import('@/pages/Notes'));
 
 const PageLoader = () => (
   <div className="fixed inset-0 flex items-center justify-center bg-background">
@@ -93,6 +95,7 @@ const AuthenticatedApp = () => {
         <Route path="/performance" element={<Performance />} />
         <Route path="/transactions" element={<Transactions />} />
         <Route path="/insights" element={<Insights />} />
+        <Route path="/notes" element={<Notes />} />
         {/* /institutions removed — use /import for connection management */}
         <Route path="/instructions" element={<Instructions />} />
         <Route path="/privacy" element={<PrivacyAndData />} />
@@ -123,6 +126,7 @@ function App() {
   return (
     <ErrorBoundary>
       <MotionProvider>
+      <LargeTextProvider>
       <ThemeProvider>
         <SecondaryColorsProvider>
           <AccentBarsProvider>
@@ -158,6 +162,7 @@ function App() {
           </AccentBarsProvider>
         </SecondaryColorsProvider>
       </ThemeProvider>
+      </LargeTextProvider>
       </MotionProvider>
     </ErrorBoundary>
   );

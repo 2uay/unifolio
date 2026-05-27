@@ -581,26 +581,49 @@ a:hover:not([class*="btn"]):not([class*="button"]) {
 /* themes keep their solid popover treatment.                        */
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
-html[data-theme="liquidglass"] .liquid-glass-content {
-  /* See-through tint, not a solid panel — content underneath shows. */
-  background-color: hsl(0 0% 100% / 0.42) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(190%) brightness(1.05);
-  backdrop-filter: blur(40px) saturate(190%) brightness(1.05);
-  border: 1px solid hsl(0 0% 100% / 0.55) !important;
-  /* Specular highlight on the top edge + soft outer drop = the look. */
+/* Apply the see-through glass treatment to every theme. Each theme
+   provides its own --popover / --border tokens, so the same rule
+   produces a light frosted panel on light themes and a dark frosted
+   panel on dark themes — content underneath always shows through. */
+.liquid-glass-content {
+  background-color: hsl(var(--popover) / 0.55) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  backdrop-filter: blur(40px) saturate(180%);
+  border: 1px solid hsl(var(--border) / 0.6) !important;
+  /* Top-edge specular highlight + soft drop = the liquid-glass look.
+     The highlight uses pure white at low alpha so it reads as light
+     reflecting off the panel on every theme. */
   box-shadow:
-    inset 0 1px 0 0 hsl(0 0% 100% / 0.75),
-    inset 0 0 0 1px hsl(0 0% 100% / 0.15),
-    0 14px 40px -8px hsl(220 40% 16% / 0.18),
-    0 4px 12px -2px hsl(220 40% 16% / 0.08) !important;
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.18),
+    inset 0 0 0 1px hsl(0 0% 100% / 0.06),
+    0 14px 40px -8px hsl(0 0% 0% / 0.35),
+    0 4px 12px -2px hsl(0 0% 0% / 0.18) !important;
 }
 
-/* Browsers without backdrop-filter (rare on modern macOS/iOS) fall  */
-/* back to a more opaque white so text stays legible.                */
+/* Browsers without backdrop-filter (rare on modern macOS/iOS) fall
+   back to a more opaque popover background so text stays legible. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  html[data-theme="liquidglass"] .liquid-glass-content {
-    background-color: hsl(0 0% 100% / 0.92) !important;
+  .liquid-glass-content {
+    background-color: hsl(var(--popover) / 0.96) !important;
   }
+}
+
+/* ── Large-text accessibility mode ──────────────────────────────────
+   Toggled via Settings → Appearance. Scales the root font size up so
+   every Tailwind `text-xs / text-sm / text-base / text-lg` token (all
+   defined in rem) grows proportionally, plus tabular-num fields used
+   for money. Older users + low-vision users will pick this up. The
+   scale factor is intentionally moderate (1.18x) so dense tables
+   like Holdings still fit on screen. */
+html.large-text {
+  font-size: 18px; /* base is 16px → ~12.5% larger */
+}
+html.large-text body {
+  letter-spacing: 0.005em;
+}
+/* Money / number columns benefit from slightly more breathing room. */
+html.large-text .tabular-nums {
+  letter-spacing: 0.01em;
 }
 
 /* ── Low-movement mode ──────────────────────────────────────────────

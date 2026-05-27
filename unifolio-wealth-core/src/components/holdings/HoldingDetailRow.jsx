@@ -8,6 +8,7 @@ import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import { calcTrueExposure } from '@/lib/etfOverlapEngine';
 import { normalizeTicker } from '@/lib/etfHoldings';
 import { supabase } from '@/lib/supabaseClient';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import StockChart from '@/components/charts/StockChart';
 import { inferQuoteSymbol } from '@/lib/stockApi';
@@ -60,28 +61,31 @@ const HoldingDetailRow = memo(function HoldingDetailRow({ holding, allHoldings, 
       // 1) Update the holdings row directly so the new average price /
       //    cost basis are visible immediately, regardless of whether
       //    the transaction-engine recompute path runs.
-      if (holding.id) {
-        // Existing transaction-derived cost basis + the user-supplied
-        // gap basis combine into a true weighted-average ACB across the
-        // entire position. Without this blend, setting a 5-share gap
-        // basis would overwrite the avg for a 100-share position.
-        const existingQty   = safeNumber(holding.quantity, 0);
-        const existingBasis = safeNumber(holding.cost_basis, 0);
-        const newQty   = existingQty + qty;
-        const newBasis = existingBasis + totalCash;
-        const newAvg   = newQty > 0 ? newBasis / newQty : price;
-
-        const { error: updErr } = await supabase
-          .from('holdings')
-          .update({
-            cost_basis: newBasis,
-            average_price: newAvg,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', holding.id)
-          .eq('user_id', user.id);
-        if (updErr) throw updErr;
+      //
+      // The GAP scenario: the broker reports `holding.quantity` shares
+      // but only `existingBasis / something` are backed by transactions.
+      // The user is filling in the MISSING basis for `qty` shares — the
+      // total position quantity does NOT change. We add the entered
+      // total to the existing tracked basis, then divide by the broker
+      // quantity to get a true weighted ACB for the whole position.
+      if (!holding.id) {
+        throw new Error('This holding has no database row — re-import the position first.');
       }
+      const brokerQty     = safeNumber(holding.quantity, 0);
+      const existingBasis = safeNumber(holding.cost_basis, 0);
+      const newBasis = existingBasis + totalCash;
+      const newAvg   = brokerQty > 0 ? newBasis / brokerQty : price;
+
+      const { error: updErr } = await supabase
+        .from('holdings')
+        .update({
+          cost_basis: newBasis,
+          average_price: newAvg,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', holding.id)
+        .eq('user_id', user.id);
+      if (updErr) throw updErr;
 
       // 2) Insert a synthetic Transfer In transaction so the change is
       //    auditable in /transactions and re-imports replay correctly.
@@ -119,9 +123,12 @@ const HoldingDetailRow = memo(function HoldingDetailRow({ holding, allHoldings, 
 
       window.dispatchEvent(new CustomEvent('unifolio:portfolio-imported'));
       setEditingBasis(false);
+      toast.success(`Cost basis set: ${qty} sh @ ${price.toFixed(2)} ${holding.currency || 'USD'}`, {
+        description: `New average: ${newAvg.toFixed(2)} ${holding.currency || 'USD'}`,
+      });
     } catch (err) {
       console.error('[HoldingDetailRow] manual basis save failed:', err);
-      alert(err?.message || 'Could not save manual cost basis.');
+      toast.error('Could not save cost basis', { description: err?.message || 'Unknown error' });
     } finally {
       setSavingBasis(false);
     }

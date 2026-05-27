@@ -171,11 +171,23 @@ function buildRealizedTickerGroups(rows, { convert, displayCurrency } = {}) {
     const weightedAvgBuy = group.quantity > 0
       ? safeDivide(group.total_cost_basis, group.quantity)
       : safeNumber(group.average_buy_price);
+    const weightedAvgSell = group.quantity > 0
+      ? safeDivide(group.total_sale_value, group.quantity)
+      : safeNumber(group.average_sell_price);
+    const totalHoldingDays = group._realizedInstances.reduce((sum, row) => {
+      const d = safeNumber(row.holding_period_days);
+      return sum + d * safeNumber(row.quantity);
+    }, 0);
+    const weightedHoldingDays = group.quantity > 0
+      ? Math.round(totalHoldingDays / group.quantity)
+      : null;
     return {
       ...group,
       close_date: latest,
       open_date: earliest,
       average_buy_price: weightedAvgBuy,
+      average_sell_price: weightedAvgSell,
+      holding_period_days: weightedHoldingDays,
       realized_gain_loss_percent: safeDivide(group.realized_gain_loss_amount, group.total_cost_basis) * 100,
       _dateLabel: dates.length > 1 ? `${formatMMDDYYYY(earliest)} - ${formatMMDDYYYY(latest)}` : formatMMDDYYYY(latest),
       _instanceCount: group._realizedInstances.length,
@@ -886,6 +898,100 @@ export default function Holdings() {
     return `${labels[source] || source} · ${statusLabels[status] || status}`;
   };
 
+  // Unified cell renderer for realized-position rows. Returns the
+  // appropriate cell content for every column id, mapping realized
+  // fields (average_buy_price, total_sale_value, holding_period_days)
+  // onto the same columns the active-holdings rows use so a user
+  // scanning down a column reads the same metric on every row.
+  const renderRealizedCell = (r, colId, opts = {}) => {
+    const { nested = false, expanded = false, hasInstances = false } = opts;
+    const acc = getAccount(r.account_id);
+    const inst = getInstitutionForAccount(r.account_id);
+    const acctType = acc?.account_type ?? acc?.type;
+    // r.currency is already the display currency when buildRealizedTickerGroups
+    // converted up-front; otherwise we still need to convert through.
+    const alreadyConverted = r._isInDisplayCurrency;
+    const c = (v) => alreadyConverted ? safeNumber(v) : convert(safeNumber(v), r.currency || 'USD');
+    const fmt = (v) => privacyMode ? PM : formatCurrency(c(v));
+
+    switch (colId) {
+      case 'ticker':
+        return (
+          <div className="flex items-center gap-1.5">
+            {nested && <span className="text-muted-foreground/50 text-[10px]">↳</span>}
+            {hasInstances && (
+              <span className={cn('text-[10px] text-muted-foreground/60 transition-transform', expanded && 'rotate-90')}>▶</span>
+            )}
+            <span className="font-mono font-bold">{r.ticker}</span>
+            {r._instanceCount > 1 && (
+              <span className="text-[8px] px-1 py-0.5 rounded bg-muted text-muted-foreground font-medium" title={`Aggregate of ${r._instanceCount} sells`}>×{r._instanceCount}</span>
+            )}
+            <span className="text-[9px] px-1 py-0.5 rounded bg-amber-500/10 text-amber-400/80 font-medium uppercase tracking-wider">Closed</span>
+          </div>
+        );
+      case 'company':
+        return (
+          <div className="truncate max-w-[260px]">
+            <span>{r.name}</span>
+            <span className="ml-2 font-mono text-[10px] text-muted-foreground/70">{r._dateLabel}</span>
+          </div>
+        );
+      case 'price':
+        // "Last price" for a closed position is the avg sell price — the
+        // last price at which this position transacted.
+        return <span className="font-mono tabular-nums text-right">{privacyMode ? PM : c(r.average_sell_price).toFixed(2)}</span>;
+      case 'quantity':
+        return <span className="font-mono tabular-nums text-right">{r.quantity}</span>;
+      case 'avgPrice':
+        return <span className="font-mono tabular-nums text-right">{privacyMode ? PM : c(r.average_buy_price).toFixed(2)}</span>;
+      case 'costBasis':
+        return <span className="font-mono tabular-nums text-right">{fmt(r.total_cost_basis)}</span>;
+      case 'marketValue':
+      case 'nativeMarketValue':
+        return <span className="font-mono tabular-nums text-right" title="Total sale proceeds">{fmt(r.total_sale_value)}</span>;
+      case 'realizedGain':
+        return <PnlValue value={c(r.realized_gain_loss_amount)} className="text-xs" />;
+      case 'unrealizedGain':
+        // For a closed position the "unrealized" column reads the realized
+        // gain instead — so the column stays informative.
+        return <PnlValue value={c(r.realized_gain_loss_amount)} className="text-xs" />;
+      case 'unrealizedGainPct':
+        return <PnlValue value={safeNumber(r.realized_gain_loss_percent)} isCurrency={false} className="text-xs" />;
+      case 'dailyPnl':
+      case 'dailyPnlPct':
+        // Closed positions don't have daily P&L — leave blank.
+        return <span className="text-muted-foreground/40">—</span>;
+      case 'pctPortfolio':
+      case 'pctAccount':
+      case 'pctAssetClass':
+        // Closed positions aren't part of the portfolio composition.
+        return <span className="text-muted-foreground/40">—</span>;
+      case 'account':
+      case 'accountType':
+        return <span className="text-[10px] px-1.5 py-0.5 rounded bg-secondary border border-border/40 text-foreground/70 font-medium whitespace-nowrap">{acctType || '—'}</span>;
+      case 'institution':
+        return inst
+          ? <InstitutionLogo institution={inst} name={inst?.name} size="xs" />
+          : <span className="text-muted-foreground/40">—</span>;
+      case 'assetClass':
+        return <span className="text-xs text-muted-foreground">{r.asset_class || '—'}</span>;
+      case 'sector':
+        return <span className="text-xs text-muted-foreground">{r.sector || '—'}</span>;
+      case 'country':
+        return <span className="text-xs text-muted-foreground">{r.country || '—'}</span>;
+      case 'exchange':
+        return <span className="text-xs text-muted-foreground">{r.exchange || '—'}</span>;
+      case 'currency':
+        return <span className="font-mono text-xs">{alreadyConverted ? displayCurrency : (r.currency || 'USD')}</span>;
+      case 'realizedGainContrib':
+        return <PnlValue value={safeNumber(r._realizedGainContribution ?? 0)} isCurrency={false} className="text-xs" />;
+      case 'trend':
+        return <span className="text-muted-foreground/40">—</span>;
+      default:
+        return <span className="text-muted-foreground/40">—</span>;
+    }
+  };
+
   const renderColumnValue = (h, colId, acc, inst, nativeCurrency, convertedMarketValue, convertedAcctTotal, unrealizedAmt, unrealizedPct, dailyPct, sparkArr, lp, changePct, changeAmt) => {
     const acctType = acc?.account_type ?? acc?.type;
     const pctOfNav = safeDivide(convertedMarketValue, convertedPortfolioTotal) * 100;
@@ -1368,62 +1474,53 @@ export default function Holdings() {
                         }, 'realized')
                       : { bgStyle: {}, label: '' };
 
-                    // Flattened — no more click-to-expand dropdown. Every
-                    // value lives in the same column position as the open-
-                    // position row above it so the user can scan Realized
-                    // Gain % / Cost Basis / etc. straight down the column
-                    // across both open + closed records.
+                    // Every column is filled inline via renderRealizedCell
+                    // so the user reads every metric without expanding. When
+                    // the realized position aggregates multiple sells (or
+                    // showLots is on with >1 instance), the row becomes
+                    // clickable to reveal each underlying sell instance as
+                    // a child row.
+                    const hasInstances = r._instanceCount > 1 || (lotsInRows && r._realizedInstances?.length > 0);
+                    const rKey = `realized-${r.id}`;
+                    const rExpanded = isRealizedExpanded(rKey);
                     rows.push(
                       <tr
                         key={r.id}
                         style={realizHeatmapStyle.bgStyle}
-                        className="border-b border-border/30 opacity-75 hover:opacity-95 transition-opacity bg-secondary/5"
-                        title={`${r._instanceCount} realized instance${r._instanceCount === 1 ? '' : 's'} · ${r._dateLabel}`}
+                        className={cn(
+                          'border-b border-border/30 opacity-90 hover:opacity-100 transition-opacity bg-secondary/5',
+                          hasInstances && 'cursor-pointer',
+                        )}
+                        onClick={hasInstances ? () => toggleRealizedExpanded(rKey) : undefined}
+                        title={`${r._instanceCount} realized instance${r._instanceCount === 1 ? '' : 's'} · ${r._dateLabel}${hasInstances ? ' · click to expand' : ''}`}
                       >
-                        {visibleColumns.map(colId => (
-                          <td key={`${r.id}-${colId}`} className="px-2 sm:px-3 py-1.5 sm:py-2 pl-6 sm:pl-8 text-muted-foreground text-xs">
-                            {colId === 'ticker' ? (
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-muted-foreground/50 text-[10px]">↳</span>
-                                <span className="font-mono font-bold">{r.ticker}</span>
-                                {r._instanceCount > 1 && (
-                                  <span className="text-[8px] px-1 py-0.5 rounded bg-muted text-muted-foreground font-medium" title={`Aggregate of ${r._instanceCount} sells`}>x{r._instanceCount}</span>
-                                )}
-                              </div>
-                            ) : colId === 'company' ? (
-                              <div className="truncate max-w-[220px]">
-                                <span>{r.name}</span>
-                                <span className="ml-2 font-mono text-[10px] text-muted-foreground/70">{r._dateLabel}</span>
-                              </div>
-                            ) : colId === 'realizedGain' ? (
-                              <PnlValue value={r.realized_gain_loss_amount} className="text-xs" />
-                            ) : colId === 'marketValue' || colId === 'nativeMarketValue' ? (
-                              <span className="font-mono tabular-nums text-right">{privacyMode ? PM : formatCurrency(r.total_sale_value)}</span>
-                            ) : colId === 'costBasis' ? (
-                              <span className="font-mono tabular-nums text-right">{privacyMode ? PM : formatCurrency(r.total_cost_basis)}</span>
-                            ) : colId === 'avgPrice' ? (
-                              <span className="font-mono tabular-nums text-right">{privacyMode ? PM : safeNumber(r.average_buy_price).toFixed(2)}</span>
-                            ) : colId === 'quantity' ? (
-                              <span className="font-mono tabular-nums text-right">{r.quantity}</span>
-                            ) : colId === 'account' || colId === 'accountType' ? (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-secondary border border-border/40 text-foreground/70 font-medium">{rAccType}</span>
-                            ) : colId === 'institution' ? (
-                              <span>{rInst?.name}</span>
-                            ) : colId === 'assetClass' ? (
-                              <span>{r.asset_class}</span>
-                            ) : colId === 'sector' ? (
-                              <span>{r.sector}</span>
-                            ) : colId === 'currency' ? (
-                              <span className="font-mono">{rNativeCurrency}</span>
-                            ) : colId === 'unrealizedGainPct' ? (
-                              <PnlValue value={r.realized_gain_loss_percent} isCurrency={false} className="text-xs" />
-                            ) : (
-                              <span className="text-muted-foreground/40">—</span>
-                            )}
+                        {visibleColumns.map((colId, ci) => (
+                          <td key={`${r.id}-${colId}`} className={cn(
+                            'px-2 sm:px-3 py-1.5 sm:py-2 text-xs',
+                            ci === 0 && 'pl-6 sm:pl-8',
+                          )}>
+                            {renderRealizedCell(r, colId, { nested: true, expanded: rExpanded, hasInstances })}
                           </td>
                         ))}
                       </tr>
                     );
+                    if (rExpanded && r._realizedInstances?.length > 0) {
+                      r._realizedInstances.forEach((inst, idx) => {
+                        const instGroup = buildRealizedTickerGroups([inst], { convert, displayCurrency })[0];
+                        rows.push(
+                          <tr key={`${r.id}-inst-${idx}`} className="border-b border-border/20 bg-secondary/10 text-[11px]">
+                            {visibleColumns.map((colId, ci) => (
+                              <td key={`${r.id}-inst-${idx}-${colId}`} className={cn(
+                                'px-2 sm:px-3 py-1 text-muted-foreground',
+                                ci === 0 && 'pl-12 sm:pl-16',
+                              )}>
+                                {renderRealizedCell(instGroup, colId, { nested: true, expanded: false, hasInstances: false })}
+                              </td>
+                            ))}
+                          </tr>
+                        );
+                      });
+                    }
                   });
 
                   return rows;
@@ -1464,60 +1561,46 @@ export default function Holdings() {
                           }, 'realized')
                         : { bgStyle: {}, label: '' };
 
-                      // Flattened — same single-row layout as the nested
-                      // realized rows above, column-aligned with the open
-                      // positions so scanning a Realized Gain % column
-                      // spans both halves of the table.
+                      // Uses the same unified cell renderer the nested
+                      // realized rows do — every column is filled inline.
+                      const hasInstances = r._instanceCount > 1 || (lotsInRows && r._realizedInstances?.length > 0);
+                      const rKey = `unmatched-${r.id}`;
+                      const rExpanded = isRealizedExpanded(rKey);
                       const rows = [
                         <tr
                           key={r.id}
                           style={realizHeatmapStyle.bgStyle}
-                          className="border-b border-border/30 opacity-80 hover:opacity-100 transition-opacity bg-secondary/5"
-                          title={`${r._instanceCount} realized instance${r._instanceCount === 1 ? '' : 's'} · ${r._dateLabel}`}
+                          className={cn(
+                            'border-b border-border/30 opacity-90 hover:opacity-100 transition-opacity bg-secondary/5',
+                            hasInstances && 'cursor-pointer',
+                          )}
+                          onClick={hasInstances ? () => toggleRealizedExpanded(rKey) : undefined}
+                          title={`${r._instanceCount} realized instance${r._instanceCount === 1 ? '' : 's'} · ${r._dateLabel}${hasInstances ? ' · click to expand' : ''}`}
                         >
                           {visibleColumns.map(colId => (
-                            <td key={`${r.id}-${colId}`} className="px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs">
-                              {colId === 'ticker' ? (
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-mono font-bold">{r.ticker}</span>
-                                  {r._instanceCount > 1 && (
-                                    <span className="text-[8px] px-1 py-0.5 rounded bg-muted text-muted-foreground font-medium" title={`Aggregate of ${r._instanceCount} sells`}>x{r._instanceCount}</span>
-                                  )}
-                                </div>
-                              ) : colId === 'company' ? (
-                                <div className="truncate max-w-[220px]">
-                                  <span>{r.name}</span>
-                                  <span className="ml-2 font-mono text-[10px] text-muted-foreground/70">{r._dateLabel}</span>
-                                </div>
-                              ) : colId === 'realizedGain' ? (
-                                <PnlValue value={r.realized_gain_loss_amount} className="text-xs" />
-                              ) : colId === 'marketValue' || colId === 'nativeMarketValue' ? (
-                                <span className="font-mono tabular-nums text-right">{privacyMode ? PM : formatCurrency(r.total_sale_value)}</span>
-                              ) : colId === 'costBasis' ? (
-                                <span className="font-mono tabular-nums text-right">{privacyMode ? PM : formatCurrency(r.total_cost_basis)}</span>
-                              ) : colId === 'avgPrice' ? (
-                                <span className="font-mono tabular-nums text-right">{privacyMode ? PM : safeNumber(r.average_buy_price).toFixed(2)}</span>
-                              ) : colId === 'quantity' ? (
-                                <span className="font-mono tabular-nums text-right">{r.quantity}</span>
-                              ) : colId === 'account' || colId === 'accountType' ? (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-secondary text-muted-foreground font-medium">{acctType}</span>
-                              ) : colId === 'institution' ? (
-                                <span>{inst?.name}</span>
-                              ) : colId === 'assetClass' ? (
-                                <span>{r.asset_class}</span>
-                              ) : colId === 'sector' ? (
-                                <span>{r.sector}</span>
-                              ) : colId === 'currency' ? (
-                                <span className="font-mono">{nativeCurrency}</span>
-                              ) : colId === 'unrealizedGainPct' ? (
-                                <PnlValue value={r.realized_gain_loss_percent} isCurrency={false} className="text-xs" />
-                              ) : (
-                                <span className="text-muted-foreground/40">—</span>
-                              )}
+                            <td key={`${r.id}-${colId}`} className="px-2 sm:px-3 py-1.5 sm:py-2 text-xs">
+                              {renderRealizedCell(r, colId, { nested: false, expanded: rExpanded, hasInstances })}
                             </td>
                           ))}
                         </tr>
                       ];
+                      if (rExpanded && r._realizedInstances?.length > 0) {
+                        r._realizedInstances.forEach((inst, idx) => {
+                          const instGroup = buildRealizedTickerGroups([inst], { convert, displayCurrency })[0];
+                          rows.push(
+                            <tr key={`${r.id}-inst-${idx}`} className="border-b border-border/20 bg-secondary/10 text-[11px]">
+                              {visibleColumns.map((colId, ci) => (
+                                <td key={`${r.id}-inst-${idx}-${colId}`} className={cn(
+                                  'px-2 sm:px-3 py-1 text-muted-foreground',
+                                  ci === 0 && 'pl-8 sm:pl-10',
+                                )}>
+                                  {renderRealizedCell(instGroup, colId, { nested: true, expanded: false, hasInstances: false })}
+                                </td>
+                              ))}
+                            </tr>
+                          );
+                        });
+                      }
 
                       return rows;
                     })}
