@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Briefcase, Building2, TrendingUp,
   ArrowLeftRight, Lightbulb, Zap, Settings, X,
   LogOut, UserCircle, LogIn, ChevronUp, BookOpen, Shield, Receipt, Gem, Users, GraduationCap,
-  Sparkles, Scissors, Brain, StickyNote,
+  StickyNote,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/AuthContext';
@@ -29,12 +29,22 @@ const navItems = [
   { path: '/performance', label: 'Performance', icon: TrendingUp },
   { path: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { path: '/insights', label: 'Insights', icon: Lightbulb },
-  { path: '/tax', label: 'Tax Report', icon: Receipt },
-  { path: '/optimize', label: 'Tax Optimizer', icon: Sparkles },
-  { path: '/harvest', label: 'Loss Harvest', icon: Scissors },
-  { path: '/behavioral', label: 'Behavioral', icon: Brain },
+  { path: '/tax', label: 'Tax', icon: Receipt },
   { path: '/notes', label: 'Notes', icon: StickyNote },
 ];
+
+// Some nav entries (Insights / Tax) front a multi-tab hub. The hub
+// owns several routes (e.g. /tax, /optimize, /harvest) and we still
+// want the parent nav item to read "active" no matter which sub-tab
+// the user is on.
+const NAV_PATH_GROUPS = {
+  '/insights': ['/insights', '/behavioral'],
+  '/tax':      ['/tax', '/optimize', '/harvest'],
+};
+function isNavActive(itemPath, currentPath) {
+  const group = NAV_PATH_GROUPS[itemPath];
+  return group ? group.includes(currentPath) : itemPath === currentPath;
+}
 
 // Plans & Pricing is pinned (always visible). Everything below it
 // (Learn / Community / Instructions / Privacy & Data) is allowed to
@@ -292,7 +302,7 @@ export default function Sidebar() {
                 drawer so the main app pages are one tap away. */}
             <nav className="flex-shrink-0 p-3 space-y-0.5">
               {navItems.map(item => {
-                const isActive = location.pathname === item.path;
+                const isActive = isNavActive(item.path, location.pathname);
                 return (
                   <Link
                     key={item.path}
@@ -469,7 +479,7 @@ export default function Sidebar() {
               are always visible and the secondary tabs scroll. */}
           <nav className="flex-shrink-0 p-2 space-y-0.5">
             {navItems.map(item => {
-              const isActive = location.pathname === item.path;
+              const isActive = isNavActive(item.path, location.pathname);
               return (
                 <Link
                   key={item.path}

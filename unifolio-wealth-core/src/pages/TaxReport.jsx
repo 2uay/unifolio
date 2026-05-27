@@ -275,7 +275,7 @@ function ACBTable({ privacyMode, holdings, transactions }) {
   );
 }
 
-export default function TaxReport() {
+export default function TaxReport({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { convert, displayCurrency } = useCurrency();
   const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio } = usePortfolioData();
@@ -346,11 +346,11 @@ export default function TaxReport() {
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
-        <PageHeader
+        {!embedded && <PageHeader
           title="Tax Report"
           description="Capital gains, dividend income, ACB tracking, and superficial loss detection."
           actions={<PageBenefitsDialog {...TAX_REPORT_BENEFITS} />}
-        />
+        />}
         <EmptyPortfolioState />
       </div>
     );
@@ -358,11 +358,11 @@ export default function TaxReport() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Tax Report"
         description="Capital gains, dividend income, ACB tracking, and superficial loss detection."
         actions={<PageBenefitsDialog {...TAX_REPORT_BENEFITS} />}
-      />
+      />}
 
       <PlainEnglish>
         Everything you need to do your Canadian taxes on this year&rsquo;s trading — the gain you owe tax on, the dividends you collected, and the loss-rebuy mistakes the CRA penalizes.

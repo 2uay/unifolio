@@ -147,7 +147,7 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
   );
 }
 
-export default function Insights() {
+export default function Insights({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { convert, displayCurrency } = useCurrency();
   const { accounts, holdings, portfolioSnapshots, isEmptyPortfolio, getAccount, getInstitutionForAccount } = usePortfolioData();
@@ -250,7 +250,7 @@ export default function Insights() {
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Insights" description="ETF X-Ray: see what you really own" />
+        {!embedded && <PageHeader title="Insights" description="ETF X-Ray: see what you really own" />}
         <EmptyPortfolioState />
       </div>
     );
@@ -276,7 +276,7 @@ export default function Insights() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Insights" description="ETF X-Ray — see your true exposure once we look through every fund you hold." />
+      {!embedded && <PageHeader title="Insights" description="ETF X-Ray — see your true exposure once we look through every fund you hold." />}
 
       <HealthScoreCard holdings={activeHoldings} accounts={accounts} totalValue={totalValue} cashTotal={cashTotal} portfolioSnapshots={portfolioSnapshots} />
 

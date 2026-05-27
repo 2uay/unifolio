@@ -30,13 +30,12 @@ const Holdings          = lazy(() => import('@/pages/Holdings'));
 const Accounts          = lazy(() => import('@/pages/Accounts'));
 const Performance       = lazy(() => import('@/pages/Performance'));
 const Transactions      = lazy(() => import('@/pages/Transactions'));
-const Insights          = lazy(() => import('@/pages/Insights'));
+// Insights, BehavioralInsights, TaxReport, TaxOptimizer, HarvestCenter
+// are now consumed by their hub wrappers (InsightsHub, TaxHub) rather
+// than being top-level routes — kept off this lazy list to avoid stale
+// unused imports.
 const Instructions      = lazy(() => import('@/pages/Instructions'));
 const PrivacyAndData    = lazy(() => import('@/pages/PrivacyAndData'));
-const TaxReport         = lazy(() => import('@/pages/TaxReport'));
-const TaxOptimizer      = lazy(() => import('@/pages/TaxOptimizer'));
-const HarvestCenter     = lazy(() => import('@/pages/HarvestCenter'));
-const BehavioralInsights = lazy(() => import('@/pages/BehavioralInsights'));
 const Settings          = lazy(() => import('@/pages/Settings'));
 const Profile           = lazy(() => import('@/pages/Profile'));
 const Plans             = lazy(() => import('@/pages/Plans'));
@@ -48,6 +47,8 @@ const Checkout          = lazy(() => import('@/pages/Checkout'));
 const CheckoutSuccess   = lazy(() => import('@/pages/CheckoutSuccess'));
 const HouseholdAccept   = lazy(() => import('@/pages/HouseholdAccept'));
 const Notes             = lazy(() => import('@/pages/Notes'));
+const InsightsHub       = lazy(() => import('@/pages/InsightsHub'));
+const TaxHub            = lazy(() => import('@/pages/TaxHub'));
 
 const PageLoader = () => (
   <div className="fixed inset-0 flex items-center justify-center bg-background">
@@ -94,7 +95,8 @@ const AuthenticatedApp = () => {
         {/* <Route path="/debts" element={<DebtsAndBalances />} /> */}
         <Route path="/performance" element={<Performance />} />
         <Route path="/transactions" element={<Transactions />} />
-        <Route path="/insights" element={<Insights />} />
+        <Route path="/insights" element={<InsightsHub />} />
+        <Route path="/behavioral" element={<InsightsHub />} />
         <Route path="/notes" element={<Notes />} />
         {/* /institutions removed — use /import for connection management */}
         <Route path="/instructions" element={<Instructions />} />
@@ -109,10 +111,9 @@ const AuthenticatedApp = () => {
             inside /accounts. Redirect with `replace` so the back button
             doesn't bounce the user into a 404. */}
         <Route path="/import" element={<Navigate to="/accounts?tab=add" replace />} />
-        <Route path="/tax" element={<TaxReport />} />
-        <Route path="/optimize" element={<TaxOptimizer />} />
-        <Route path="/harvest" element={<HarvestCenter />} />
-        <Route path="/behavioral" element={<BehavioralInsights />} />
+        <Route path="/tax" element={<TaxHub />} />
+        <Route path="/optimize" element={<TaxHub />} />
+        <Route path="/harvest" element={<TaxHub />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/profile" element={<Profile />} />
       </Route>

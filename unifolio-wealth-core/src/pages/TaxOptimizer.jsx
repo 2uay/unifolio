@@ -244,7 +244,7 @@ async function loadOptProfile(userId) {
   }
 }
 
-export default function TaxOptimizer() {
+export default function TaxOptimizer({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { user } = useAuth();
   const { accounts, transactions, holdings, isEmptyPortfolio } = usePortfolioData();
@@ -278,11 +278,11 @@ export default function TaxOptimizer() {
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
-        <PageHeader
+        {!embedded && <PageHeader
           title="Tax Optimizer"
           description="Personalized recommendations to lower your annual tax bill."
           actions={<PageBenefitsDialog {...TAX_OPTIMIZER_BENEFITS} />}
-        />
+        />}
         <EmptyPortfolioState />
       </div>
     );
@@ -292,11 +292,11 @@ export default function TaxOptimizer() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Tax Optimizer"
         description="Personalized recommendations to lower your annual tax bill. Canadian rules — asset location, loss harvesting, and contribution sequencing."
         actions={<PageBenefitsDialog {...TAX_OPTIMIZER_BENEFITS} />}
-      />
+      />}
 
       <PlainEnglish>
         The cheapest legal moves you can make to lower next year&rsquo;s tax bill — ranked by dollar impact, calibrated to your bracket.

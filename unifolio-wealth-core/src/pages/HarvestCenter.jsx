@@ -299,7 +299,7 @@ async function loadOptProfile(userId) {
   }
 }
 
-export default function HarvestCenter() {
+export default function HarvestCenter({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { user, fullName } = useAuth();
   const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio } = usePortfolioData();
@@ -346,11 +346,11 @@ export default function HarvestCenter() {
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
-        <PageHeader
+        {!embedded && <PageHeader
           title="Loss Harvest Center"
           description="Year-end tax-loss harvesting plan with superficial-loss detection and safe replacement suggestions."
           actions={<PageBenefitsDialog {...HARVEST_CENTER_BENEFITS} />}
-        />
+        />}
         <EmptyPortfolioState />
       </div>
     );
@@ -361,11 +361,11 @@ export default function HarvestCenter() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Loss Harvest Center"
         description="Year-end tax-loss harvesting plan. Detects superficial-loss conflicts across every account and suggests safe replacements using ETF underlying-overlap data."
         actions={<PageBenefitsDialog {...HARVEST_CENTER_BENEFITS} />}
-      />
+      />}
 
       <PlainEnglish>
         Selling losers on purpose to lower this year&rsquo;s tax bill — with guardrails so the CRA actually lets you keep the deduction.

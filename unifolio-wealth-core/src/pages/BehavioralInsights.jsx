@@ -478,7 +478,7 @@ function PostTradeTimingCard({ data, priceLoadState }) {
   );
 }
 
-export default function BehavioralInsights() {
+export default function BehavioralInsights({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { transactions, realizedPositions, holdings, portfolioSnapshots, isEmptyPortfolio } = usePortfolioData();
 
@@ -519,11 +519,11 @@ export default function BehavioralInsights() {
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
-        <PageHeader
+        {!embedded && <PageHeader
           title="Behavioral Insights"
           description="The patterns hidden in your own trading history."
           actions={<PageBenefitsDialog {...BEHAVIORAL_INSIGHTS_BENEFITS} />}
-        />
+        />}
         <EmptyPortfolioState />
       </div>
     );
@@ -533,11 +533,11 @@ export default function BehavioralInsights() {
   if (tradesCount < 5) {
     return (
       <div className="space-y-4">
-        <PageHeader
+        {!embedded && <PageHeader
           title="Behavioral Insights"
           description="The patterns hidden in your own trading history."
           actions={<PageBenefitsDialog {...BEHAVIORAL_INSIGHTS_BENEFITS} />}
-        />
+        />}
         <div className="rounded-xl border border-border/40 bg-card/50 px-6 py-12 text-center">
           <Sparkles className="h-6 w-6 text-muted-foreground/40 mx-auto mb-3" />
           <p className="text-sm text-foreground">Need at least 5 trades to detect patterns.</p>
@@ -554,11 +554,11 @@ export default function BehavioralInsights() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Behavioral Insights"
         description="The patterns hidden in your own trading history. Pure observation — never prescriptive."
         actions={<PageBenefitsDialog {...BEHAVIORAL_INSIGHTS_BENEFITS} />}
-      />
+      />}
 
       <PlainEnglish>
         A mirror of your own trading habits — what you actually do, not what you think you do. No advice, no judgment, just data about your own clicks.

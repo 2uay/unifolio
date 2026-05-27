@@ -2,7 +2,14 @@
 import { useState, useEffect } from "react";
 
 const TOAST_LIMIT = 20;
-const TOAST_REMOVE_DELAY = 1000000;
+// How long after dismiss() to actually remove the toast from state.
+// Just long enough for the slide-out animation — anything more and
+// stacked toasts pile up.
+const TOAST_REMOVE_DELAY = 500;
+// Default visible lifetime if a caller doesn't pass `duration`.
+// (Toasts had been ~static because the old shadcn boilerplate set
+// REMOVE_DELAY to 1,000,000 ms and never auto-dismissed at all.)
+const DEFAULT_TOAST_DURATION = 4000;
 
 const actionTypes = {
   ADD_TOAST: "ADD_TOAST",
@@ -133,6 +140,14 @@ function toast({ ...props }) {
       },
     },
   });
+
+  // Auto-dismiss after the requested lifetime (or default). Duration of 0
+  // or Infinity opts out and keeps the toast sticky for the rare case
+  // where the user has to read or act on it.
+  const lifetime = typeof props.duration === 'number' ? props.duration : DEFAULT_TOAST_DURATION;
+  if (lifetime > 0 && Number.isFinite(lifetime)) {
+    setTimeout(dismiss, lifetime);
+  }
 
   return {
     id,
