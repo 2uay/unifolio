@@ -555,6 +555,44 @@ export const calcPerformanceData = (accountIds = null, days = 365) => {
   }));
 };
 
+// ─── TIME-WEIGHTED RETURN ─────────────────────────────────────
+// Modified Dietz daily TWR. Strips deposits/withdrawals from the
+// portfolio value change so the resulting % reflects investment
+// performance only — directly comparable to S&P returns over the
+// same period.
+//
+// r_t  = (V_t − V_{t-1} − netFlow_t) / V_{t-1}
+// TWR_t = ∏(1 + r_i) − 1 for i = 1…t
+//
+// Snapshots must carry per-day `deposits` and `withdrawals` (the
+// PortfolioDataContext.buildHistoricalSnapshots already emits these).
+// Returns the snapshots augmented with `twr_pct` — 0 on day 0,
+// then cumulative TWR as a percent.
+export function computeTwrSeries(snapshots) {
+  const snaps = safeArray(snapshots);
+  if (snaps.length === 0) return [];
+
+  const result = [{ ...snaps[0], twr_pct: 0 }];
+  let cumulative = 1;
+  let prevValue = safeNumber(snaps[0]?.value, 0);
+
+  for (let i = 1; i < snaps.length; i++) {
+    const snap = snaps[i];
+    const value = safeNumber(snap.value, 0);
+    const netFlow = safeNumber(snap.deposits, 0) - safeNumber(snap.withdrawals, 0);
+
+    let dailyReturn = 0;
+    if (prevValue > 0) {
+      dailyReturn = (value - netFlow - prevValue) / prevValue;
+    }
+    cumulative *= (1 + dailyReturn);
+    result.push({ ...snap, twr_pct: (cumulative - 1) * 100 });
+    prevValue = value;
+  }
+
+  return result;
+}
+
 // ─── INSIGHTS ─────────────────────────────────────────────────
 export const getInsights = (accountIds = null) => {
   const ids = accountIds ?? getIncludedAccountIds();

@@ -13,6 +13,7 @@ import { useTheme } from '@/lib/ThemeContext';
 import { CustomLineTooltip } from '@/lib/chartTooltip';
 import { BENCHMARKS, fetchBenchmarkSeries, alignBenchmarkSeriesToDates } from '@/lib/benchmarks';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
+import { computeTwrSeries } from '@/lib/portfolioEngine';
 
 const PERIODS = ['1W', '1M', '3M', '6M', 'YTD', '1Y', 'ALL', 'Custom'];
 
@@ -202,6 +203,16 @@ export default function DashboardPortfolioChart() {
     });
   }, [baseSnapshots, activeBenchmarks, benchmarkSeries, convert, displayCurrency, viewMode]);
 
+  // Time-weighted return for the portfolio line — strips deposits/
+  // withdrawals so the % is comparable to S&P returns over the same
+  // window. Benchmarks have no cash flows so they continue to use the
+  // simple rebase below.
+  const portfolioTwrByDate = useMemo(() => {
+    if (viewMode !== 'pct') return null;
+    const twr = computeTwrSeries(baseSnapshots);
+    return Object.fromEntries(twr.map(s => [s.date, s.twr_pct]));
+  }, [baseSnapshots, viewMode]);
+
   const displayData = useMemo(() => {
     if (viewMode === 'dollar') return chartData;
     // Per-key first-non-null base + null-passthrough — see the same fix
@@ -221,6 +232,11 @@ export default function DashboardPortfolioChart() {
       const out = { date: row.date };
       Object.keys(row).forEach(k => {
         if (k === 'date') return;
+        if (k === 'portfolio') {
+          const twr = portfolioTwrByDate?.[row.date];
+          out[k] = twr == null ? null : parseFloat(twr.toFixed(3));
+          return;
+        }
         const base = baseByKey[k];
         const raw = safeNumber(row[k], null);
         if (raw == null || base == null || base === 0) { out[k] = null; return; }
@@ -228,7 +244,7 @@ export default function DashboardPortfolioChart() {
       });
       return out;
     });
-  }, [chartData, viewMode]);
+  }, [chartData, viewMode, portfolioTwrByDate]);
 
   const toggleBenchmark = (id) => {
     setActiveBenchmarks(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);

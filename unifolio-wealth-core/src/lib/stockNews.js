@@ -58,7 +58,9 @@ function seededPick(pool, ticker, count) {
   return result;
 }
 
-export function getNewsForTicker(ticker) {
+// Mock fallback — used only when the live news API fails (network error,
+// upstream down, or an obscure ticker with no Yahoo coverage).
+export function getMockNewsForTicker(ticker) {
   const specific = TICKER_NEWS[ticker] || [];
   const generic = seededPick(NEWS_POOL, ticker, Math.max(0, 5 - specific.length));
   return [...specific, ...generic].slice(0, 5).map((item, i) => ({
@@ -68,4 +70,25 @@ export function getNewsForTicker(ticker) {
     url: '#',
     id: `${ticker}-news-${i}`,
   }));
+}
+
+// Live news via /api/ynews — Yahoo Finance search endpoint. Falls back
+// to mock data if the request fails so the UI never shows a dead state.
+export async function fetchNewsForTicker(ticker, count = 8) {
+  if (!ticker) return [];
+  try {
+    const res = await fetch(`/api/ynews?symbol=${encodeURIComponent(ticker)}&count=${count}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const items = Array.isArray(data?.items) ? data.items : [];
+    if (items.length === 0) return getMockNewsForTicker(ticker);
+    return items;
+  } catch {
+    return getMockNewsForTicker(ticker);
+  }
+}
+
+// Back-compat alias — old call sites used the sync version.
+export function getNewsForTicker(ticker) {
+  return getMockNewsForTicker(ticker);
 }

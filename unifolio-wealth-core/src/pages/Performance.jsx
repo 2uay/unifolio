@@ -8,6 +8,7 @@ import { TrendingUp, BarChart3, Calendar } from 'lucide-react';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
+import { computeTwrSeries } from '@/lib/portfolioEngine';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 
 export default function Performance() {
@@ -19,7 +20,12 @@ export default function Performance() {
   const snapshots = safeArray(portfolioSnapshots);
   const startValue = safeNumber(snapshots[0]?.value, 0);
   const endValue = safeNumber(snapshots[snapshots.length - 1]?.value, 0);
-  const totalReturn = safeDivide(endValue - startValue, startValue) * 100;
+  // Time-weighted return — strips deposits/withdrawals so this is the
+  // investment-only return, directly comparable to S&P over the window.
+  const totalReturn = useMemo(() => {
+    const twr = computeTwrSeries(snapshots);
+    return safeNumber(twr[twr.length - 1]?.twr_pct, 0);
+  }, [snapshots]);
 
   // Portfolio totals converted to display currency
   const totals = useMemo(() => {
