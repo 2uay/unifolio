@@ -1303,3 +1303,20 @@ coverage gaps and architecture improvements.
 **Decisions for future runs:**
 - `PortfolioDataContext.jsx` is now ~125 lines shorter. The next phase (I14 Phase 2) would extract `normalizeTransaction` and `normalizeRealized` into the same file or a companion module, reducing the context file further.
 - Build passes, 3 pre-existing lint errors (unchanged), 277/277 tests passing.
+
+---
+
+### 2026-05-27 — W5: JSDoc for `buildHoldingsFromTransactions` and `fxRatesFromIBKRRates`
+
+**Task:** W5 — JSDoc for `buildHoldingsFromTransactions` and `fxRatesFromIBKRRates` in `transactionEngine.js` (IMPROVEMENTS I16 Phase 1, developer experience)
+
+**Root cause:** Both functions had minimal or absent documentation. `buildHoldingsFromTransactions` had param descriptions but a one-line `@returns` — a caller reading only the JSDoc had no idea what fields the returned holding objects contained. `fxRatesFromIBKRRates` had only a one-sentence description with no `@param` or `@returns` tags.
+
+**Changes:**
+- `src/lib/transactionEngine.js`:
+  - `buildHoldingsFromTransactions` (line 123): Expanded the existing `@param {Object} options` block to document each of the 5 named destructured fields with their types, shapes, and defaults. Expanded `@returns` from `{Array}` to a full `{Array<{...}>}` listing all 29 computed output fields (ticker, display_ticker, underlying_ticker, security_key, account_id, currency, listing_currency, quantity, average_price, avg_price, avg_price_clean, cost_basis, cost_basis_base, market_value, market_value_base, current_price, unrealized_gain_loss_amount, unrealized_gain_loss_percent, realized_gain_loss_amount, dividends_native, dividends_base, fees, standalone_fees, total_return, total_return_base, total_return_pct, lots, transactions, _engine_computed, _as_of). Documents that closed positions are omitted.
+  - `fxRatesFromIBKRRates` (line ~395): Added `@param {Array<{...}>} rateRows` documenting the IBKR RATE row shape (FromCurrency/from, ToCurrency/to, Rate/rate, Date/date) with a note that invalid rows are silently skipped. Added `@returns {Object.<string, Object.<string, number>>}` with a concrete example of the output shape.
+
+**Decisions for future runs:**
+- No behavior change — documentation only.
+- Build passes, 3 pre-existing lint errors (unchanged), 277/277 tests passing.

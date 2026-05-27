@@ -831,7 +831,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** new `src/lib/holdingsNormalizer.js`, `src/lib/PortfolioDataContext.jsx` (import
   substitution), new `test/holdingsNormalizer.test.js`
 
-- [ ] **W5 — JSDoc for `buildHoldingsFromTransactions` and `fxRatesFromIBKRRates` in `transactionEngine.js` (IMPROVEMENTS I16 Phase 1, developer experience).**
+- [x] **W5 — JSDoc for `buildHoldingsFromTransactions` and `fxRatesFromIBKRRates` in `transactionEngine.js` (IMPROVEMENTS I16 Phase 1, developer experience).**
   `buildHoldingsFromTransactions` (line 134) accepts an `options` object with ~12 named fields —
   `transactions`, `holdings`, `accounts`, `fxRates`, `livePrices`, etc. — and returns an array
   of holding objects each with ~25 computed fields. Neither the input shape nor the output shape

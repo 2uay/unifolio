@@ -124,12 +124,54 @@ function priceFor(historicalPrices, ticker, date) {
  * Build the canonical Holdings table from raw transactions.
  *
  * @param {Object}   options
- * @param {Array}    options.transactions   Flat array of normalized txn rows.
- * @param {Object}   [options.fxRates]      `{ [date]: { 'CAD->USD': rate } }`. Optional.
- * @param {Object}   [options.historicalPrices] `{ [ticker]: { [date]: close } }`. Optional.
- * @param {String}   [options.asOf]         Snapshot date `YYYY-MM-DD`. Defaults to today.
- * @param {String}   [options.baseCurrency] Currency for cross-account totals. Defaults to 'USD'.
- * @returns {Array}  One row per (account, security) with quantity > 0.
+ * @param {Array}    options.transactions      Flat array of normalized transaction rows. Each row
+ *   must have: `ticker` (or `display_ticker`), `account_id`, `transaction_type` (or `type`),
+ *   `quantity` (or `qty`), `price` (or `unit_price`), `total_amount` (or `net_cash_amount`),
+ *   `date` (or `transaction_date`), `currency`, and optionally `fees`/`commission`.
+ * @param {Object}   [options.fxRates]         Historical FX rates keyed by date then pair,
+ *   e.g. `{ '2024-01-15': { 'CAD->USD': 0.74 } }`. Used to convert each lot to base currency at
+ *   the transaction date. Falls back to 1:1 when the rate is absent.
+ * @param {Object}   [options.historicalPrices] End-of-day close prices keyed by ticker then date,
+ *   e.g. `{ AAPL: { '2024-01-15': 182.5 } }`. When present, `market_value` is computed from the
+ *   `asOf` close price; otherwise falls back to `avg_price`.
+ * @param {String}   [options.asOf]            Snapshot date `YYYY-MM-DD`. Holdings are computed
+ *   as of this date (lots purchased after it are excluded). Defaults to today.
+ * @param {String}   [options.baseCurrency]    Base currency for `*_base` fields and
+ *   `total_return_pct`. Defaults to `'USD'`.
+ *
+ * @returns {Array<{
+ *   ticker: string,
+ *   display_ticker: string,
+ *   underlying_ticker: string,
+ *   security_key: string,
+ *   account_id: string,
+ *   currency: string,
+ *   listing_currency: string,
+ *   quantity: number,
+ *   average_price: number,
+ *   avg_price: number,
+ *   avg_price_clean: number,
+ *   cost_basis: number,
+ *   cost_basis_base: number,
+ *   market_value: number,
+ *   market_value_base: number,
+ *   current_price: number,
+ *   unrealized_gain_loss_amount: number,
+ *   unrealized_gain_loss_percent: number,
+ *   realized_gain_loss_amount: number,
+ *   dividends_native: number,
+ *   dividends_base: number,
+ *   fees: number,
+ *   standalone_fees: number,
+ *   total_return: number,
+ *   total_return_base: number,
+ *   total_return_pct: number,
+ *   lots: Array,
+ *   transactions: Array,
+ *   _engine_computed: true,
+ *   _as_of: string,
+ * }>} One holding row per (account × security) with quantity > 0 after FIFO lot consumption.
+ *   Closed positions (quantity ≤ 0) are omitted.
  */
 export function buildHoldingsFromTransactions({
   transactions = [],
@@ -365,8 +407,28 @@ export function buildHoldingsFromTransactions({
 }
 
 /**
- * Convenience: turn IBKR's RATE section rows into the `fxRates` shape the
- * engine consumes. RATE rows look like `{ FromCurrency, ToCurrency, Rate, Date }`.
+ * Convert IBKR RATE section rows into the `fxRates` map consumed by `buildHoldingsFromTransactions`.
+ *
+ * IBKR Flex XML / Activity reports contain a RATE section where each row looks like:
+ * `{ FromCurrency: 'CAD', ToCurrency: 'USD', Rate: 0.74, Date: '2024-01-15' }`.
+ * This function normalises those rows into the two-level map the engine expects, and
+ * automatically inserts the inverse rate so callers never need to compute `1/rate` themselves.
+ *
+ * @param {Array<{
+ *   FromCurrency?: string,
+ *   from?: string,
+ *   ToCurrency?: string,
+ *   to?: string,
+ *   Rate?: number,
+ *   rate?: number,
+ *   Date?: string,
+ *   date?: string,
+ * }>} rateRows  Raw RATE rows from an IBKR Flex or Activity CSV export.
+ *   Rows with a missing date, currency, or non-finite rate are silently skipped.
+ *
+ * @returns {Object.<string, Object.<string, number>>} FX rate map keyed first by
+ *   `YYYY-MM-DD` date, then by currency-pair string `'FROM->TO'`.
+ *   Example: `{ '2024-01-15': { 'CAD->USD': 0.74, 'USD->CAD': 1.3514 } }`.
  */
 export function fxRatesFromIBKRRates(rateRows = []) {
   const out = {};
