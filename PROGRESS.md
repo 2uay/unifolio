@@ -1821,3 +1821,33 @@ identified remaining security and architecture gaps.
 - `rowsOmitted` flows through `composeParsedImports` automatically (it spreads `{ ...parsed }`), so no changes to `composeParsedImports` were needed.
 - The IBKR sectioned path is covered by the 20 MB file size gate; adding a row cap inside `parseIBKRSectionedReport` is a separate concern.
 - Build passes, 0 lint errors, 518/518 tests passing (no new tests — guards are silent no-ops for real broker data).
+
+---
+
+### 2026-05-28 — AA4: Extract column-config state into `useHoldingsColumns` hook
+
+**Task:** AA4 — Extract column-config state into a `useHoldingsColumns` hook (I15 Phase 2, architecture)
+
+**Root cause:** `src/pages/Holdings.jsx` held the `visibleColumns` state, a Supabase auth-state subscription effect (to load per-user column preferences on sign-in), and a `handleColumnsChange` handler (which saved to localStorage + Supabase) all inline — totalling ~18 lines of column-management logic that could not be independently tested. The only column-related logic testable in isolation was in `columnConfig.js` (the storage helpers).
+
+**Changes:**
+- `src/hooks/useHoldingsColumns.js` (new): Custom hook that owns the column-configuration state. Exports two pure helpers for unit testing — `toggleColumnIds(visibleIds, colId)` (returns new array with colId added or removed, respecting required columns) and `resetColumnIds()` (returns `getDefaultColumnOrder()`). The hook itself: `visibleColumns` state initialised from `getSavedColumnOrder`; `useEffect` subscribing to `supabase.auth.onAuthStateChange` to load per-user column preferences from Supabase on sign-in; `setColumns` (saves to localStorage + Supabase atomically); `toggleColumn` and `resetColumns` built on the pure helpers. Returns `{ columns: COLUMN_DEFINITIONS, visibleColumns, setColumns, toggleColumn, resetColumns }`.
+- `src/pages/Holdings.jsx`:
+  - Removed `getSavedColumnOrder`, `saveColumnOrder`, `saveColumnOrderToSupabase`, `loadColumnOrderFromSupabase` from the `columnConfig` import (only `COLUMN_DEFINITIONS` retained).
+  - Removed `supabase` import (only used by the column-loading effect).
+  - Replaced `const [visibleColumns, setVisibleColumns] = useState(getSavedColumnOrder())` with `const { visibleColumns, setColumns } = useHoldingsColumns()`.
+  - Removed the 11-line Supabase `auth.onAuthStateChange` effect.
+  - Removed `handleColumnsChange` function (6 lines).
+  - Updated `DraggableTableHeader` `onOrderChange` prop and `ColumnCustomizeModal` `onSave` prop from `handleColumnsChange` to `setColumns`.
+- `test/useHoldingsColumns.test.js` (new): 6 unit tests exercising `toggleColumnIds` and `resetColumnIds` directly (no React/jsdom needed):
+  1. Hides a visible non-required column (length decreases, column absent).
+  2. Adds a hidden column (length increases, column present).
+  3. Does not remove required columns (list unchanged when required colId passed).
+  4. Column order is preserved after toggle (existing order intact, new column appended).
+  5. `resetColumnIds` returns `getDefaultColumnOrder()`.
+  6. `resetColumnIds` is idempotent.
+
+**Decisions for future runs:**
+- `setVisibleColumns` is no longer directly accessible in Holdings.jsx — only `setColumns` from the hook (which also persists to localStorage + Supabase). This is the correct encapsulation; direct `setVisibleColumns` was always wrong since it skipped persistence.
+- `COLUMN_DEFINITIONS` is still imported directly in Holdings.jsx for the `DraggableTableHeader` `columns` prop (which needs the full column metadata including labels, shortLabels, etc.) — not just the visible column IDs.
+- Build passes, 0 lint errors, 524/524 tests passing (6 new).

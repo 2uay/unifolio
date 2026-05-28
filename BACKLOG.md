@@ -1139,7 +1139,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/components/transactions/CSVImportModal.jsx` (or equivalent file-selection handler),
   `src/lib/csvParser.js`
 
-- [ ] **AA4 — Extract column-config state into a `useHoldingsColumns` hook (I15 Phase 2, architecture).**
+- [x] **AA4 — Extract column-config state into a `useHoldingsColumns` hook (I15 Phase 2, architecture).**
   After Z5, `src/pages/Holdings.jsx` is still ~1,856 lines. The next extractable chunk is the
   column-configuration state: the list of visible columns, their order, per-column widths, and
   localStorage persistence via `unifolio_holdings_columns`. Extract these into a

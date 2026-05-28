@@ -61,8 +61,8 @@ import { useTheme } from '@/lib/ThemeContext';
 import HoldingDetailRow from '@/components/holdings/HoldingDetailRow';
 import DateRangeFilter from '@/components/holdings/DateRangeFilter';
 import { filterRealizedByDateRange } from '@/lib/realizedPositions';
-import { getSavedColumnOrder, saveColumnOrder, saveColumnOrderToSupabase, loadColumnOrderFromSupabase, COLUMN_DEFINITIONS } from '@/lib/columnConfig';
-import { supabase } from '@/lib/supabaseClient';
+import { COLUMN_DEFINITIONS } from '@/lib/columnConfig';
+import { useHoldingsColumns } from '@/hooks/useHoldingsColumns';
 import { stackHoldings, stackCDRGroups } from '@/lib/stackingEngine';
 import PortfolioBreakdown from '@/components/holdings/PortfolioBreakdown';
 import HeatmapModeSelector from '@/components/holdings/HeatmapModeSelector';
@@ -210,7 +210,7 @@ export default function Holdings() {
   const [showRealized, setShowRealized] = useState(false);
   const [closedOpen, setClosedOpen] = useState(true);
   const [expandedRealizedKeys, setExpandedRealizedKeys] = useState(() => new Set());
-  const [visibleColumns, setVisibleColumns] = useState(getSavedColumnOrder());
+  const { visibleColumns, setColumns } = useHoldingsColumns();
   const [heatmapEnabled, setHeatmapEnabled] = useState(() => {
     const saved = localStorage.getItem('holdings_heatmap_enabled');
     return saved !== 'false'; // Default to enabled
@@ -348,21 +348,6 @@ export default function Holdings() {
     });
   }, [registerTicker]);
 
-  // Load column order from Supabase when auth state is available
-  useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (!session?.user) return;
-      const cols = await loadColumnOrderFromSupabase(session.user.id);
-      if (cols) {
-        setVisibleColumns(cols);
-        saveColumnOrder(cols);
-      }
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-
-
   const handleHeatmapToggle = (enabled) => {
     setHeatmapEnabled(enabled);
     localStorage.setItem('holdings_heatmap_enabled', String(enabled));
@@ -372,12 +357,6 @@ export default function Holdings() {
     setHeatmapMode(newMode);
     setPreviewMode(null);
     localStorage.setItem('holdings_heatmap_mode', newMode);
-  };
-
-  const handleColumnsChange = (newColumns) => {
-    setVisibleColumns(newColumns);
-    saveColumnOrder(newColumns);
-    saveColumnOrderToSupabase(newColumns);
   };
 
   const handleStackToggle = (val) => {
@@ -1299,7 +1278,7 @@ export default function Holdings() {
                   headerClassName: `${compressTable ? 'px-1.5 py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2.5'} text-[9px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground ${['price', 'quantity', 'pctPortfolio', 'pctAccount', 'avgPrice', 'realizedGain', 'realizedGainContrib', 'unrealizedGainPct', 'unrealizedGain', 'dailyPnl', 'dailyPnlPct', 'marketValue', 'nativeMarketValue', 'costBasis'].includes(col.id) ? 'text-right' : 'text-left'}`
                 }))}
                 orderedColumnIds={visibleColumns}
-                onOrderChange={handleColumnsChange}
+                onOrderChange={setColumns}
                 rowClassName="border-b border-border bg-secondary/30"
                 prefixCell={{
                   className: `${compressTable ? 'px-1.5 py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2.5'} w-8`,
@@ -1751,7 +1730,7 @@ export default function Holdings() {
         <ColumnCustomizeModal
           visibleColumns={visibleColumns}
           onClose={() => setShowColumnModal(false)}
-          onSave={handleColumnsChange}
+          onSave={setColumns}
         />
       )}
     </div>
