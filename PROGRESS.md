@@ -1589,3 +1589,36 @@ coverage gaps and architecture improvements.
 - The `loadError` early-return remains unchanged (uses `PortfolioLoadErrorState` which was already correct).
 - Loading skeleton is shown before both `loadError` and `isEmptyPortfolio` — consistent with the pattern used in HarvestCenter, BehavioralInsights, TaxOptimizer, Insights, and TaxReport.
 - Build passes, 0 lint errors, 441/441 tests passing.
+
+---
+
+### 2026-05-28 — Backlog replenish (Tier 15)
+
+**Task:** Replenish pass — all Tier 14 tasks completed, 5 new tasks appended to BACKLOG.md.
+
+**Method:** Confirmed all Y1–Y6 tasks complete. Audited untested lib modules (`exportEngine.js`,
+`incomeClassifier.js`, `riskClassifier.js`, `portfolioEngine.js`'s `computeTwrSeries`) and
+identified remaining security and architecture gaps.
+
+**New tasks added (Tier 15):**
+- Z1: Unit tests for `exportEngine.js` CSV layout functions — `exportHoldingsCSV`,
+  `exportTransactionsCSV`, `exportRealizedGainsCSV` produce user-facing CSVs with zero test
+  coverage. A column order regression silently corrupts every export.
+- Z2: Unit tests for `incomeClassifier.js` + `riskClassifier.js` — pure functions with
+  deterministic tier logic (dividend/growth/speculative/hybrid + defensive/core/growth/speculative)
+  used by PortfolioBreakdown. Zero test coverage.
+- Z3: Unit tests for `computeTwrSeries` in `portfolioEngine.js` — Modified Dietz TWR drives the
+  primary performance chart on Dashboard and Performance pages. Zero test coverage on this
+  financial formula.
+- Z4: Per-IP burst rate-limiting for `/api/yquote` and `/api/chart` proxy routes — in-memory
+  Map-based counter that rejects after 120 req/min with 429 + Retry-After header.
+- Z5: Extract Holdings.jsx filter/sort state into a `useHoldingsFilter` custom hook (I15 Phase 1)
+  — ~200 lines of state declarations extracted to `src/hooks/useHoldingsFilter.js` with 4 unit
+  tests. Pure structural refactor, no behavior change.
+
+**Decisions for future runs:**
+- `listingResolver.js` (Finnhub API calls + localStorage) deferred — too many external deps for
+  unit tests; integration-test territory.
+- `portfolioEngine.js` bulk exports (calcPortfolioTotals, etc.) not targeted — they're wired to
+  `sampleData.js` constants and don't represent real user-data paths.
+- PR #39 (`[autodev] Cumulative release`) remains open as the single cumulative draft PR.
