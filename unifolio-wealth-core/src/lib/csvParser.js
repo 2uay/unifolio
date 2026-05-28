@@ -66,7 +66,8 @@ export function parseCSVText(text) {
   const rows = [];
   for (const line of lines) {
     if (!line.trim()) continue;
-    rows.push(parseCSVLine(line));
+    // Truncate individual cell values to 2,000 chars to prevent degenerate regex/loop paths.
+    rows.push(parseCSVLine(line).map(cell => cell.length > 2000 ? cell.slice(0, 2000) : cell));
   }
   return rows;
 }
@@ -2129,13 +2130,22 @@ export function parseFile(text, filename) {
   }
 
   const headers = allRows[headerRowIndex];
-  const dataRows = allRows.slice(headerRowIndex + 1);
+  let dataRows = allRows.slice(headerRowIndex + 1);
+
+  // Cap at 20,000 data rows to prevent main-thread blocking on huge files.
+  // Files from all major brokers are well under this limit (typically < 5,000 rows).
+  const ROW_LIMIT = 20000;
+  let rowsOmitted = 0;
+  if (dataRows.length > ROW_LIMIT) {
+    rowsOmitted = dataRows.length - ROW_LIMIT;
+    dataRows = dataRows.slice(0, ROW_LIMIT);
+  }
 
   if (isWealthsimpleActivityReport(headers)) {
-    return parseWealthsimpleActivityReport(dataRows, headers, filename);
+    return { ...parseWealthsimpleActivityReport(dataRows, headers, filename), rowsOmitted };
   }
   if (isWealthsimpleHoldingsReport(headers)) {
-    return parseWealthsimpleHoldingsReport(dataRows, headers, filename);
+    return { ...parseWealthsimpleHoldingsReport(dataRows, headers, filename), rowsOmitted };
   }
 
   const broker = detectBroker(headers);
@@ -2149,7 +2159,7 @@ export function parseFile(text, filename) {
     ({ valid, errors, warnings } = parseRows(dataRows, headers, columnMap));
   }
 
-  return { broker, headers, rawRows: dataRows, columnMap, valid, errors, warnings: warnings || [], isHoldings, headerRowIndex };
+  return { broker, headers, rawRows: dataRows, columnMap, valid, errors, warnings: warnings || [], rowsOmitted, isHoldings, headerRowIndex };
 }
 
 // ─── BROKER DISPLAY NAMES ─────────────────────────────────────

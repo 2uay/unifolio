@@ -1803,3 +1803,21 @@ identified remaining security and architecture gaps.
 - The `cors()` signature change (`req` added as optional second param) is backwards-compatible — callers that don't pass `req` get `localhost:5173` as the default, which is safe.
 - `SAFE_ORIGINS` is duplicated across 3 files (instead of a shared `_corsHelper.js`) to keep each file self-contained — Vercel serverless imports are resolved at build time and module granularity matters.
 - Build passes, 0 lint errors, 518/518 tests passing.
+
+---
+
+### 2026-05-28 — AA3: Add file-size and row-count guard to CSV import
+
+**Task:** AA3 — Add file-size and row-count guard to CSV import (IMPROVEMENTS I03, security/robustness)
+
+**Context:** The 20 MB per-file size gate was already in place in `ImportCenter.jsx` (from I03). AA3 adds the two missing guards: row-count cap in the parser and per-cell value truncation.
+
+**Changes:**
+- `src/lib/csvParser.js` (`parseCSVText`): Added per-cell truncation to 2,000 characters immediately after `parseCSVLine`. Prevents degenerate regex/loop paths caused by a single cell containing megabytes of text. The `.map(cell => cell.length > 2000 ? cell.slice(0, 2000) : cell)` is a no-op for all real broker exports.
+- `src/lib/csvParser.js` (`parseFile`): Changed `const dataRows` to `let dataRows`. After the header row is found, added a `ROW_LIMIT = 20000` guard: if `dataRows.length > ROW_LIMIT`, the excess is counted as `rowsOmitted` and `dataRows` is sliced to 20,000 rows before any parsing. Added `rowsOmitted` to the return value (present in all paths — regular, Wealthsimple activity, Wealthsimple holdings). The IBKR sectioned path (`parseIBKRSectionedReport`) is not capped here since it processes data section-by-section; the 20 MB file size gate in `ImportCenter.jsx` is the primary guard for that path.
+- `src/pages/ImportCenter.jsx` (`MapPreviewStep`): Added `rowsOmitted` to the destructured `parsed` fields. Added an amber warning panel before the existing row-validation warnings: "Row limit reached — N rows not imported" with an explanation to split the file. Hidden when `rowsOmitted === 0` (the normal case).
+
+**Decisions for future runs:**
+- `rowsOmitted` flows through `composeParsedImports` automatically (it spreads `{ ...parsed }`), so no changes to `composeParsedImports` were needed.
+- The IBKR sectioned path is covered by the 20 MB file size gate; adding a row cap inside `parseIBKRSectionedReport` is a separate concern.
+- Build passes, 0 lint errors, 518/518 tests passing (no new tests — guards are silent no-ops for real broker data).

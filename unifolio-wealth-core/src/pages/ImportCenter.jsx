@@ -535,7 +535,7 @@ function applyAccountResolutions(parsed, resolutions) {
 
 
 function MapPreviewStep({ parsed, onUpdateMap, onNext, onBack }) {
-  const { broker, headers, columnMap, valid, errors, warnings, isHoldings, filename, isSectioned, importBundle } = parsed;
+  const { broker, headers, columnMap, valid, errors, warnings, rowsOmitted, isHoldings, filename, isSectioned, importBundle } = parsed;
   const brokerInfo = BROKER_LABELS[broker] || BROKER_LABELS.generic;
   const [previewTab, setPreviewTab] = useState('holdings');
   const sourceFiles = parsed.sourceFiles || importBundle?.sourceFiles || [];
@@ -629,6 +629,16 @@ function MapPreviewStep({ parsed, onUpdateMap, onNext, onBack }) {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {rowsOmitted > 0 && (
+        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+          <p className="text-xs font-semibold text-amber-300 mb-1">Row limit reached — {rowsOmitted.toLocaleString()} rows not imported</p>
+          <p className="text-[11px] text-amber-200/80">
+            This file has more than 20,000 data rows. Only the first 20,000 were processed.
+            Split the file into smaller segments to import the remainder.
+          </p>
         </div>
       )}
 

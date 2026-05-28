@@ -1127,7 +1127,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   comment explaining its purpose.
   **Files:** `api/plaid/_client.js`, `api/fx.js`, `api/yhistory.js`, `.env.example`
 
-- [ ] **AA3 — Add file-size and row-count guard to CSV import (IMPROVEMENTS I03, security/robustness).**
+- [x] **AA3 — Add file-size and row-count guard to CSV import (IMPROVEMENTS I03, security/robustness).**
   `src/lib/csvParser.js` `parseFile()` imposes no limits on input size. A 100 MB CSV or a file
   with 200,000 rows will block the browser main thread for seconds and potentially exhaust memory.
   Fix: (1) In the import modal (wherever `FileReader` reads the file), reject files > 20 MB with a
