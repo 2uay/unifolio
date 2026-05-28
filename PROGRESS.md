@@ -1571,3 +1571,21 @@ coverage gaps and architecture improvements.
 - `PortfolioDataContext.jsx` is now ~95 lines shorter. The remaining large functions (`buildSnapshotsFallback`, `mergeEngineRecomputation`, etc.) are candidates for further extraction but are lower priority.
 - The production call sites pass no `opts` — the defaults (`fetchValidatedPrices`, `fetchManyProfiles`) apply. The injection pattern avoids any mock complexity in tests.
 - Build passes, 0 lint errors, 441/441 tests passing (12 new from marketEnricher.test.js).
+
+---
+
+### 2026-05-28 — Y6: Institutions page loading skeleton + page-specific empty state
+
+**Task:** Y6 — Institutions page: add loading skeleton + page-specific empty state (new page, UX)
+
+**Changes:**
+- `src/pages/Institutions.jsx`:
+  - Removed `EmptyPortfolioState` import; added `Skeleton` from `@/components/ui/skeleton`, `Upload` icon, and `Link` from `react-router-dom`.
+  - Added `isLoadingPortfolio` to the `usePortfolioData()` destructure.
+  - Added a loading skeleton early-return (before `loadError` check): renders 3 institution-card-shaped skeletons in the same 3-column grid layout — each with a logo placeholder, two text lines, 3 data-row lines, and 2 action-button placeholders.
+  - Replaced `<EmptyPortfolioState />` with an inline page-specific empty state: `<Link2>` icon, "No institutions found" heading, descriptive subtitle ("Connect a brokerage via Plaid or import a CSV to see your accounts grouped by institution"), two CTAs (Import CSV → `/import`, Connect Plaid → `/import?tab=plaid`).
+
+**Decisions for future runs:**
+- The `loadError` early-return remains unchanged (uses `PortfolioLoadErrorState` which was already correct).
+- Loading skeleton is shown before both `loadError` and `isEmptyPortfolio` — consistent with the pattern used in HarvestCenter, BehavioralInsights, TaxOptimizer, Insights, and TaxReport.
+- Build passes, 0 lint errors, 441/441 tests passing.

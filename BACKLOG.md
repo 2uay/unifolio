@@ -1006,7 +1006,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** new or expanded `src/lib/holdingsNormalizer.js` (or `src/lib/marketEnricher.js`),
   `src/lib/PortfolioDataContext.jsx` (import substitution), new or appended test file
 
-- [ ] **Y6 — Institutions page: add loading skeleton + page-specific empty state (new page, UX).**
+- [x] **Y6 — Institutions page: add loading skeleton + page-specific empty state (new page, UX).**
   `src/pages/Institutions.jsx` (352 lines) was added from origin/main. It handles `loadError`
   (renders `<PortfolioLoadErrorState>`) but has no loading skeleton (`isLoadingPortfolio` is not
   destructured from `usePortfolioData()`) and uses the generic `<EmptyPortfolioState>` for the
