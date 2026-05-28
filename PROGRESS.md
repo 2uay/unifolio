@@ -1653,3 +1653,29 @@ identified remaining security and architecture gaps.
   Holdings page display view rather than the accountant-grade exports. Can be added to Z1 scope
   or as a separate task if deemed high value.
 - Build passes, 0 lint errors, 459/459 tests passing.
+
+---
+
+### 2026-05-28 — Z2: Unit tests for `incomeClassifier.js` and `riskClassifier.js`
+
+**Task:** Z2 — Unit tests for `incomeClassifier.js` and `riskClassifier.js` (correctness coverage)
+
+**Changes:**
+- `test/classifiers.test.js` (new): 36 unit tests across 2 describe blocks:
+  - `classifyIncome` (18 tests): hard ticker overrides (KO→Dividend, NVDA→Growth, GME→Speculative);
+    asset-class shortcuts (bond→Dividend, fixed income→Dividend, crypto→Speculative, cash→Hybrid);
+    sector mapping (Utilities→Dividend, Technology→Growth, Cryptocurrency→Speculative);
+    unknown ticker fallback (→Hybrid); explicit `dividend_yield` wins over ticker for yield ≥ 3
+    (Dividend), 1–3 (Hybrid), < 1 (Growth); CDR tickers (KO.NE with underlying_ticker KO → Dividend,
+    NVDA.NE → Growth); empty holding and no-argument calls both return 'Hybrid'.
+  - `classifyRisk` (18 tests): speculative ticker (GME→Speculative); asset-class shortcuts
+    (cash/money market→Defensive, crypto/cryptocurrency→Speculative, bond→Defensive); sector mapping
+    (Utilities→Defensive, Technology small-cap→Growth, Technology mega-cap≥200000→Core,
+    Cryptocurrency→Speculative, Financials→Core); market-cap fallback (mega≥200000→Core,
+    large≥50000→Core, small 2000–50000→Growth, micro<300→Speculative); CDR normalization
+    (GME.NE via underlying_ticker→Speculative); empty/no-arg fallback (→Core).
+
+**Decisions for future runs:**
+- Both classifiers are pure functions with no I/O — no stubs needed, tests are fast and deterministic.
+- No changes to `incomeClassifier.js` or `riskClassifier.js` — all existing logic verified correct.
+- Build passes, 0 lint errors, 495/495 tests passing (36 new).

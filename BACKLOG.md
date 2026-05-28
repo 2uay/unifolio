@@ -1038,7 +1038,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   `global.Blob` (the CSV string).
   **Files:** new `test/exportEngine.test.js`, `src/lib/exportEngine.js`
 
-- [ ] **Z2 — Unit tests for `incomeClassifier.js` and `riskClassifier.js` (correctness coverage).**
+- [x] **Z2 — Unit tests for `incomeClassifier.js` and `riskClassifier.js` (correctness coverage).**
   `src/lib/incomeClassifier.js` (`classifyIncome`) and `src/lib/riskClassifier.js`
   (`classifyRisk`) are both pure functions with deterministic logic (ticker overrides, asset-class
   shortcuts, sector mapping, market-cap fallback) used by `PortfolioBreakdown` to bucket holdings
