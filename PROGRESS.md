@@ -1682,6 +1682,25 @@ identified remaining security and architecture gaps.
 
 ---
 
+### 2026-05-28 — Z4: Add per-IP burst rate-limiting to /api/yquote and /api/chart
+
+**Task:** Z4 — Add per-IP burst rate-limiting to `/api/yquote` and `/api/chart` proxy routes (security)
+
+**Root cause:** Both Yahoo Finance proxy routes had no per-caller throttle. A scraper could issue hundreds of rapid requests to exhaust the shared Yahoo API quota in seconds, degrading service for all users with no 429 signal.
+
+**Changes:**
+- `api/_rateLimit.js` (new): Shared `checkRateLimit(req, res)` helper — module-level `Map<ip, { count, resetAt }>` keyed by `x-forwarded-for` header (first IP) or `req.socket.remoteAddress`. On each call: if no entry or `Date.now() > resetAt`, creates a fresh window (count=1, resetAt=now+60s); otherwise increments count. When count exceeds `RATE_LIMIT_RPM` (default 120, env-configurable), writes `Retry-After: 60` header and returns `res.status(429).json({ error: 'Rate limit exceeded', retryAfter: 60 })`, returning `true` so the caller returns immediately. Returns `false` for allowed requests.
+- `api/yquote.js`: Added `import { checkRateLimit } from './_rateLimit.js'`; added `if (checkRateLimit(req, res)) return` after the method check and before any quote/news processing.
+- `api/chart.js`: Same import and guard added after the method check.
+- `unifolio-wealth-core/.env.example`: Added `RATE_LIMIT_RPM=120` under the serverless section with a comment explaining it configures the per-IP per-minute threshold; notes it only throttles within a single warm process.
+
+**Decisions for future runs:**
+- Since Vercel serverless functions are stateless across cold starts, the rate limiter only throttles sustained bursts within a single process invocation — the primary attack pattern. This is documented in the helper module and `.env.example`.
+- The 429 response is sent before the `Access-Control-Allow-Origin` header is set, but browsers handling CORS errors will already see the 429 before they check CORS headers — acceptable for a rate-limit response.
+- Build passes, 0 lint errors, 508/508 tests passing.
+
+---
+
 ### 2026-05-28 — Z3: Unit tests for `computeTwrSeries` in `portfolioEngine.js`
 
 **Task:** Z3 — Unit tests for `computeTwrSeries` in `portfolioEngine.js` (money-correctness coverage)

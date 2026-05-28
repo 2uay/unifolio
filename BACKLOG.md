@@ -1072,7 +1072,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** new `test/portfolioEngine.test.js`, `src/lib/portfolioEngine.js` (read to confirm
   the `computeTwrSeries` export and import path)
 
-- [ ] **Z4 — Add per-IP burst rate-limiting to /api/yquote and /api/chart proxy routes (security).**
+- [x] **Z4 — Add per-IP burst rate-limiting to /api/yquote and /api/chart proxy routes (security).**
   `api/yquote.js` and `api/chart.js` proxy Yahoo Finance with no per-caller throttle. A single
   scraper can exhaust the shared Yahoo API quota in seconds by issuing hundreds of rapid requests.
   Fix: add a module-level in-memory rate-limiter (a `Map<ip, { count, resetAt }>`) that rejects

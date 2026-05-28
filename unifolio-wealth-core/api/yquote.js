@@ -7,6 +7,8 @@
  *   kind=news&symbol=AAPL — fetch news headlines for a ticker
  */
 
+import { checkRateLimit } from './_rateLimit.js';
+
 // A ticker symbol: letters, digits, dot, dash, caret, equals (FX/index forms).
 // Symbols are comma-separated; cap the count and overall length to keep the
 // upstream URL bounded and reject obviously malformed input.
@@ -61,6 +63,8 @@ export default async function handler(req, res) {
     res.setHeader('Allow', 'GET, HEAD');
     return res.status(405).json({ error: 'Method not allowed' });
   }
+
+  if (checkRateLimit(req, res)) return;
 
   res.setHeader('Access-Control-Allow-Origin', allowOrigin);
 

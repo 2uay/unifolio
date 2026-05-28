@@ -8,6 +8,8 @@
  *   range    — time window: 1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, max
  */
 
+import { checkRateLimit } from './_rateLimit.js';
+
 // A ticker symbol: letters, digits, dot, dash, caret, equals (FX/index forms).
 const TICKER_RE = /^[A-Za-z0-9.\-^=]{1,20}$/;
 // Yahoo only accepts a fixed set of interval / range tokens — allowlist them so
@@ -29,6 +31,8 @@ export default async function handler(req, res) {
     res.setHeader('Allow', 'GET, HEAD');
     return res.status(405).json({ error: 'Method not allowed' });
   }
+
+  if (checkRateLimit(req, res)) return;
 
   const rawTicker = req.query?.ticker;
   const ticker = Array.isArray(rawTicker) ? rawTicker[0] : rawTicker;
