@@ -1102,3 +1102,75 @@ This is the queue the `/next-task` command works through. Run it on a loop
   No behavior change — pure structural refactor. Build must pass.
   **Files:** new `src/hooks/useHoldingsFilter.js`, `src/pages/Holdings.jsx` (replace ~200 lines
   with hook call), new `test/useHoldingsFilter.test.js`
+
+## Tier 16 — Security, UX & Architecture (replenish batch 2026-05-28)
+
+- [ ] **AA1 — Fix stale CAD/USD fallback rate (0.7246) in TaxExportModal (IMPROVEMENTS I01, money-correctness HIGH).**
+  `src/components/transactions/TaxExportModal.jsx:57` defines `FX_CAD_USD_FALLBACK = 0.7246` — a
+  rate from 2023 that corrupts T5008 ACB calculations whenever the `CurrencyContext` hasn't loaded
+  its live rates yet (e.g., first render, slow network). The component already calls `useCurrency()`
+  and has access to `fxRates.cadToUsd`; the fallback is only reached when that field is still `null`.
+  Fix: on modal open, if `fxRates.cadToUsd` is absent, fire a one-shot fetch to `/api/fx` to
+  retrieve a fresh CAD/USD rate and store it in local state. Display an inline badge ("Rate: 0.7412
+  as of today — fetched live") so the user can see which rate is being applied. If the fetch fails,
+  keep the fallback but show a warning: "Using estimated rate 0.7246 — update manually if needed."
+  **Files:** `src/components/transactions/TaxExportModal.jsx`
+
+- [ ] **AA2 — Fix Plaid API CORS wildcard fallback (IMPROVEMENTS I02, security).**
+  `api/plaid/_client.js` sets `Access-Control-Allow-Origin: process.env.APP_ORIGIN || '*'`.
+  In any deployment where `APP_ORIGIN` is not set the API silently accepts cross-origin requests
+  from any domain, exposing Plaid link tokens and account data. Similarly, `api/fx.js` and
+  `api/yhistory.js` use a bare `'*'`. Fix: replace the `|| '*'` fallback with a safe default list
+  (`['https://unifolio.app', 'http://localhost:5173']`) that is still usable in development without
+  an env var but does not open production endpoints to all origins. Verify the Vercel `OPTIONS`
+  pre-flight handler also sends the correct header. Add `APP_ORIGIN` to `.env.example` with a
+  comment explaining its purpose.
+  **Files:** `api/plaid/_client.js`, `api/fx.js`, `api/yhistory.js`, `.env.example`
+
+- [ ] **AA3 — Add file-size and row-count guard to CSV import (IMPROVEMENTS I03, security/robustness).**
+  `src/lib/csvParser.js` `parseFile()` imposes no limits on input size. A 100 MB CSV or a file
+  with 200,000 rows will block the browser main thread for seconds and potentially exhaust memory.
+  Fix: (1) In the import modal (wherever `FileReader` reads the file), reject files > 20 MB with a
+  user-visible error before any parsing begins. (2) In `parseFile()`, after `parseCSVText()` splits
+  rows, cap processing at 20,000 rows — truncate the excess and append a warning to the returned
+  result object. (3) Truncate individual cell values to 2,000 characters to prevent degenerate
+  regex/loop paths. All three guards should be silent no-ops for any real broker export (typically
+  < 5,000 rows, well under 5 MB).
+  **Files:** `src/components/transactions/CSVImportModal.jsx` (or equivalent file-selection handler),
+  `src/lib/csvParser.js`
+
+- [ ] **AA4 — Extract column-config state into a `useHoldingsColumns` hook (I15 Phase 2, architecture).**
+  After Z5, `src/pages/Holdings.jsx` is still ~1,856 lines. The next extractable chunk is the
+  column-configuration state: the list of visible columns, their order, per-column widths, and
+  localStorage persistence via `unifolio_holdings_columns`. Extract these into a
+  `useHoldingsColumns()` custom hook in `src/hooks/useHoldingsColumns.js` that returns
+  `{ columns, setColumns, visibleColumns, toggleColumn, resetColumns }`. Replace the inline
+  column state and localStorage logic in Holdings.jsx with the hook call. Add
+  `test/useHoldingsColumns.test.js` with 3 tests: (1) `toggleColumn` hides a visible column;
+  (2) `resetColumns` restores defaults; (3) column order is preserved after toggle. Pure structural
+  refactor — no behavior change. Build must pass.
+  **Files:** new `src/hooks/useHoldingsColumns.js`, `src/pages/Holdings.jsx`,
+  new `test/useHoldingsColumns.test.js`
+
+- [ ] **AA5 — Surface live-price freshness timestamp in Holdings toolbar (IMPROVEMENTS I06, UX).**
+  Users have no way to know whether the prices shown are seconds or hours stale.
+  `LiveDataContext` already tracks when prices were last refreshed (look for `lastUpdated` or
+  `lastPriceUpdate` state). Add a small "Prices updated HH:MM" label in the Holdings table
+  toolbar (right-aligned, muted text, no new API call). Rules: (1) If last update < 1 min ago,
+  show "Prices live". (2) 1–5 min ago: "Updated HH:MM". (3) > 5 min ago: amber text, "Prices
+  may be stale (last: HH:MM)". (4) If no live data has ever loaded (pre-market / weekend),
+  show nothing — do not surface confusing "never updated" text. The timestamp should update
+  reactively whenever `LiveDataContext` pushes a new batch.
+  **Files:** `src/context/LiveDataContext.jsx` (expose timestamp if not already exported),
+  `src/pages/Holdings.jsx` (toolbar area)
+
+- [ ] **AA6 — Fix LiveDataContext price-update loop for late-registered tickers (BUG-AUDIT B3, reliability).**
+  When a ticker is added to the watch-list after the initial polling loop has started (e.g.,
+  the user imports a new holding mid-session), `LiveDataContext` never fetches a price for it
+  — the loop only iterates over the ticker list captured at startup. The holding shows stale
+  prices until the user hard-refreshes. Fix: whenever the set of tracked tickers changes
+  (detect via a `useEffect` dependency on the ticker list), immediately fetch prices for any
+  newly added tickers and add them to the live-data map. The existing polling interval should
+  then pick them up on the next cycle. No new fetch libraries needed — reuse the existing
+  `fetchQuotes` / `fetchBatch` helper already inside `LiveDataContext.jsx`.
+  **Files:** `src/context/LiveDataContext.jsx`
