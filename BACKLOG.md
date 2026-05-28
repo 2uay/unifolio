@@ -1056,7 +1056,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
     `'Core'`; (7) micro-cap market_cap < 300 → `'Speculative'`; (8) unknown → `'Core'` (fallback).
   **Files:** new `test/classifiers.test.js`, `src/lib/incomeClassifier.js`, `src/lib/riskClassifier.js`
 
-- [ ] **Z3 — Unit tests for `computeTwrSeries` in `portfolioEngine.js` (money-correctness coverage).**
+- [x] **Z3 — Unit tests for `computeTwrSeries` in `portfolioEngine.js` (money-correctness coverage).**
   `computeTwrSeries` (line 571, `portfolioEngine.js`) computes the Modified Dietz time-weighted
   return series used by `DashboardPortfolioChart` and `PortfolioChart` — the primary "portfolio
   performance over time" metric on the Dashboard and Performance pages. The formula

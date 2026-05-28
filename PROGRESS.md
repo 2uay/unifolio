@@ -1679,3 +1679,32 @@ identified remaining security and architecture gaps.
 - Both classifiers are pure functions with no I/O — no stubs needed, tests are fast and deterministic.
 - No changes to `incomeClassifier.js` or `riskClassifier.js` — all existing logic verified correct.
 - Build passes, 0 lint errors, 495/495 tests passing (36 new).
+
+---
+
+### 2026-05-28 — Z3: Unit tests for `computeTwrSeries` in `portfolioEngine.js`
+
+**Task:** Z3 — Unit tests for `computeTwrSeries` in `portfolioEngine.js` (money-correctness coverage)
+
+**Context:** `computeTwrSeries` (line 571, `portfolioEngine.js`) implements Modified Dietz TWR — the primary "portfolio performance over time" metric rendered by `DashboardPortfolioChart` and `PortfolioChart` on the Dashboard and Performance pages. The formula `dailyReturn = (value − netFlow − prevValue) / prevValue` is a financial invariant with zero prior test coverage. A bug silently corrupts the performance chart for every user.
+
+**Changes:**
+- `test/portfolioEngine.test.js` (new, 13 unit tests in `describe('computeTwrSeries')`):
+  1. Empty snapshots → `[]`.
+  2. Null/undefined input → `[]` (graceful, via `safeArray`).
+  3. Single snapshot → first entry has `twr_pct: 0` (day 0 is always 0%).
+  4. Two snapshots, 10% return (100 → 110, no flow) → `twr_pct ≈ 10.0`.
+  5. Deposit stripped — $100 deposit + $10 gain on $100 portfolio ($210 total, $100 deposit) → `twr_pct ≈ 10.0` (deposit is neutral).
+  6. Withdrawal added back — $50 withdrawal, portfolio from $100 → $45 (real −5% return) → `twr_pct ≈ −5.0`.
+  7. Three-period chain: +10%, −10%, +20% → cumulative ≈ +18.8% (1.10 × 0.90 × 1.20 = 1.188).
+  8. `prevValue = 0` → `dailyReturn = 0` (no division by zero).
+  9. `twr_pct` field present on all entries including the first.
+  10. Original snapshot fields preserved alongside `twr_pct`.
+  11. Missing `deposits`/`withdrawals` fields treated as 0 — no crash.
+  12. Negative return: 100 → 80 → `twr_pct ≈ −20.0`.
+  13. 12 flat-period chain (0% each) → `twr_pct ≈ 0` (numerical stability).
+
+**Decisions for future runs:**
+- No changes to `portfolioEngine.js` — all existing logic verified correct by the tests.
+- The function is a pure mathematical transform; no mocks or stubs needed.
+- Build passes, 0 lint errors, 508/508 tests passing (13 new).
