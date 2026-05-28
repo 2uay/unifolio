@@ -1016,3 +1016,89 @@ This is the queue the `/next-task` command works through. Run it on a loop
   found — connect a brokerage via Plaid or import a CSV to see your accounts grouped by institution."
   (with Import CTA and Connect Plaid CTA). Remove the `EmptyPortfolioState` import.
   **Files:** `src/pages/Institutions.jsx`
+
+## Tier 15 — Test Coverage, Performance & Security (replenish batch 2026-05-28)
+
+- [ ] **Z1 — Unit tests for `exportEngine.js` CSV column layout functions (correctness coverage).**
+  `src/lib/exportEngine.js` exports `exportHoldingsCSV`, `exportTransactionsCSV`, and
+  `exportRealizedGainsCSV` — functions that produce user-facing CSVs sent to accountants and
+  spreadsheets. They have zero test coverage beyond the `escapeCSV` function (already tested
+  in R5). A regression in column ordering, field mapping, or number formatting silently corrupts
+  every export. Add `test/exportEngine.test.js` covering: (1) `exportHoldingsCSV` — correct 20
+  column headers in order; a holding row maps the correct fields (ticker, quantity, avg price,
+  market value, cost basis, unrealized gain, currency, account name); null/missing account
+  produces empty string (no crash); (2) `exportTransactionsCSV` — correct 13 column headers;
+  a transaction row maps date, type, ticker, quantity, price, total_amount, fees, currency
+  correctly; (3) `exportRealizedGainsCSV` — correct 13 column headers; realized gain/loss is
+  computed as `(close_price × qty) − (avg_cost × qty)`; percentage is formatted with a `%`
+  suffix; (4) all three functions handle empty input (`[]`) without throwing.
+  Stub `global.URL.createObjectURL`, `global.Blob`, and `global.document` in the same pattern
+  used by the existing T5008 CSV escaping integration tests in `test/taxEngine.test.js`.
+  Extract and test only the CSV-building logic by capturing the first argument passed to
+  `global.Blob` (the CSV string).
+  **Files:** new `test/exportEngine.test.js`, `src/lib/exportEngine.js`
+
+- [ ] **Z2 — Unit tests for `incomeClassifier.js` and `riskClassifier.js` (correctness coverage).**
+  `src/lib/incomeClassifier.js` (`classifyIncome`) and `src/lib/riskClassifier.js`
+  (`classifyRisk`) are both pure functions with deterministic logic (ticker overrides, asset-class
+  shortcuts, sector mapping, market-cap fallback) used by `PortfolioBreakdown` to bucket holdings
+  into income-style and risk-level categories. Both have zero test coverage; a regression silently
+  corrupts the breakdown chart for every user. Add `test/classifiers.test.js` covering:
+  - `classifyIncome`: (1) hard ticker override — `KO` → `'Dividend'`; (2) hard ticker override —
+    `NVDA` → `'Growth'`; (3) speculative ticker — `GME` → `'Speculative'`; (4) asset class
+    shortcut — `{ asset_class: 'bond' }` → `'Dividend'`; (5) crypto asset class → `'Speculative'`;
+    (6) sector mapping — `{ sector: 'Utilities' }` → `'Dividend'`; (7) tech sector → `'Growth'`;
+    (8) unknown ticker + unknown sector → `'Hybrid'` (fallback); (9) explicit dividend_yield ≥ 3
+    wins over ticker overrides; (10) CDR ticker (`KO.NE`) normalizes to `KO` → `'Dividend'`.
+  - `classifyRisk`: (1) speculative hard ticker — `GME` → `'Speculative'`; (2) cash asset class
+    → `'Defensive'`; (3) crypto asset class → `'Speculative'`; (4) Utilities sector →
+    `'Defensive'`; (5) Technology sector → `'Growth'`; (6) mega-cap market_cap ≥ 200000 →
+    `'Core'`; (7) micro-cap market_cap < 300 → `'Speculative'`; (8) unknown → `'Core'` (fallback).
+  **Files:** new `test/classifiers.test.js`, `src/lib/incomeClassifier.js`, `src/lib/riskClassifier.js`
+
+- [ ] **Z3 — Unit tests for `computeTwrSeries` in `portfolioEngine.js` (money-correctness coverage).**
+  `computeTwrSeries` (line 571, `portfolioEngine.js`) computes the Modified Dietz time-weighted
+  return series used by `DashboardPortfolioChart` and `PortfolioChart` — the primary "portfolio
+  performance over time" metric on the Dashboard and Performance pages. The formula
+  `(value − netFlow − prevValue) / prevValue` is a financial invariant with zero test coverage.
+  A bug silently corrupts the performance chart for every user. Add `test/portfolioEngine.test.js`
+  covering: (1) empty snapshots → `[]`; (2) single snapshot → `[{ twr_pct: 0 }]` (day 0 is always
+  0%); (3) two snapshots, 10% return (value 110, prevValue 100, no flow) → `twr_pct ≈ 10.0`;
+  (4) deposit is stripped from the return — value 210 after a $100 deposit into a $100 portfolio
+  → `twr_pct ≈ 10.0` (same as without deposit, since the deposit is neutral); (5) TWR chains
+  correctly across 3 periods: +10%, −10%, +20% → cumulative ≈ +18.8%; (6) snapshot with
+  `prevValue = 0` → `dailyReturn = 0` (no division by zero); (7) `twr_pct` is present on all
+  returned entries including the first.
+  **Files:** new `test/portfolioEngine.test.js`, `src/lib/portfolioEngine.js` (read to confirm
+  the `computeTwrSeries` export and import path)
+
+- [ ] **Z4 — Add per-IP burst rate-limiting to /api/yquote and /api/chart proxy routes (security).**
+  `api/yquote.js` and `api/chart.js` proxy Yahoo Finance with no per-caller throttle. A single
+  scraper can exhaust the shared Yahoo API quota in seconds by issuing hundreds of rapid requests.
+  Fix: add a module-level in-memory rate-limiter (a `Map<ip, { count, resetAt }>`) that rejects
+  after 120 requests per minute from the same IP with `res.status(429).json({ error: 'Rate limit
+  exceeded', retryAfter: 60 })` and a `Retry-After: 60` response header. The IP is read from
+  `req.headers['x-forwarded-for']` (Vercel sets this) with a fallback to `req.socket.remoteAddress`.
+  The counter resets when `Date.now() > resetAt`. Since Vercel serverless functions are stateless
+  across cold starts, this rate-limiter only throttles sustained bursts within a single process
+  invocation — which is the primary attack pattern (rapid sequential requests). Add the same
+  limiter (same module-level helper function) to both files. Update `.env.example` with a comment
+  noting `RATE_LIMIT_RPM` if the threshold should be configurable (optional). No behavioral change
+  for normal callers (< 120 requests/minute).
+  **Files:** `api/yquote.js`, `api/chart.js`
+
+- [ ] **Z5 — Extract Holdings filter/sort state into a `useHoldingsFilter` custom hook (I15 Phase 1, architecture).**
+  `src/pages/Holdings.jsx` is 1,903 lines. The most extractable chunk is the filter/sort state:
+  `sortField`, `sortDir`, date filter, `searchQuery`, `showZeroPositions`, and the `filteredHoldings`
+  / `baseHoldings` / `liveUpdatedBaseHoldings` derived values that depend on them (~200 lines
+  across the first third of the component). Extract these into a `useHoldingsFilter(holdings,
+  liveHoldings)` custom hook in `src/hooks/useHoldingsFilter.js` that returns
+  `{ filteredHoldings, sortField, sortDir, setSort, searchQuery, setSearchQuery,
+  dateFilter, setDateFilter, showZeroPositions, setShowZeroPositions }`. Replace the inline
+  state declarations in `Holdings.jsx` with a single `const { ... } = useHoldingsFilter(holdings,
+  liveHoldings)` call. Add `test/useHoldingsFilter.test.js` with 4 tests: (1) search query filters
+  to matching ticker; (2) sort by `ticker` ascending sorts correctly; (3) `showZeroPositions=false`
+  excludes zero-quantity holdings; (4) date filter applied to a holding's `purchase_date` works.
+  No behavior change — pure structural refactor. Build must pass.
+  **Files:** new `src/hooks/useHoldingsFilter.js`, `src/pages/Holdings.jsx` (replace ~200 lines
+  with hook call), new `test/useHoldingsFilter.test.js`
