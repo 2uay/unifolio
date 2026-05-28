@@ -1019,7 +1019,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 15 — Test Coverage, Performance & Security (replenish batch 2026-05-28)
 
-- [ ] **Z1 — Unit tests for `exportEngine.js` CSV column layout functions (correctness coverage).**
+- [x] **Z1 — Unit tests for `exportEngine.js` CSV column layout functions (correctness coverage).**
   `src/lib/exportEngine.js` exports `exportHoldingsCSV`, `exportTransactionsCSV`, and
   `exportRealizedGainsCSV` — functions that produce user-facing CSVs sent to accountants and
   spreadsheets. They have zero test coverage beyond the `escapeCSV` function (already tested

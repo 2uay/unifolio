@@ -1622,3 +1622,34 @@ identified remaining security and architecture gaps.
 - `portfolioEngine.js` bulk exports (calcPortfolioTotals, etc.) not targeted — they're wired to
   `sampleData.js` constants and don't represent real user-data paths.
 - PR #39 (`[autodev] Cumulative release`) remains open as the single cumulative draft PR.
+
+---
+
+### 2026-05-28 — Z1: Unit tests for exportEngine.js CSV column layout functions
+
+**Task:** Z1 — Unit tests for `exportEngine.js` CSV column layout functions (correctness coverage)
+
+**Changes:**
+- `test/exportEngine.test.js` (new, 18 tests across 3 describe blocks):
+  - `exportHoldingsCSV` (6 tests): correct 20-column header order; field mapping (ticker,
+    quantity, avg price, current price, market value, cost basis, unrealized gain/%, daily P&L,
+    realized gain, % portfolio, currency, account, account type, institution, sector, country,
+    exchange); null/missing account produces empty string (no crash); empty array doesn't throw;
+    `quantity` alias; blank Unrealized % and % Portfolio when cost basis is zero.
+  - `exportTransactionsCSV` (5 tests): correct 13-column header order; field mapping (date, type,
+    ticker, asset name, quantity, price, gross amount, fees, net amount, currency, account, account
+    type, notes); empty array; `type` alias fallback; `total_amount` → net_amount fallback.
+  - `exportRealizedGainsCSV` (7 tests): correct 13-column header order; gain = (close_price × qty)
+    − (avg_cost × qty); Realized % formatted with `%` suffix; blank Realized % when avg_cost is
+    zero; loss computed correctly (negative); camelCase aliases (avgCost, closePrice, openDate,
+    closeDate); empty array.
+- Stubs `global.Blob`, `global.URL`, and `global.document` in the same pattern as the T5008 CSV
+  tests; captures the first argument passed to `Blob` (the raw CSV string).
+
+**Results:** 18 new tests added. Full suite: 459/459 passing. Build: ✓
+
+**Decisions for future runs:**
+- `exportFilteredHoldingsCSV` and `exportSelectedHoldingsCSV` are not covered — they serve the
+  Holdings page display view rather than the accountant-grade exports. Can be added to Z1 scope
+  or as a separate task if deemed high value.
+- Build passes, 0 lint errors, 459/459 tests passing.
