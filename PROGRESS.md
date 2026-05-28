@@ -1851,3 +1851,24 @@ identified remaining security and architecture gaps.
 - `setVisibleColumns` is no longer directly accessible in Holdings.jsx — only `setColumns` from the hook (which also persists to localStorage + Supabase). This is the correct encapsulation; direct `setVisibleColumns` was always wrong since it skipped persistence.
 - `COLUMN_DEFINITIONS` is still imported directly in Holdings.jsx for the `DraggableTableHeader` `columns` prop (which needs the full column metadata including labels, shortLabels, etc.) — not just the visible column IDs.
 - Build passes, 0 lint errors, 524/524 tests passing (6 new).
+
+---
+
+### 2026-05-28 — AA5: Surface live-price freshness timestamp in Holdings toolbar
+
+**Task:** AA5 — Surface live-price freshness timestamp in Holdings toolbar (IMPROVEMENTS I06, UX)
+
+**Context:** `LiveDataContext` already tracked `apiLastFetched` (exposed since I06), but Holdings.jsx never consumed it. Users had no way to tell whether the prices in the Holdings table were seconds or hours stale.
+
+**Changes:**
+- `src/pages/Holdings.jsx`:
+  - Added `apiLastFetched` and `liveDataEnabled` to the `useLiveData()` destructure.
+  - Added a `freshnessTick` state + `useEffect` that fires `setInterval` every 30 s when live data is enabled and has fetched at least once — forces the `priceFreshness` useMemo to re-evaluate without extra API calls.
+  - Added `priceFreshness` useMemo (`[liveDataEnabled, apiLastFetched, freshnessTick]` deps) that returns `null` (when live data is disabled or has never fetched), `{ label: 'Prices live', stale: false }` (< 1 min), `{ label: 'Updated HH:MM', stale: false }` (1–5 min), or `{ label: 'Prices may be stale (last: HH:MM)', stale: true }` (> 5 min).
+  - In the position count row (just before the pop-out button), added a `hidden sm:inline` `<span>` that renders `priceFreshness.label` — muted text when fresh, amber when stale. Hidden when `priceFreshness` is null (no live data / pre-market).
+
+**Decisions for future runs:**
+- Label is `hidden sm:inline` — only visible on ≥640 px viewports to avoid cluttering the narrow mobile toolbar row. On mobile, the Sidebar already has a compact refresh button from I06.
+- `freshnessTick` forces the useMemo to re-run on the interval, since `Date.now()` inside a useMemo doesn't cause re-evaluation by itself.
+- No behavior change — purely additive UI element.
+- Build passes, 0 lint errors, 524/524 tests passing.

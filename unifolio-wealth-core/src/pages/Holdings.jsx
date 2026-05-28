@@ -259,7 +259,7 @@ export default function Holdings() {
   const { privacyMode } = usePrivacy();
   const { theme } = useTheme();
   const { palette } = useSecondaryColors();
-  const { registerTicker, liveHoldings } = useLiveData();
+  const { registerTicker, liveHoldings, apiLastFetched, liveDataEnabled } = useLiveData();
   const { isStar, toggleStar } = useStarredStocks();
   const {
     holdings,
@@ -291,6 +291,24 @@ export default function Holdings() {
     showZeroPositions,
     setShowZeroPositions,
   } = useHoldingsFilter(holdings, liveHoldings);
+
+  // Re-tick every 30s to keep the freshness label current.
+  const [freshnessTick, setFreshnessTick] = useState(0);
+  useEffect(() => {
+    if (!liveDataEnabled || !apiLastFetched) return;
+    const id = setInterval(() => setFreshnessTick(t => t + 1), 30_000);
+    return () => clearInterval(id);
+  }, [liveDataEnabled, apiLastFetched]);
+
+  const priceFreshness = useMemo(() => {
+    if (!liveDataEnabled || !apiLastFetched) return null;
+    const ageMs = Date.now() - apiLastFetched;
+    const ageMin = ageMs / 60_000;
+    const hhmm = new Date(apiLastFetched).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (ageMin < 1) return { label: 'Prices live', stale: false };
+    if (ageMin < 5) return { label: `Updated ${hhmm}`, stale: false };
+    return { label: `Prices may be stale (last: ${hhmm})`, stale: true };
+  }, [liveDataEnabled, apiLastFetched, freshnessTick]);
 
   const PM = '••••••'; // privacy mask shorthand
   const totals = calcPortfolioTotals();
@@ -1252,6 +1270,14 @@ export default function Holdings() {
           <span className="text-[10px] sm:text-xs text-muted-foreground">
             {displayHoldings.length} active{showRealized && (Object.keys(realizedByActive).length > 0 || realizedUnmatched.length > 0) ? ` · ${(Object.values(realizedByActive).flat() || []).length + realizedUnmatched.length} realized` : ''}
           </span>
+          {priceFreshness && (
+            <span className={cn(
+              'hidden sm:inline text-[10px] tabular-nums',
+              priceFreshness.stale ? 'text-amber-500/80' : 'text-muted-foreground/60'
+            )}>
+              {priceFreshness.label}
+            </span>
+          )}
           <button
             type="button"
             title={extractedOpen ? 'Close floating table' : 'Pop out holdings table'}

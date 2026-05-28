@@ -1152,7 +1152,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** new `src/hooks/useHoldingsColumns.js`, `src/pages/Holdings.jsx`,
   new `test/useHoldingsColumns.test.js`
 
-- [ ] **AA5 — Surface live-price freshness timestamp in Holdings toolbar (IMPROVEMENTS I06, UX).**
+- [x] **AA5 — Surface live-price freshness timestamp in Holdings toolbar (IMPROVEMENTS I06, UX).**
   Users have no way to know whether the prices shown are seconds or hours stale.
   `LiveDataContext` already tracks when prices were last refreshed (look for `lastUpdated` or
   `lastPriceUpdate` state). Add a small "Prices updated HH:MM" label in the Holdings table
