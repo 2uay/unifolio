@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect, useRef, Component } from 'react';
+import React, { useState, useMemo, useEffect, useRef, Component, useCallback } from 'react';
+import { useHoldingsFilter } from '@/hooks/useHoldingsFilter';
 
 class RowErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { error: null }; }
@@ -81,24 +82,6 @@ import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
 import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import DraggableTableHeader from '@/components/shared/DraggableTableHeader';
 
-// Filter current holdings based on a date snapshot.
-// If a date is provided, we show only holdings whose purchase_history has at least
-// one buy on or before that date (simulating what you held at that point).
-// Returns only ACTIVE holdings (quantity > 0) filtered by date snapshot.
-// A holding is "active" if current quantity > 0.
-// In historical mode, we additionally check that a purchase existed on or before the date.
-function filterHoldingsByDate(allHoldings, dateFilter) {
-  // Always start by excluding zero-quantity holdings — they are never "active"
-  const activeHoldings = allHoldings.filter(h => h.quantity > 0);
-
-  if (!dateFilter?.start || dateFilter.preset === 'current') return activeHoldings;
-
-  const asOf = new Date(dateFilter.end || dateFilter.start);
-  return activeHoldings.filter(h => {
-    if (!h.purchase_history?.length) return false;
-    return h.purchase_history.some(p => new Date(p.date) <= asOf);
-  });
-}
 
 function formatMMDDYYYY(date) {
   if (!date) return '—';
@@ -198,14 +181,18 @@ function buildRealizedTickerGroups(rows, { convert, displayCurrency } = {}) {
   }).sort((a, b) => new Date(b.close_date) - new Date(a.close_date));
 }
 
+// Sort fields that require heatmap enrichment or context functions — handled by
+// filteredCurrent after enrichment rather than by the useHoldingsFilter hook.
+const ENRICHED_SORT_FIELDS = new Set([
+  'pctPortfolio', 'pctAccount', 'pctAssetClass', 'realizedGainContrib', 'institution', 'account', 'accountType',
+]);
+
 export default function Holdings() {
   const [accountFilter, setAccountFilter] = useState('all');
   const [institutionFilter, setInstitutionFilter] = useState('all');
   const [assetClassFilter, setAssetClassFilter] = useState('all');
   const [currencyFilter, setCurrencyFilter] = useState('all');
   const [previewFilters, setPreviewFilters] = useState({});
-  const [sortField, setSortField] = useState('marketValue');
-  const [sortDir, setSortDir] = useState('desc');
   // Multi-row expansion: any number of holdings can be expanded simultaneously.
   // Tracked as Sets so toggling a row leaves other open rows untouched.
   const [expandedIds, setExpandedIds] = useState(() => new Set());
@@ -223,7 +210,6 @@ export default function Holdings() {
   const [showRealized, setShowRealized] = useState(false);
   const [closedOpen, setClosedOpen] = useState(true);
   const [expandedRealizedKeys, setExpandedRealizedKeys] = useState(() => new Set());
-  const [dateFilter, setDateFilter] = useState({ preset: 'current', start: null, end: null, label: 'Current' });
   const [visibleColumns, setVisibleColumns] = useState(getSavedColumnOrder());
   const [heatmapEnabled, setHeatmapEnabled] = useState(() => {
     const saved = localStorage.getItem('holdings_heatmap_enabled');
@@ -290,6 +276,22 @@ export default function Holdings() {
     calcAccountValue,
     calcContributionTotals,
   } = usePortfolioData();
+
+  const {
+    baseHoldings,
+    liveUpdatedBaseHoldings,
+    filteredHoldings,
+    sortField,
+    sortDir,
+    setSort,
+    dateFilter,
+    setDateFilter,
+    searchQuery,
+    setSearchQuery,
+    showZeroPositions,
+    setShowZeroPositions,
+  } = useHoldingsFilter(holdings, liveHoldings);
+
   const PM = '••••••'; // privacy mask shorthand
   const totals = calcPortfolioTotals();
   const contributionTotals = calcContributionTotals();
@@ -454,51 +456,8 @@ export default function Holdings() {
     return totals;
   }, [holdings, accounts, convert, displayCurrency]);
 
-  // ── Live-updated holdings ────────────────────────────────────
-  const baseHoldings = useMemo(() => filterHoldingsByDate(holdings, dateFilter), [holdings, dateFilter]);
-  const liveUpdatedBaseHoldings = useMemo(() => {
-    return baseHoldings.map(holding => {
-      const ticker = holding.quote_symbol || holding.ticker;
-      const liveData = liveHoldings[ticker];
-      const livePrice = liveData?.price;
-      
-      if (!livePrice) return holding;
-
-      const quantity = safeNumber(holding.quantity ?? holding.position ?? 0);
-      const avgPrice = safeNumber(holding.average_price ?? holding.avgPrice ?? livePrice);
-      const costBasis = safeNumber(holding.cost_basis ?? holding.costBasis ?? (quantity * avgPrice));
-      const oldPrice = safeNumber(holding.current_price ?? holding.lastPrice ?? 0);
-
-      // Recalculate dependent values
-      const newMarketValue = quantity * livePrice;
-      const newUnrealizedGainLoss = newMarketValue - costBasis;
-      const newUnrealizedGainLossPercent = safeDivide(newUnrealizedGainLoss, costBasis) * 100;
-      const previousClose = safeNumber(liveData?.previousClose ?? liveData?.previous_close, oldPrice);
-      const priceChange = livePrice - previousClose;
-      const newDailyPnl = priceChange * quantity;
-      // Daily % denominator is yesterday's market value (HOLDINGS_MATH §10), not cost basis.
-      const newDailyPnlPercent = safeDivide(newDailyPnl, quantity * previousClose) * 100;
-
-      return {
-        ...holding,
-        current_price: livePrice,
-        lastPrice: livePrice,
-        market_value: newMarketValue,
-        marketValue: newMarketValue,
-        unrealized_gain_loss_amount: newUnrealizedGainLoss,
-        unrealizedAmt: newUnrealizedGainLoss,
-        unrealized_gain_loss_percent: newUnrealizedGainLossPercent,
-        unrealizedPct: newUnrealizedGainLossPercent,
-        daily_pnl_amount: newDailyPnl,
-        dailyPnl: newDailyPnl,
-        daily_pnl_percent: newDailyPnlPercent,
-        dailyPct: newDailyPnlPercent,
-        sparkline: liveData?.sparkline || holding.sparkline,
-        price_source: liveData?.priceSource ?? holding.price_source,
-        valuation_status: liveData?.valuationStatus ?? holding.valuation_status,
-      };
-    });
-  }, [baseHoldings, liveHoldings]);
+  // baseHoldings, liveUpdatedBaseHoldings, filteredHoldings, sortField/sortDir/dateFilter
+  // state are all managed by useHoldingsFilter above.
 
   // ── Realized positions ────────────────────────────────────────
   // Filtered by date range AND the same 4 dropdowns as active holdings.
@@ -531,18 +490,18 @@ export default function Holdings() {
     return total;
   }, [liveUpdatedBaseHoldings, filteredRealized]);
 
-  // Enrich holdings for heatmap calculation
-  const enrichedForHeatmap = useMemo(() => {
-    return enrichHoldingsForHeatmap(liveUpdatedBaseHoldings, null, {
+  // Enrich filteredHoldings (from hook, already sorted by most fields) with heatmap
+  // weight data, then apply the 4-dropdown filters. For sort fields that need enriched
+  // data or context functions (pctPortfolio/pctAccount/realizedGainContrib/institution/
+  // account), a secondary sort runs after enrichment — all other fields are pre-sorted
+  // by the hook so no re-sort is needed.
+  const filteredCurrent = useMemo(() => {
+    const enriched = enrichHoldingsForHeatmap(filteredHoldings, null, {
       portfolioTotal: convertedPortfolioTotal,
       accountTotals,
       totalAbsoluteRealizedPnl,
     });
-  }, [liveUpdatedBaseHoldings, convertedPortfolioTotal, accountTotals, totalAbsoluteRealizedPnl]);
-
-  const filteredCurrent = useMemo(() => {
-    return enrichedForHeatmap.filter(h => {
-      // Defensive guard: only show holdings with quantity > 0 (active positions only)
+    const dropdown_filtered = enriched.filter(h => {
       if ((h.quantity ?? 0) <= 0) return false;
       const acc = getAccount(h.account_id ?? h.accountId);
       if (!acc) return false;
@@ -554,31 +513,16 @@ export default function Holdings() {
       if (effectiveAssetClassFilter !== 'all' && ac !== effectiveAssetClassFilter) return false;
       if (effectiveCurrencyFilter !== 'all' && h.currency !== effectiveCurrencyFilter) return false;
       return true;
-    }).sort((a, b) => {
+    });
+    // Secondary sort for fields that need enrichment or context (not handled by hook)
+    if (!ENRICHED_SORT_FIELDS.has(sortField)) return dropdown_filtered;
+    return dropdown_filtered.sort((a, b) => {
       let aVal, bVal;
       switch (sortField) {
-        case 'ticker': aVal = a.ticker ?? ''; bVal = b.ticker ?? ''; break;
-        case 'company': aVal = a.name ?? ''; bVal = b.name ?? ''; break;
-        case 'price': case 'lastPrice': aVal = safeNumber(a.lastPrice); bVal = safeNumber(b.lastPrice); break;
-        case 'quantity': case 'position': aVal = safeNumber(a.position); bVal = safeNumber(b.position); break;
-        case 'marketValue': aVal = safeNumber(a.lastPrice) * safeNumber(a.position); bVal = safeNumber(b.lastPrice) * safeNumber(b.position); break;
-        case 'nativeMarketValue': aVal = safeNumber(a.market_value ?? a.marketValue); bVal = safeNumber(b.market_value ?? b.marketValue); break;
-        case 'avgPrice': aVal = safeNumber(a.average_price ?? a.avgPrice); bVal = safeNumber(b.average_price ?? b.avgPrice); break;
-        case 'costBasis': aVal = safeNumber(a.average_price ?? a.avgPrice) * safeNumber(a.position); bVal = safeNumber(b.average_price ?? b.avgPrice) * safeNumber(b.position); break;
-        case 'dailyPnl': aVal = safeNumber(a.dailyPnl); bVal = safeNumber(b.dailyPnl); break;
-        case 'dailyPnlPct': aVal = safeNumber(a.daily_pnl_percent ?? a.dailyPct); bVal = safeNumber(b.daily_pnl_percent ?? b.dailyPct); break;
-        case 'unrealizedGain': case 'unrealized': aVal = safeNumber(a.unrealized_gain_loss_amount ?? a.unrealizedAmt); bVal = safeNumber(b.unrealized_gain_loss_amount ?? b.unrealizedAmt); break;
-        case 'unrealizedGainPct': aVal = safeNumber(a.unrealized_gain_loss_percent ?? a.unrealizedPct); bVal = safeNumber(b.unrealized_gain_loss_percent ?? b.unrealizedPct); break;
-        case 'realizedGain': aVal = safeNumber(a.realized_gain_loss_amount); bVal = safeNumber(b.realized_gain_loss_amount); break;
         case 'realizedGainContrib': aVal = safeNumber(a._realizedGainContribution); bVal = safeNumber(b._realizedGainContribution); break;
         case 'pctPortfolio': aVal = safeNumber(a._portfolioWeight); bVal = safeNumber(b._portfolioWeight); break;
         case 'pctAccount': aVal = safeNumber(a._accountWeight); bVal = safeNumber(b._accountWeight); break;
         case 'pctAssetClass': aVal = safeNumber(a._assetClassWeight); bVal = safeNumber(b._assetClassWeight); break;
-        case 'currency': aVal = a.currency ?? ''; bVal = b.currency ?? ''; break;
-        case 'assetClass': aVal = (a.asset_class ?? a.assetClass ?? ''); bVal = (b.asset_class ?? b.assetClass ?? ''); break;
-        case 'sector': aVal = a.sector ?? ''; bVal = b.sector ?? ''; break;
-        case 'country': aVal = a.country ?? ''; bVal = b.country ?? ''; break;
-        case 'exchange': aVal = a.exchange ?? ''; bVal = b.exchange ?? ''; break;
         case 'institution': {
           const iA = getInstitutionForAccount(a.account_id ?? a.accountId);
           const iB = getInstitutionForAccount(b.account_id ?? b.accountId);
@@ -594,7 +538,10 @@ export default function Holdings() {
       if (typeof aVal === 'string') return sortDir === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
       return sortDir === 'asc' ? (aVal ?? 0) - (bVal ?? 0) : (bVal ?? 0) - (aVal ?? 0);
     });
-  }, [enrichedForHeatmap, effectiveAccountFilter, effectiveInstitutionFilter, effectiveAssetClassFilter, effectiveCurrencyFilter, sortField, sortDir]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredHoldings, convertedPortfolioTotal, accountTotals, totalAbsoluteRealizedPnl,
+      effectiveAccountFilter, effectiveInstitutionFilter, effectiveAssetClassFilter, effectiveCurrencyFilter,
+      sortField, sortDir, getAccount, getInstitutionForAccount]);
 
   // Stack same-ticker holdings across accounts when toggle is on.
   // After stacking, enrich every row with `_assetClassWeight` (% of its
@@ -802,10 +749,7 @@ export default function Holdings() {
     };
   }, [displayHoldings, showRealized, filteredRealized, convert, convertSecondary, displayCurrency, bothMode, convertedPortfolioTotal]);
 
-  const handleSort = (field) => {
-    if (sortField === field) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
-    else { setSortField(field); setSortDir('asc'); }
-  };
+  const handleSort = useCallback((field) => setSort(field), [setSort]);
 
   // Reset row selection whenever sort or filter changes
   useEffect(() => {

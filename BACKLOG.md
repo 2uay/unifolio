@@ -1087,7 +1087,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   for normal callers (< 120 requests/minute).
   **Files:** `api/yquote.js`, `api/chart.js`
 
-- [ ] **Z5 — Extract Holdings filter/sort state into a `useHoldingsFilter` custom hook (I15 Phase 1, architecture).**
+- [x] **Z5 — Extract Holdings filter/sort state into a `useHoldingsFilter` custom hook (I15 Phase 1, architecture).**
   `src/pages/Holdings.jsx` is 1,903 lines. The most extractable chunk is the filter/sort state:
   `sortField`, `sortDir`, date filter, `searchQuery`, `showZeroPositions`, and the `filteredHoldings`
   / `baseHoldings` / `liveUpdatedBaseHoldings` derived values that depend on them (~200 lines

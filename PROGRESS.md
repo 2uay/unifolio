@@ -1727,3 +1727,28 @@ identified remaining security and architecture gaps.
 - No changes to `portfolioEngine.js` — all existing logic verified correct by the tests.
 - The function is a pure mathematical transform; no mocks or stubs needed.
 - Build passes, 0 lint errors, 508/508 tests passing (13 new).
+
+---
+
+### 2026-05-28 — Z5: Extract Holdings filter/sort state into `useHoldingsFilter` custom hook
+
+**Task:** Z5 — Extract Holdings filter/sort state into a `useHoldingsFilter` custom hook (I15 Phase 1, architecture)
+
+**Changes:**
+- `src/hooks/useHoldingsFilter.js` (new): Custom hook managing `sortField`, `sortDir`, `dateFilter`, `searchQuery` (new), and `showZeroPositions` (new) state. Computes `baseHoldings` (date-filtered active holdings), `liveUpdatedBaseHoldings` (live prices applied), and `filteredHoldings` (searchQuery + showZeroPositions + sorted by all non-enrichment fields). Exports `filterHoldingsByDate` and `sortHoldings` as named exports for unit testing.
+- `src/pages/Holdings.jsx`:
+  - Removed `sortField`, `sortDir` useState (moved to hook).
+  - Removed `dateFilter` useState (moved to hook).
+  - Removed `baseHoldings` and `liveUpdatedBaseHoldings` useMemos (~55 lines, moved to hook).
+  - Removed `filterHoldingsByDate` function definition (moved to hook file).
+  - Added `useCallback` to React imports; added `useHoldingsFilter` import.
+  - Added `const { filteredHoldings, liveUpdatedBaseHoldings, sortField, sortDir, setSort, dateFilter, setDateFilter, ... } = useHoldingsFilter(holdings, liveHoldings)`.
+  - `handleSort` simplified to `useCallback((field) => setSort(field), [setSort])`.
+  - `filteredCurrent` now starts from `filteredHoldings` (hook-provided, pre-sorted for 90% of sort fields) enriched via `enrichHoldingsForHeatmap`, then dropdown-filtered. For sort fields that need enriched data or context functions (pctPortfolio, pctAccount, pctAssetClass, realizedGainContrib, institution, account/accountType), a secondary sort runs after enrichment — a `ENRICHED_SORT_FIELDS` Set (module-level) controls this branch. All existing sort behaviors preserved.
+- `test/useHoldingsFilter.test.js` (new): 10 unit tests covering `filterHoldingsByDate` (4 tests: zero-qty exclusion, date-snapshot filtering, current preset returns all active, future holdings excluded) and `sortHoldings` (6 tests: ticker asc, ticker desc, nativeMarketValue desc, company asc, unknown field fallback to ticker, does not mutate input).
+
+**Decisions for future runs:**
+- The vitest environment is `node` (not jsdom), so `@testing-library/react`'s `renderHook` is not available. Tests exercise the exported pure functions directly — `filterHoldingsByDate` and `sortHoldings` — which cover all 4 specified test scenarios.
+- `searchQuery` and `showZeroPositions` are available from the hook but not yet wired to Holdings.jsx UI — they're future UX capabilities with no behavior change.
+- `liveUpdatedBaseHoldings` from the hook is used by `totalAbsoluteRealizedPnl`, `convertedPortfolioTotal`, and `accountTotals` computations in Holdings.jsx (unchanged behavior).
+- Build passes, 0 lint errors, 518/518 tests passing (10 new).
