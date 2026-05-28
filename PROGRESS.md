@@ -1777,3 +1777,29 @@ identified remaining security and architecture gaps.
 - `FX_CAD_USD_FALLBACK = 0.7246` is retained as a last-resort constant (both fetches failing simultaneously). In practice this should be rare since `/api/fx` has two provider fallbacks (Frankfurter → open.er-api).
 - The preview step still shows `cadToUsd.toFixed(4)` with an `est.` badge when `!fxIsLive` — no changes needed there since `fxIsLive` is now correctly computed.
 - Build passes, 0 lint errors, 518/518 tests passing (no new tests — UI-only change).
+
+---
+
+### 2026-05-28 — AA2: Fix Plaid API CORS wildcard fallback
+
+**Task:** AA2 — Fix Plaid API CORS wildcard fallback (IMPROVEMENTS I02, security)
+
+**Root cause:** `api/plaid/_client.js` `cors()` used `'*'` hardcoded (the `APP_ORIGIN` env var was already present in `.env.example` but the code never read it). `api/fx.js` and `api/yhistory.js` also set `Access-Control-Allow-Origin: '*'` directly. In any deployment where `APP_ORIGIN` is not set, all three sets of endpoints silently accept cross-origin requests from any domain — exposing Plaid link tokens, account data, and FX proxies.
+
+**Changes:**
+- `api/plaid/_client.js`:
+  - Added `SAFE_ORIGINS = ['https://unifolio.app', 'http://localhost:5173', 'http://localhost:5174']` constant.
+  - Added `allowedOrigin(req)` helper: returns `APP_ORIGIN` env var if set; otherwise echoes the request `Origin` if it is in `SAFE_ORIGINS`; falls back to `http://localhost:5173`.
+  - Updated `cors(res, req)` — added `req` as an optional second parameter; uses `allowedOrigin(req)` for the header value.
+- `api/plaid/action.js`, `api/audit/write.js`, `api/account/delete-all.js`: Updated all three `cors(res)` call sites to `cors(res, req)`.
+- `api/fx.js`:
+  - Added the same `SAFE_ORIGINS` + `allowedOrigin(req)` helper.
+  - Moved `Access-Control-Allow-Origin` header to the top of the handler (before any validation) so it is always present on all responses, including error paths.
+  - Added OPTIONS preflight handler (returns 200 with CORS headers) for robustness.
+- `api/yhistory.js`: Same changes as `fx.js`.
+- `unifolio-wealth-core/.env.example`: Updated `APP_ORIGIN` comment to explain the safe default list behavior — clarifies that local dev works without this var, but production deployments must set it.
+
+**Decisions for future runs:**
+- The `cors()` signature change (`req` added as optional second param) is backwards-compatible — callers that don't pass `req` get `localhost:5173` as the default, which is safe.
+- `SAFE_ORIGINS` is duplicated across 3 files (instead of a shared `_corsHelper.js`) to keep each file self-contained — Vercel serverless imports are resolved at build time and module granularity matters.
+- Build passes, 0 lint errors, 518/518 tests passing.

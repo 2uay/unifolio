@@ -1116,7 +1116,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   keep the fallback but show a warning: "Using estimated rate 0.7246 — update manually if needed."
   **Files:** `src/components/transactions/TaxExportModal.jsx`
 
-- [ ] **AA2 — Fix Plaid API CORS wildcard fallback (IMPROVEMENTS I02, security).**
+- [x] **AA2 — Fix Plaid API CORS wildcard fallback (IMPROVEMENTS I02, security).**
   `api/plaid/_client.js` sets `Access-Control-Allow-Origin: process.env.APP_ORIGIN || '*'`.
   In any deployment where `APP_ORIGIN` is not set the API silently accepts cross-origin requests
   from any domain, exposing Plaid link tokens and account data. Similarly, `api/fx.js` and
