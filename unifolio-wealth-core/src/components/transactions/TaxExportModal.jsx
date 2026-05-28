@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { X, FileText, Download, FileSpreadsheet, Calendar, ChevronDown, Check, AlertTriangle, Info, ChevronLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
@@ -313,9 +313,36 @@ const PREVIEW_MAX = 200;
 
 export default function TaxExportModal({ onClose }) {
   const { displayCurrency, fxRates } = useCurrency();
-  const cadToUsd = fxRates?.cadToUsd ?? FX_CAD_USD_FALLBACK;
-  const fxIsLive = fxRates?.isLive ?? false;
   const { user } = useAuth();
+
+  // One-shot fetch for a fresh CAD/USD rate if CurrencyContext hasn't loaded one yet
+  const [fetchedRate, setFetchedRate] = useState(null);
+  const [fetchedRateAsOf, setFetchedRateAsOf] = useState(null);
+  const [fetchRateStatus, setFetchRateStatus] = useState('idle'); // 'idle'|'loading'|'ok'|'error'
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (fxRates?.cadToUsd) return; // CurrencyContext already has a live rate
+    setFetchRateStatus('loading');
+    fetch('/api/fx?from=CAD&to=USD')
+      .then(r => r.json())
+      .then(data => {
+        const rate = Number(data?.rate);
+        if (Number.isFinite(rate) && rate > 0) {
+          setFetchedRate(rate);
+          setFetchedRateAsOf(data.asOf || null);
+          setFetchRateStatus('ok');
+        } else {
+          setFetchRateStatus('error');
+        }
+      })
+      .catch(() => setFetchRateStatus('error'));
+  }, []); // intentionally mount-only
+
+  const cadToUsd = fxRates?.cadToUsd ?? fetchedRate ?? FX_CAD_USD_FALLBACK;
+  // fxIsLive: true if CurrencyContext has a live rate, or if the one-shot fetch succeeded
+  const fxIsLive = (fxRates?.isLive ?? false) || fetchRateStatus === 'ok';
+  const fxRateAsOf = fetchRateStatus === 'ok' ? fetchedRateAsOf : null;
   const { transactions, accounts, institutions, getAccount, getInstitutionForAccount, isImported } = usePortfolioData();
   const helpers = useMemo(() => ({ getAccount, getInstitutionForAccount }), [getAccount, getInstitutionForAccount]);
 
@@ -494,11 +521,24 @@ export default function TaxExportModal({ onClose }) {
               </div>
             </div>
 
-            {/* FX rate warning */}
-            {!fxIsLive && (
+            {/* FX rate status */}
+            {fxIsLive ? (
+              <div className="flex items-center gap-1.5 text-[10px] text-emerald-400 rounded-lg bg-emerald-400/10 border border-emerald-400/20 px-3 py-2">
+                <Info className="w-3 h-3 flex-shrink-0" />
+                Rate: {cadToUsd.toFixed(4)} CAD/USD
+                {fxRateAsOf
+                  ? ` as of ${fxRateAsOf} — fetched live`
+                  : ' — live from market data'}
+              </div>
+            ) : fetchRateStatus === 'loading' ? (
+              <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground rounded-lg bg-secondary/40 border border-border px-3 py-2">
+                <Info className="w-3 h-3 flex-shrink-0 animate-pulse" />
+                Fetching live CAD/USD rate…
+              </div>
+            ) : (
               <div className="flex items-center gap-1.5 text-[10px] text-amber-400 rounded-lg bg-amber-400/10 border border-amber-400/20 px-3 py-2">
                 <AlertTriangle className="w-3 h-3 flex-shrink-0" />
-                Using estimated FX rate — live rate unavailable. CAD/USD equivalent values may not be accurate.
+                Using estimated rate {FX_CAD_USD_FALLBACK.toFixed(4)} — update manually if needed.
               </div>
             )}
 

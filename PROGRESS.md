@@ -1752,3 +1752,28 @@ identified remaining security and architecture gaps.
 - `searchQuery` and `showZeroPositions` are available from the hook but not yet wired to Holdings.jsx UI — they're future UX capabilities with no behavior change.
 - `liveUpdatedBaseHoldings` from the hook is used by `totalAbsoluteRealizedPnl`, `convertedPortfolioTotal`, and `accountTotals` computations in Holdings.jsx (unchanged behavior).
 - Build passes, 0 lint errors, 518/518 tests passing (10 new).
+
+---
+
+### 2026-05-28 — AA1: Fix stale CAD/USD fallback rate in TaxExportModal
+
+**Task:** AA1 — Fix stale CAD/USD fallback rate (0.7246) in TaxExportModal (IMPROVEMENTS I01, money-correctness HIGH)
+
+**Root cause:** `TaxExportModal.jsx` had `FX_CAD_USD_FALLBACK = 0.7246` (a 2023 rate) as the last-resort fallback when `CurrencyContext` hadn't yet loaded `fxRates.cadToUsd`. On first render or slow networks, ACB calculations in T5008 exports used this stale rate. There was no way for the user to know which rate was being applied until they saw the exported file.
+
+**Changes:**
+- `src/components/transactions/TaxExportModal.jsx`:
+  - Added `fetchedRate`, `fetchedRateAsOf`, `fetchRateStatus` state.
+  - Added `useEffect` (mount-only) that fires a one-shot fetch to `/api/fx?from=CAD&to=USD` if `fxRates?.cadToUsd` is absent at mount time. On success, stores `fetchedRate` and `fetchedRateAsOf`; on failure, sets `fetchRateStatus = 'error'`.
+  - Updated `cadToUsd` computation: `fxRates?.cadToUsd ?? fetchedRate ?? FX_CAD_USD_FALLBACK` (three-level priority: context → fetched → stale fallback).
+  - Updated `fxIsLive`: `true` if context has a live rate OR the one-shot fetch succeeded.
+  - Replaced the single amber `"Using estimated FX rate"` warning with a three-state display:
+    - **Live (context or fetched):** green info badge — "Rate: X.XXXX CAD/USD as of YYYY-MM-DD — fetched live" (or "— live from market data" for context-loaded rates).
+    - **Loading:** muted badge — "Fetching live CAD/USD rate…" with pulse animation.
+    - **Error/fallback:** amber warning — "Using estimated rate 0.7246 — update manually if needed."
+
+**Decisions for future runs:**
+- The `/api/fx` endpoint has a 1h edge cache at Vercel, so the one-shot fetch is low-cost even when triggered on every modal open.
+- `FX_CAD_USD_FALLBACK = 0.7246` is retained as a last-resort constant (both fetches failing simultaneously). In practice this should be rare since `/api/fx` has two provider fallbacks (Frankfurter → open.er-api).
+- The preview step still shows `cadToUsd.toFixed(4)` with an `est.` badge when `!fxIsLive` — no changes needed there since `fxIsLive` is now correctly computed.
+- Build passes, 0 lint errors, 518/518 tests passing (no new tests — UI-only change).

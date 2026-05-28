@@ -1105,7 +1105,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 16 — Security, UX & Architecture (replenish batch 2026-05-28)
 
-- [ ] **AA1 — Fix stale CAD/USD fallback rate (0.7246) in TaxExportModal (IMPROVEMENTS I01, money-correctness HIGH).**
+- [x] **AA1 — Fix stale CAD/USD fallback rate (0.7246) in TaxExportModal (IMPROVEMENTS I01, money-correctness HIGH).**
   `src/components/transactions/TaxExportModal.jsx:57` defines `FX_CAD_USD_FALLBACK = 0.7246` — a
   rate from 2023 that corrupts T5008 ACB calculations whenever the `CurrencyContext` hasn't loaded
   its live rates yet (e.g., first render, slow network). The component already calls `useCurrency()`
