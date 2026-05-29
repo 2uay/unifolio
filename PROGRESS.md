@@ -1872,3 +1872,25 @@ identified remaining security and architecture gaps.
 - `freshnessTick` forces the useMemo to re-run on the interval, since `Date.now()` inside a useMemo doesn't cause re-evaluation by itself.
 - No behavior change — purely additive UI element.
 - Build passes, 0 lint errors, 524/524 tests passing.
+
+---
+
+### 2026-05-29 — AA6: Fix LiveDataContext price-update loop for late-registered tickers
+
+**Task:** AA6 — Fix LiveDataContext price-update loop for late-registered tickers (BUG-AUDIT B3, reliability)
+
+**Root cause:** `registerTicker` adds a ticker to `tickersRef` (a React ref) but never triggers a price fetch because refs don't cause effect re-runs. Tickers registered via `registerTicker` after the initial `portfolioHoldings` effect ran (e.g., watchlist/explore tickers from `ExploreCarousel`, `useLivePrice`, custom-asset components) never had an entry in `realPricesRef.current`. In non-simulation mode the simulation loop computed `stablePrice = apiPrice || current?.price || currentPrice` where all three were undefined, falling back to `100` — a hardcoded price that never updates.
+
+**Changes:**
+- `src/lib/LiveDataContext.jsx`:
+  - Added `pendingTickersRef` (a Set) to accumulate late-registered tickers needing prices.
+  - Added `pendingDebounceRef` and `pendingVersion` state to batch rapid `registerTicker` calls (e.g., when a list of watchlist rows renders simultaneously) into one fetch.
+  - In `registerTicker`: when a genuinely new ticker (not already in `tickersRef`) has no entry in `realPricesRef`, it is added to `pendingTickersRef` and a 200ms debounce fires `setPendingVersion(v => v+1)`.
+  - New `useEffect([pendingVersion, isDemoMode, isSample, source])`: drains `pendingTickersRef`, calls `fetchValidatedPrices` for the batch, merges results into `realPricesRef`, and dispatches `PRICES_BATCH` — identical shape to the existing main fetch. No-ops in simulation mode (demo/sample).
+  - Only GENUINELY NEW tickers trigger the pending fetch (the `!tickersRef.current.has(ticker)` guard). Portfolio tickers that components also call `registerTicker` for are already in `tickersRef` from the main `portfolioHoldings` effect, so they are not double-fetched.
+
+**Decisions for future runs:**
+- The 200ms debounce prevents a separate API call per row when a list of 50 watchlist rows mounts simultaneously — they are batched into one `fetchValidatedPrices` call.
+- `pendingDebounceRef` is not explicitly cancelled on unmount; the timeout is harmless since `setPendingVersion` on an unmounted provider is a no-op in React 18's concurrent mode.
+- The main `portfolioHoldings` effect still resets `tickersRef` and `realPricesRef` on portfolio change — the late-ticker effect is additive and does not interfere.
+- Build passes, 0 lint errors, 524/524 tests passing (no new tests — the fix is in async I/O that requires integration-level testing, not unit-testable logic).

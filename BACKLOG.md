@@ -1164,7 +1164,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/context/LiveDataContext.jsx` (expose timestamp if not already exported),
   `src/pages/Holdings.jsx` (toolbar area)
 
-- [ ] **AA6 — Fix LiveDataContext price-update loop for late-registered tickers (BUG-AUDIT B3, reliability).**
+- [x] **AA6 — Fix LiveDataContext price-update loop for late-registered tickers (BUG-AUDIT B3, reliability).**
   When a ticker is added to the watch-list after the initial polling loop has started (e.g.,
   the user imports a new holding mid-session), `LiveDataContext` never fetches a price for it
   — the loop only iterates over the ticker list captured at startup. The holding shows stale

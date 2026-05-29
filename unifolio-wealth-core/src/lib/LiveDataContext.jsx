@@ -59,11 +59,22 @@ export function LiveDataProvider({ children }) {
   const [apiPricesLoaded, setApiPricesLoaded] = useState(false);
   const [apiLastFetched, setApiLastFetched] = useState(getCacheAge());
 
+  // Tickers registered after the main portfolioHoldings fetch that need their own price fetch
+  const pendingTickersRef = useRef(new Set());
+  const pendingDebounceRef = useRef(null);
+  const [pendingVersion, setPendingVersion] = useState(0);
+
   // Register a stock/ETF/crypto holding
   const registerTicker = useCallback((ticker, assetClass = 'stock') => {
     if (!ticker) return;
     if (!tickersRef.current.has(ticker)) {
       tickersRef.current.set(ticker, { assetClass });
+      // Ticker is genuinely new — if not yet fetched, queue a late price fetch
+      if (!realPricesRef.current[ticker]) {
+        pendingTickersRef.current.add(ticker);
+        if (pendingDebounceRef.current) clearTimeout(pendingDebounceRef.current);
+        pendingDebounceRef.current = setTimeout(() => setPendingVersion(v => v + 1), 200);
+      }
     }
   }, []);
 
@@ -234,6 +245,43 @@ export function LiveDataProvider({ children }) {
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [portfolioHoldings, isDemoMode, isSample, source, refreshCounter]);
+
+  // Fetch real prices for tickers registered via registerTicker after the main portfolioHoldings fetch
+  useEffect(() => {
+    if (pendingTickersRef.current.size === 0) return;
+    if (isSample || isDemoMode || source === 'sample') {
+      pendingTickersRef.current.clear();
+      return;
+    }
+    const tickers = [...pendingTickersRef.current];
+    pendingTickersRef.current.clear();
+
+    fetchValidatedPrices(tickers).then(prices => {
+      if (Object.keys(prices).length === 0) return;
+      Object.assign(realPricesRef.current, prices);
+      dispatch({
+        type: 'PRICES_BATCH',
+        compute: (prev) => {
+          const next = { ...prev };
+          Object.entries(prices).forEach(([ticker, data]) => {
+            next[ticker] = {
+              price: data.current_price,
+              sparkline: prev[ticker]?.sparkline || [],
+              lastUpdate: Date.now(),
+              previousClose: data.previous_close,
+              priceSource: data.price_source,
+              valuationStatus: data.valuation_status,
+            };
+          });
+          return next;
+        },
+      });
+      setApiLastFetched(Date.now());
+    }).catch(err => {
+      reportError('LiveDataContext.lateTicker', err);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingVersion, isDemoMode, isSample, source]);
 
   // Handle setLiveDataEnabled with profile update
   const setLiveDataEnabledWithSync = useCallback(async (enabled) => {
