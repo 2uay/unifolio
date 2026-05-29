@@ -1187,7 +1187,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/lib/liveDataEngine.js`, `src/lib/portfolioUnificationCalculator.js`,
   `src/lib/cacheEngine.js`
 
-- [ ] **BB2 — Unit tests for `plaidNormalizer.js` core transformation functions (correctness coverage, HIGH).**
+- [x] **BB2 — Unit tests for `plaidNormalizer.js` core transformation functions (correctness coverage, HIGH).**
   `src/lib/plaidNormalizer.js` (`normalizePlaidData`) runs on every Plaid sync
   (`api/plaid/_sync-core.js:63`) and transforms Plaid API responses into Supabase table shapes
   (institutions, accounts, holdings, transactions). Zero test coverage. A regression in currency

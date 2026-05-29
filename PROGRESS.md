@@ -1937,3 +1937,31 @@ accessibility gap (expandable rows have no tabIndex/onKeyDown).
 **Decisions for future runs:**
 - No behavior change. All three modules were pure dead weight — not imported by any file in `src/` or `api/`.
 - Build passes, 0 lint errors, 524/524 tests passing.
+
+---
+
+### 2026-05-29 — BB2: Unit tests for `plaidNormalizer.js` core transformation functions
+
+**Task:** BB2 — Unit tests for `plaidNormalizer.js` core transformation functions (correctness coverage, HIGH)
+
+**Root cause:** `normalizePlaidData` in `src/lib/plaidNormalizer.js` runs on every Plaid sync (`api/plaid/_sync-core.js:63`) and transforms Plaid API responses into Supabase table shapes. Three internal helpers (`mapAccountSubtype`, `mapSecurityType`, `mapTransactionType`) and `pickNativeCurrency` were all private, unexported, and had zero test coverage. Three bugs were found during test writing:
+1. `mapAccountSubtype` did not map `'checking'` or `'savings'` to `'Cash'` — it fell through to the raw subtype string (e.g. `'checking'`). Fixed by adding `checking: 'Cash'` and `savings: 'Cash'`.
+2. `mapSecurityType` handled `'mutual_fund'` (underscore) but Plaid's API sends `'mutual fund'` (space-separated). The lookup returned `'Stock'` (fallback). Fixed by adding `'mutual fund': 'Fund'` and `'fixed income': 'Bond'` entries matching Plaid's actual API format.
+3. `mapTransactionType` returned generic `'Transfer'` for all transfer subtypes. `'transfer_in'` should return `'Transfer In'` and `'transfer_out'` should return `'Transfer Out'`. Fixed by checking for the specific subtype before the generic check.
+
+**Changes:**
+- `src/lib/plaidNormalizer.js`:
+  - `mapAccountSubtype`: added `checking: 'Cash'` and `savings: 'Cash'`. Removed the `?? subtype` fallback (was returning raw subtype string for unknowns like `'checking'`); now always returns `'Brokerage'` for unknowns.
+  - `mapSecurityType`: added `'mutual fund': 'Fund'` and `'fixed income': 'Bond'` entries for Plaid's space-separated security type format. Added underscore aliases to keep consistency.
+  - `mapTransactionType`: added `transfer_in` → `'Transfer In'` and `transfer_out` → `'Transfer Out'` checks before the generic `transfer` check.
+  - Added `export const __TEST__ = { mapAccountSubtype, mapSecurityType, mapTransactionType, pickNativeCurrency }` at the end.
+- `test/plaidNormalizer.test.js` (new): 35 unit tests across 5 describe blocks:
+  - `pickNativeCurrency` (6 tests): .TO/.NE/.V → CAD regardless of plaidCurrency; non-CA ticker trusts plaidCurrency; defaults to USD when no currency.
+  - `mapAccountSubtype` (9 tests): tfsa→TFSA, rrsp→RRSP, checking→Cash, savings→Cash, brokerage→Brokerage, unknown→Brokerage, null/undefined→Brokerage.
+  - `mapSecurityType` (6 tests): equity→Stock, etf→ETF, 'mutual fund'→Fund, 'fixed income'→Bond, unknown→Stock, null→Stock.
+  - `mapTransactionType` (8 tests): buy→Buy, sell→Sell, dividend→Dividend, transfer+in→Transfer In, transfer_in→Transfer In, transfer+out→Transfer Out, unknown→Other, fee→Fee.
+  - `normalizePlaidData` (6 integration tests): institution id, account_type→TFSA, holding ticker, holding currency→CAD for .TO ticker, transaction_type→Buy, empty inputs don't throw.
+
+**Decisions for future runs:**
+- The `?? subtype` fallback in `mapAccountSubtype` was removed because it returned raw Plaid subtype strings (e.g. `'checking'`) which are not valid account types in Unifolio's schema. The safe default is `'Brokerage'`.
+- Build passes, 0 lint errors, 559/559 tests passing (35 new).
