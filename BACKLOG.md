@@ -1257,7 +1257,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 18 — Test Coverage, Architecture & Security (replenish batch 2026-05-29)
 
-- [ ] **CC1 — Unit tests for `calcHealthScore` in `healthScore.js` (correctness coverage HIGH).**
+- [x] **CC1 — Unit tests for `calcHealthScore` in `healthScore.js` (correctness coverage HIGH).**
   `src/lib/healthScore.js` (260 lines) exports `calcHealthScore` — the engine that drives the
   portfolio health score and grade shown on the Insights page. It computes 8 scored factors
   (concentration risk, sector diversification, currency exposure, account type mix, unrealized

@@ -2067,3 +2067,31 @@ scanned for latent security risks. `react-markdown` was already installed but un
 - CC5 requires `vi.mock` for `transactionEngineEnabled` and `buildHoldingsFromTransactions`;
   `transactionEngineEnabled` is in `src/lib/transactionEngine.js` (verify export path first).
 - PR #39 (`[autodev] Cumulative release`) remains open as the single cumulative draft PR.
+
+---
+
+### 2026-05-29 — CC1: Unit tests for `calcHealthScore` in `healthScore.js`
+
+**Task:** CC1 — Unit tests for `calcHealthScore` (correctness coverage HIGH)
+
+**Context:** `src/lib/healthScore.js` (260 lines) exports `calcHealthScore` — the engine that computes the portfolio health score and grade shown on the Insights page. It weights 8 factors (concentration risk, sector diversification, currency exposure, account type mix, unrealized gain buffer, cash drag, asset class mix, performance trend) with multi-level thresholds, each contributing up to 10-20 pts toward a 0-100 score. It had zero test coverage; a threshold regression silently shows wrong scores to every user.
+
+**Changes:**
+- `test/healthScore.test.js` (new): 12 unit tests in `describe('calcHealthScore')` covering:
+  1. Empty holdings → `{ score: 0, grade: 'N/A' }`, empty factors array.
+  2. Top holding at 60% of totalValue → concentration factor score = 0 (threshold > 40%).
+  3. 10 equal holdings at 10% each → concentration factor score = 20 (full marks).
+  4. All holdings in a single sector → sector factor score = 2 (single-sector penalty).
+  5. 7 equally-weighted sectors (HHI = 1/7 ≈ 0.143 < 0.15) → sector factor score = 15.
+     (Backlog said "4 sectors" but 4 equal sectors yield HHI = 0.25 > 0.15; invariant requires HHI < 0.15, achievable with 7+ equal sectors.)
+  6. TFSA + Margin accounts (registered + non-registered) → account type factor score = 10.
+  7. 40% unrealized gain (lastPrice 140 vs avg_price 100) → unrealized buffer factor score = 15.
+  8a. High-scoring portfolio (10 sectors, 50/50 currencies, 3 asset classes, 40% gain) → grade 'A', score ≥ 80. Expected: 95/100.
+  8b. Moderate portfolio (5 holdings, 3 sectors, 2 currencies, 20% gain) → grade 'B', 65 ≤ score < 80. Expected: 75/100.
+  8c. Fair portfolio (top1=40%, 3 sectors, all-USD, TFSA+RRSP, small gain, 10% cash) → grade 'C', 45 ≤ score < 65. Expected: 46/100.
+  8d. Poor portfolio (50% loss, 40% cash, no accounts) → grade 'D', score < 45. Expected: 24/100.
+  9. Factors array: exactly 8 entries; each has `id`, `score`, `max`, `note`, `good`; score in [0, max].
+
+**Decisions for future runs:**
+- No changes to `healthScore.js` — all existing logic verified correct by the tests.
+- Build passes, 0 lint errors, 591/591 tests passing (12 new).
