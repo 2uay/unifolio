@@ -1174,3 +1174,83 @@ This is the queue the `/next-task` command works through. Run it on a loop
   then pick them up on the next cycle. No new fetch libraries needed — reuse the existing
   `fetchQuotes` / `fetchBatch` helper already inside `LiveDataContext.jsx`.
   **Files:** `src/context/LiveDataContext.jsx`
+
+## Tier 17 — Code Quality, Test Coverage & Accessibility (replenish batch 2026-05-29)
+
+- [ ] **BB1 — Remove dead code modules: `liveDataEngine.js`, `portfolioUnificationCalculator.js`, `cacheEngine.js` (code quality).**
+  All three files export functions that are imported nowhere in `src/` or `api/`. Verified via
+  `grep -rn "from.*liveDataEngine\|from.*portfolioUnification\|from.*cacheEngine" src/ api/` →
+  zero results. They add maintenance surface and developer confusion (a reader may wonder if
+  they should be using these). Fix: delete all three files. Run `npm run build` and `npm run test`
+  to confirm nothing breaks. If any deletion causes a build failure, restore the file and note the
+  actual importer.
+  **Files:** `src/lib/liveDataEngine.js`, `src/lib/portfolioUnificationCalculator.js`,
+  `src/lib/cacheEngine.js`
+
+- [ ] **BB2 — Unit tests for `plaidNormalizer.js` core transformation functions (correctness coverage, HIGH).**
+  `src/lib/plaidNormalizer.js` (`normalizePlaidData`) runs on every Plaid sync
+  (`api/plaid/_sync-core.js:63`) and transforms Plaid API responses into Supabase table shapes
+  (institutions, accounts, holdings, transactions). Zero test coverage. A regression in currency
+  derivation, account subtype mapping, or transaction type mapping silently corrupts every
+  Plaid-connected portfolio. Three internal helpers are deterministic and testable:
+  `mapAccountSubtype`, `mapSecurityType`, `mapTransactionType` — and `pickNativeCurrency` is
+  accessible via the main export. Add `test/plaidNormalizer.test.js` covering:
+  (1) Canadian ticker suffix (`.TO`) → `currency: 'CAD'` regardless of `plaidCurrency` field;
+  (2) non-CA ticker → trusts `plaidCurrency` (e.g. `'USD'`);
+  (3) `mapAccountSubtype` — `'tfsa'` → `'TFSA'`; `'rrsp'` → `'RRSP'`; `'checking'` → `'Cash'`; unknown → `'Brokerage'`;
+  (4) `mapSecurityType` — `'equity'` → `'Stock'`; `'etf'` → `'ETF'`; `'mutual fund'` → `'Fund'`; unknown → `'Stock'`;
+  (5) `mapTransactionType` — `'buy'` → `'Buy'`; `'sell'` → `'Sell'`; `'dividend'` → `'Dividend'`; `'transfer_in'` → `'Transfer In'`; unknown → `'Other'`;
+  (6) `normalizePlaidData` with a minimal fixture (1 institution, 1 account, 1 security, 1 holding,
+  1 transaction) returns `institutions[0].id`, `accounts[0].account_type`, `holdings[0].ticker`,
+  `holdings[0].currency`, `transactions[0].type` with expected values.
+  Export the three helpers via a `__TEST__` export (same pattern as `transferLinker.js`) to avoid
+  making private internals public API.
+  **Files:** `src/lib/plaidNormalizer.js` (add `__TEST__` export), new `test/plaidNormalizer.test.js`
+
+- [ ] **BB3 — Extract `buildSnapshotsFallback` + `calculateContributionTotals` from PortfolioDataContext.jsx (I14 Phase 4, architecture).**
+  Following W4/X4/Y5 extractions, `PortfolioDataContext.jsx` is still 750 lines. The next
+  extractable pure functions are `buildSnapshotsFallback` (lines ~141–156, creates time-series
+  snapshots from holdings+accounts when no historical data exists — used by `buildHistoricalSnapshots`
+  as a fallback) and `calculateContributionTotals` (lines ~301–315, sums cash contributions and
+  withdrawals from a transaction list). Both are pure — no React, no context — but currently
+  untestable from outside the file. Fix: move both functions into `src/lib/holdingsNormalizer.js`
+  and replace the inline definitions with imports. Add two new `describe` blocks to
+  `test/holdingsNormalizer.test.js`:
+  - `buildSnapshotsFallback`: (1) 2 holdings in 2 accounts → snapshot has correct `total_value`
+    and `by_account` breakdown; (2) empty holdings → returns a single snapshot with `total_value: 0`.
+  - `calculateContributionTotals`: (1) deposit + withdrawal transactions → correct `totalDeposited`,
+    `totalWithdrawn`, `netContributions`; (2) non-contribution types (buy, sell) excluded;
+    (3) registered-account contribution filter excludes internal transfers.
+  No behavior change — pure structural refactor.
+  **Files:** `src/lib/holdingsNormalizer.js` (add exports), `src/lib/PortfolioDataContext.jsx`
+  (import substitution), `test/holdingsNormalizer.test.js` (append tests)
+
+- [ ] **BB4 — Keyboard accessibility for Transactions table rows (accessibility).**
+  `src/pages/Transactions.jsx` renders a table of transactions where clicking a `<tr>` expands a
+  detail panel — but the rows have no `tabIndex`, no `onKeyDown`, and no ARIA state, so keyboard
+  users cannot expand or collapse rows without a mouse. Apply the same pattern used in Holdings
+  (I25): (1) Add `tabIndex={0}`, `role="row"`, `aria-expanded={isExpanded}` to each clickable
+  `<tr>`. (2) Add `onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedId(prev => prev === tx.id ? null : tx.id); } else if (e.key === 'Escape' && isExpanded) setExpandedId(null); }}`.
+  (3) Add a `focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring` ring to the
+  `<tr>` className for visible keyboard focus. The Transactions table has no user-sortable columns
+  (sorted by date server-side) so no `aria-sort` is needed. No visual change to mouse behavior.
+  **Files:** `src/pages/Transactions.jsx` (clickable `<tr>` at line ~354)
+
+- [ ] **BB5 — Extract `applyTransferContextToHoldings` and `isExternalCashContribution` from PortfolioDataContext.jsx (I14 Phase 5, architecture).**
+  Two more pure functions remain inline in `PortfolioDataContext.jsx` (lines ~289–355):
+  `isExternalCashContribution` (~12 lines) detects whether a transaction is a real external cash
+  deposit/withdrawal vs. an internal transfer (by checking if both source and destination accounts
+  are known internal account IDs); `applyTransferContextToHoldings` (~40 lines) annotates holdings
+  with transfer-context data (source/destination broker, linked accounts) from the transaction list.
+  Both are untestable in isolation. Fix: move both to `src/lib/holdingsNormalizer.js`, export them,
+  replace inline definitions in `PortfolioDataContext.jsx` with imports. Add tests to
+  `test/holdingsNormalizer.test.js`:
+  - `isExternalCashContribution`: (1) deposit with no source/destination → true; (2) deposit where
+    source is a known account ID → false (internal transfer); (3) buy transaction → false;
+    (4) withdrawal from unknown source → true.
+  - `applyTransferContextToHoldings`: (1) holding with a linked transfer_in transaction gets
+    `_transferContext.sourceAccount` populated; (2) holding with no matching transfer remains
+    unchanged; (3) function does not mutate the input holdings array.
+  No behavior change — pure structural refactor.
+  **Files:** `src/lib/holdingsNormalizer.js` (add exports), `src/lib/PortfolioDataContext.jsx`
+  (import substitution), `test/holdingsNormalizer.test.js` (append tests)

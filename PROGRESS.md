@@ -1894,3 +1894,29 @@ identified remaining security and architecture gaps.
 - `pendingDebounceRef` is not explicitly cancelled on unmount; the timeout is harmless since `setPendingVersion` on an unmounted provider is a no-op in React 18's concurrent mode.
 - The main `portfolioHoldings` effect still resets `tickersRef` and `realPricesRef` on portfolio change — the late-ticker effect is additive and does not interfere.
 - Build passes, 0 lint errors, 524/524 tests passing (no new tests — the fix is in async I/O that requires integration-level testing, not unit-testable logic).
+
+---
+
+### 2026-05-29 — Backlog replenish (Tier 17)
+
+**Task:** Replenish pass — all Tier 16 tasks completed, 5 new tasks appended to BACKLOG.md.
+
+**Method:** Grepped the codebase for dead-code modules (no imports found for `liveDataEngine.js`,
+`portfolioUnificationCalculator.js`, `cacheEngine.js`). Checked remaining PortfolioDataContext.jsx
+functions for extraction candidates (Phase 4/5: `buildSnapshotsFallback`, `calculateContributionTotals`,
+`applyTransferContextToHoldings`, `isExternalCashContribution`). Identified `plaidNormalizer.js` as
+critical with zero test coverage (used by every Plaid sync). Checked Transactions.jsx for keyboard
+accessibility gap (expandable rows have no tabIndex/onKeyDown).
+
+**New tasks added (Tier 17):**
+- BB1: Remove dead code modules `liveDataEngine.js`, `portfolioUnificationCalculator.js`, `cacheEngine.js` — none imported anywhere in src/ or api/.
+- BB2: Unit tests for `plaidNormalizer.js` — `normalizePlaidData`, `mapAccountSubtype`, `mapSecurityType`, `mapTransactionType` all have zero test coverage; runs on every Plaid sync.
+- BB3: Extract `buildSnapshotsFallback` + `calculateContributionTotals` from PortfolioDataContext.jsx to holdingsNormalizer.js (I14 Phase 4) + tests.
+- BB4: Keyboard accessibility for Transactions table rows — `tabIndex`, `onKeyDown` (Enter/Space/Escape), `aria-expanded`, focus ring on clickable `<tr>`.
+- BB5: Extract `applyTransferContextToHoldings` + `isExternalCashContribution` from PortfolioDataContext.jsx (I14 Phase 5) + tests.
+
+**Decisions for future runs:**
+- `liveDataEngine.js` was confirmed dead by grepping all of src/ and api/ — zero imports found. Same for `portfolioUnificationCalculator.js` and `cacheEngine.js`.
+- `plaidNormalizer.js` private helpers must be exposed via a `__TEST__` export (same pattern as `transferLinker.js`) to avoid making them public API.
+- BB3 and BB5 together will reduce PortfolioDataContext.jsx from 750 to ~640 lines and make 5 previously untestable functions independently testable.
+- PR #39 (`[autodev] Cumulative release`) remains open as the single cumulative draft PR.
