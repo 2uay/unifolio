@@ -1177,7 +1177,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
 
 ## Tier 17 — Code Quality, Test Coverage & Accessibility (replenish batch 2026-05-29)
 
-- [ ] **BB1 — Remove dead code modules: `liveDataEngine.js`, `portfolioUnificationCalculator.js`, `cacheEngine.js` (code quality).**
+- [x] **BB1 — Remove dead code modules: `liveDataEngine.js`, `portfolioUnificationCalculator.js`, `cacheEngine.js` (code quality).**
   All three files export functions that are imported nowhere in `src/` or `api/`. Verified via
   `grep -rn "from.*liveDataEngine\|from.*portfolioUnification\|from.*cacheEngine" src/ api/` →
   zero results. They add maintenance surface and developer confusion (a reader may wonder if

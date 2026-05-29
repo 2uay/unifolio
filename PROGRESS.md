@@ -1920,3 +1920,20 @@ accessibility gap (expandable rows have no tabIndex/onKeyDown).
 - `plaidNormalizer.js` private helpers must be exposed via a `__TEST__` export (same pattern as `transferLinker.js`) to avoid making them public API.
 - BB3 and BB5 together will reduce PortfolioDataContext.jsx from 750 to ~640 lines and make 5 previously untestable functions independently testable.
 - PR #39 (`[autodev] Cumulative release`) remains open as the single cumulative draft PR.
+
+---
+
+### 2026-05-29 — BB1: Remove dead code modules
+
+**Task:** BB1 — Remove dead code modules: `liveDataEngine.js`, `portfolioUnificationCalculator.js`, `cacheEngine.js` (code quality)
+
+**Verification:** `grep -rn "from.*liveDataEngine\|from.*portfolioUnification\|from.*cacheEngine" src/ api/` returned zero results in `unifolio-wealth-core/` — all three files are confirmed unreachable.
+
+**Changes:**
+- Deleted `src/lib/liveDataEngine.js` — exported live-data fetch/simulation functions that the new `LiveDataContext.jsx` (rewritten for I10) superseded entirely.
+- Deleted `src/lib/portfolioUnificationCalculator.js` — exported a unified portfolio calculator that was replaced by `unifiedAssetEngine.js` and `stackingEngine.js`.
+- Deleted `src/lib/cacheEngine.js` — exported cache helper functions whose logic was inlined into individual context providers; never imported after that refactor.
+
+**Decisions for future runs:**
+- No behavior change. All three modules were pure dead weight — not imported by any file in `src/` or `api/`.
+- Build passes, 0 lint errors, 524/524 tests passing.
