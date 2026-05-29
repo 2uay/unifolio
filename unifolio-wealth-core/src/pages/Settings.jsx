@@ -85,7 +85,7 @@ export default function Settings() {
 
       {/* Account */}
       {isAuthenticated && (
-      <div className="bg-card rounded-xl border border-border p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
+      <div className="glass-panel rounded-2xl p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
           <User className="w-3 h-3 sm:w-4 sm:h-4" /> Account
         </div>
@@ -114,7 +114,7 @@ export default function Settings() {
       )}
 
       {/* Themes */}
-       <div className="bg-card rounded-xl border border-border p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-5">
+       <div className="glass-panel rounded-2xl p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-5">
          <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
            <Palette className="w-3 h-3 sm:w-4 sm:h-4" /> Themes
          </div>
@@ -150,7 +150,7 @@ export default function Settings() {
        </div>
 
        {/* Data Cache Management */}
-        <div className="bg-card rounded-xl border border-border p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-5">
+        <div className="glass-panel rounded-2xl p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-5">
           <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
             <Palette className="w-3 h-3 sm:w-4 sm:h-4" /> Data Cache & Retention
           </div>
@@ -158,7 +158,7 @@ export default function Settings() {
        </div>
 
       {/* Currencies */}
-      <div className="bg-card rounded-xl border border-border p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-5">
+      <div className="glass-panel rounded-2xl p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-5">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
           <Coins className="w-3 h-3 sm:w-4 sm:h-4" /> Currencies
         </div>
@@ -250,7 +250,7 @@ export default function Settings() {
       </div>
 
       {/* Visible Accounts */}
-      <div className="bg-card rounded-xl border border-border p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
+      <div className="glass-panel rounded-2xl p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
           <Eye className="w-3 h-3 sm:w-4 sm:h-4" /> Visible Accounts
         </div>
@@ -277,7 +277,7 @@ export default function Settings() {
 
       {/* Security & Privacy */}
       {isAuthenticated && (
-      <div className="bg-card rounded-xl border border-border p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
+      <div className="glass-panel rounded-2xl p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
           <Shield className="w-3 h-3 sm:w-4 sm:h-4" /> Security & Privacy
         </div>
@@ -316,7 +316,7 @@ export default function Settings() {
 
       {/* Notifications */}
       {isAuthenticated && (
-      <div className="bg-card rounded-xl border border-border p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
+      <div className="glass-panel rounded-2xl p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
           <Bell className="w-3 h-3 sm:w-4 sm:h-4" /> Notifications
         </div>
@@ -340,7 +340,7 @@ export default function Settings() {
       )}
 
       {/* Live Data Simulation */}
-      <div className="bg-card rounded-xl border border-border p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
+      <div className="glass-panel rounded-2xl p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
           <Zap className="w-3 h-3 sm:w-4 sm:h-4" /> Market Data
         </div>
@@ -358,7 +358,7 @@ export default function Settings() {
       {/* Sign Out & Danger Zone */}
       {isAuthenticated && (
       <>
-      <div className="bg-card rounded-xl border border-border p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
+      <div className="glass-panel rounded-2xl p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground uppercase tracking-wider">
           <LogOut className="w-3 h-3 sm:w-4 sm:h-4" /> Session
         </div>
@@ -373,7 +373,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <div className="bg-card rounded-xl border border-destructive/30 p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
+      <div className="glass-panel rounded-2xl border border-destructive/30 p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-destructive/80 uppercase tracking-wider">
           <AlertTriangle className="w-3 h-3 sm:w-4 sm:h-4" /> Danger Zone
         </div>

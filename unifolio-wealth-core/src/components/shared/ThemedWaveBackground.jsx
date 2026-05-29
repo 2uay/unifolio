@@ -1,7 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/lib/ThemeContext';
-import { useMotion } from '@/lib/MotionContext';
 
 // ── Login page bumper-car floater seed ────────────────────────────────────
 // Opacity halved from the original spec so the floaters feel like a lit
@@ -46,8 +45,8 @@ function buildRingDots(originX, originY, rx, ry, count, phaseOffset) {
   return dots;
 }
 
-function DotRingSVG({ w, h, originX, originY, isRainbow, offsetX = 0, colorVar = '--primary', opacityMult = 1 }) {
-  const RINGS = 6;
+const DotRingSVG = React.memo(function DotRingSVG({ w, h, originX, originY, isRainbow, offsetX = 0, colorVar = '--primary', opacityMult = 1 }) {
+  const RINGS = 3;
   const circles = [];
 
   for (let i = 0; i < RINGS; i++) {
@@ -80,7 +79,7 @@ function DotRingSVG({ w, h, originX, originY, isRainbow, offsetX = 0, colorVar =
       {circles}
     </svg>
   );
-}
+});
 
 // ── Floating wheel logos (Feature 8) ──────────────────────────────────────
 const FLOATER_SEED = [
@@ -613,13 +612,11 @@ function RibbonBackground({ className }) {
 // ── Main export ────────────────────────────────────────────────────────────
 export default function ThemedWaveBackground({ className = '', intensity = 'default', variant = 'waves', density = 'app' }) {
   const { selectedTheme, chartColors } = useTheme();
-  const { lowMotion } = useMotion();
   const isRainbow = selectedTheme === 'rainbow';
   const strong = intensity === 'strong';
 
-  // ── Wave / dot-ring mode ────────────────────────────────────────────────
-  // Ribbon-variant early-return is BELOW all hooks (after the useEffect) so
-  // the wave hooks are called unconditionally — rules-of-hooks safe.
+  // ── Wave / dot-ring mode hooks (must be before early return) ─────────────
+  const isMobile = useMemo(() => typeof window !== 'undefined' && window.innerWidth < 768, []);
   const ref = useRef(null);
   const [dims, setDims] = useState({
     w: typeof window !== 'undefined' ? window.innerWidth  : 1440,
@@ -631,9 +628,6 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
   const [renderKey, setRenderKey] = useState(0);
 
   useEffect(() => {
-    // Wave-mode effect is a no-op for the ribbon variant (which uses its
-    // own component below); skip listener + RAF setup entirely.
-    if (variant === 'ribbon') return undefined;
     const el = ref.current;
     if (!el) return;
 
@@ -643,7 +637,7 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
     });
     ro.observe(el);
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches || lowMotion;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const onMove = (e) => {
       const s = animState.current;
@@ -723,10 +717,8 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
       cancelAnimationFrame(animState.current.frame);
       ro.disconnect();
     };
-  }, [lowMotion, variant]);
+  }, []);
 
-  // Ribbon variant uses its own component — early-return here, AFTER all the
-  // wave hooks above, so rules-of-hooks stays satisfied either way.
   if (variant === 'ribbon') {
     return <RibbonBackground className={className} />;
   }
@@ -769,10 +761,12 @@ export default function ThemedWaveBackground({ className = '', intensity = 'defa
     >
       <div className="twb-field absolute inset-0" />
 
-      {/* Dot rings */}
-      <DotRingSVG key={`a-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={isRainbow} offsetX={0}   colorVar="--primary" opacityMult={isRainbow ? 0.28 : 1} />
-      <DotRingSVG key={`b-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={false}    offsetX={-20}  colorVar="--ring"    opacityMult={isRainbow ? 0.18 : 0.55} />
-      <DotRingSVG key={`c-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={false}    offsetX={20}   colorVar="--accent"  opacityMult={isRainbow ? 0.18 : 0.55} />
+      {/* Dot rings — skipped on mobile (<768px) where they're not visible */}
+      {!isMobile && <>
+        <DotRingSVG key={`a-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={isRainbow} offsetX={0}   colorVar="--primary" opacityMult={isRainbow ? 0.28 : 1} />
+        <DotRingSVG key={`b-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={false}    offsetX={-20}  colorVar="--ring"    opacityMult={isRainbow ? 0.18 : 0.55} />
+        <DotRingSVG key={`c-${renderKey}`} w={w} h={h} originX={originX} originY={originY} isRainbow={false}    offsetX={20}   colorVar="--accent"  opacityMult={isRainbow ? 0.18 : 0.55} />
+      </>}
 
       {!isRainbow && <div className="twb-surface absolute inset-x-0 bottom-0" />}
 

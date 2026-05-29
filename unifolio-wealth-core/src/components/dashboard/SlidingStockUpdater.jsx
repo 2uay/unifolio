@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { useLiveData } from '@/lib/LiveDataContext';
 import { usePrivacy } from '@/lib/PrivacyContext';
 import { useStarredStocks } from '@/lib/StarredStocksContext';
+import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { useTheme } from '@/lib/ThemeContext';
 import { useSecondaryColors } from '@/lib/SecondaryColorsContext';
 import { safeNumber } from '@/lib/safeNum';
@@ -124,7 +125,7 @@ export default function SlidingStockUpdater({ activeHoldings = [] }) {
 
               {/* Price + Change */}
               <span className="font-mono text-[8px] sm:text-xs text-muted-foreground pointer-events-none">
-                {privacyMode ? '•••' : `$${item.price.toFixed(2)}`}
+                {privacyMode ? '•••' : formatCurrency(item.price)}
               </span>
               <span
                 className="font-mono text-[8px] sm:text-xs font-semibold pointer-events-none"

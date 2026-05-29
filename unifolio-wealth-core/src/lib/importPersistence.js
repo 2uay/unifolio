@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { clearLocalDeleteTombstones } from '@/lib/dataDeletion';
 import { displayTicker, securityKey } from '@/lib/securityIdentity';
+import { reportError } from '@/lib/reportError';
 
 // CHOKE POINT for the WRITE side. Mirrors the runtime override in
 // PortfolioDataContext.withAliases. The reason it matters: csvParser falls
@@ -213,7 +214,7 @@ function saveLocalImportedPortfolio(payload) {
     }));
     return true;
   } catch (error) {
-    console.warn('[Import] Could not save local imported portfolio fallback:', error?.message || error);
+    reportError('importPersistence.saveLocalPortfolio', error);
     return false;
   }
 }
@@ -551,8 +552,9 @@ export async function saveParsedImport(parsed) {
             dedupedTxns = dedupedTxns.filter(t => !existingKeys.has(tradeDupeKey(t)));
             duplicatesSkipped += before - dedupedTxns.length;
           }
-        } catch {
-          // If dedup query fails, proceed without cross-batch dedup
+        } catch (err) {
+          reportError('importPersistence.dedupQuery', err);
+          // proceed without cross-batch dedup
         }
       }
 
@@ -569,13 +571,13 @@ export async function saveParsedImport(parsed) {
           5000,
           'profile import marker save',
         );
-      } catch {
-        // Older schema deployments may not have active_import_batch_id yet.
+      } catch (err) {
+        reportError('importPersistence.profileMarker', err);
       }
       syncWarning = null;
     } catch (error) {
       syncWarning = error?.message || 'Supabase sync failed; saved locally in this browser.';
-      console.warn('[Import] Supabase sync failed; local imported portfolio is active:', syncWarning);
+      reportError('importPersistence.supabaseSync', error);
     }
   } else if (!syncWarning) {
     syncWarning = 'Signed-in session was not available; saved locally in this browser.';

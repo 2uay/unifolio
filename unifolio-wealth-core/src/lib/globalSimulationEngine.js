@@ -142,3 +142,20 @@ export function resetAllMomentum() {
 export function getMomentumState(ticker) {
   return assetMomentum.get(ticker) || null;
 }
+
+/**
+ * Simulate probability movement for prediction markets.
+ * Keeps probability clamped to [0.01, 0.99] with mean-reversion toward 0.5.
+ */
+export function simulateProbabilityMovement(currentProb, marketId) {
+  const m = getOrInitMomentum(marketId);
+  updateMomentum(marketId, 'stock');
+
+  const randomTick = (Math.random() - 0.5) * 0.02;
+  const momentumTick = m.trend * 0.004;
+  // Gentle mean-reversion toward 0.5
+  const reversion = (0.5 - currentProb) * 0.01;
+
+  const newProb = currentProb + randomTick + momentumTick + reversion;
+  return Math.min(0.99, Math.max(0.01, newProb));
+}

@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect, useRef, Component } from 'react';
+import React, { useState, useMemo, useEffect, useRef, Component, useCallback } from 'react';
+import { useHoldingsFilter } from '@/hooks/useHoldingsFilter';
 
 class RowErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { error: null }; }
@@ -25,7 +26,7 @@ class RowErrorBoundary extends Component {
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronUp, ArrowUpDown, Info, Columns3, X, Download, ExternalLink } from 'lucide-react';
 import { getSecurityCurrency } from '@/lib/securityCurrency';
-import { exportFilteredHoldingsCSV } from '@/lib/exportEngine';
+import { exportFilteredHoldingsCSV, exportSelectedHoldingsCSV } from '@/lib/exportEngine';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import ThemedSwitch from '@/components/ui/switch-themed';
@@ -60,8 +61,8 @@ import { useTheme } from '@/lib/ThemeContext';
 import HoldingDetailRow from '@/components/holdings/HoldingDetailRow';
 import DateRangeFilter from '@/components/holdings/DateRangeFilter';
 import { filterRealizedByDateRange } from '@/lib/realizedPositions';
-import { getSavedColumnOrder, saveColumnOrder, saveColumnOrderToSupabase, loadColumnOrderFromSupabase, COLUMN_DEFINITIONS } from '@/lib/columnConfig';
-import { supabase } from '@/lib/supabaseClient';
+import { COLUMN_DEFINITIONS } from '@/lib/columnConfig';
+import { useHoldingsColumns } from '@/hooks/useHoldingsColumns';
 import { stackHoldings, stackCDRGroups } from '@/lib/stackingEngine';
 import PortfolioBreakdown from '@/components/holdings/PortfolioBreakdown';
 import HeatmapModeSelector from '@/components/holdings/HeatmapModeSelector';
@@ -78,26 +79,9 @@ import TickerWithStar from '@/components/shared/TickerWithStar';
 import { cn } from '@/lib/utils';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import DraggableTableHeader from '@/components/shared/DraggableTableHeader';
 
-// Filter current holdings based on a date snapshot.
-// If a date is provided, we show only holdings whose purchase_history has at least
-// one buy on or before that date (simulating what you held at that point).
-// Returns only ACTIVE holdings (quantity > 0) filtered by date snapshot.
-// A holding is "active" if current quantity > 0.
-// In historical mode, we additionally check that a purchase existed on or before the date.
-function filterHoldingsByDate(allHoldings, dateFilter) {
-  // Always start by excluding zero-quantity holdings — they are never "active"
-  const activeHoldings = allHoldings.filter(h => h.quantity > 0);
-
-  if (!dateFilter?.start || dateFilter.preset === 'current') return activeHoldings;
-
-  const asOf = new Date(dateFilter.end || dateFilter.start);
-  return activeHoldings.filter(h => {
-    if (!h.purchase_history?.length) return false;
-    return h.purchase_history.some(p => new Date(p.date) <= asOf);
-  });
-}
 
 function formatMMDDYYYY(date) {
   if (!date) return '—';
@@ -197,14 +181,18 @@ function buildRealizedTickerGroups(rows, { convert, displayCurrency } = {}) {
   }).sort((a, b) => new Date(b.close_date) - new Date(a.close_date));
 }
 
+// Sort fields that require heatmap enrichment or context functions — handled by
+// filteredCurrent after enrichment rather than by the useHoldingsFilter hook.
+const ENRICHED_SORT_FIELDS = new Set([
+  'pctPortfolio', 'pctAccount', 'pctAssetClass', 'realizedGainContrib', 'institution', 'account', 'accountType',
+]);
+
 export default function Holdings() {
   const [accountFilter, setAccountFilter] = useState('all');
   const [institutionFilter, setInstitutionFilter] = useState('all');
   const [assetClassFilter, setAssetClassFilter] = useState('all');
   const [currencyFilter, setCurrencyFilter] = useState('all');
   const [previewFilters, setPreviewFilters] = useState({});
-  const [sortField, setSortField] = useState('marketValue');
-  const [sortDir, setSortDir] = useState('desc');
   // Multi-row expansion: any number of holdings can be expanded simultaneously.
   // Tracked as Sets so toggling a row leaves other open rows untouched.
   const [expandedIds, setExpandedIds] = useState(() => new Set());
@@ -222,8 +210,7 @@ export default function Holdings() {
   const [showRealized, setShowRealized] = useState(false);
   const [closedOpen, setClosedOpen] = useState(true);
   const [expandedRealizedKeys, setExpandedRealizedKeys] = useState(() => new Set());
-  const [dateFilter, setDateFilter] = useState({ preset: 'current', start: null, end: null, label: 'Current' });
-  const [visibleColumns, setVisibleColumns] = useState(getSavedColumnOrder());
+  const { visibleColumns, setColumns } = useHoldingsColumns();
   const [heatmapEnabled, setHeatmapEnabled] = useState(() => {
     const saved = localStorage.getItem('holdings_heatmap_enabled');
     return saved !== 'false'; // Default to enabled
@@ -234,6 +221,7 @@ export default function Holdings() {
   });
   const [previewMode, setPreviewMode] = useState(null);
   const [showColumnModal, setShowColumnModal] = useState(false);
+  const [selectedRowIds, setSelectedRowIds] = useState(() => new Set());
   const [stackAssets, setStackAssets] = useState(() => {
     return localStorage.getItem('unifolio_stack_assets') === 'true';
   });
@@ -271,7 +259,7 @@ export default function Holdings() {
   const { privacyMode } = usePrivacy();
   const { theme } = useTheme();
   const { palette } = useSecondaryColors();
-  const { registerTicker, liveHoldings } = useLiveData();
+  const { registerTicker, liveHoldings, apiLastFetched, liveDataEnabled } = useLiveData();
   const { isStar, toggleStar } = useStarredStocks();
   const {
     holdings,
@@ -280,12 +268,48 @@ export default function Holdings() {
     accountTypes,
     realizedPositions,
     isEmptyPortfolio,
+    loadError,
+    refreshPortfolioData,
     getAccount,
     getInstitutionForAccount,
     calcPortfolioTotals,
     calcAccountValue,
     calcContributionTotals,
   } = usePortfolioData();
+
+  const {
+    baseHoldings,
+    liveUpdatedBaseHoldings,
+    filteredHoldings,
+    sortField,
+    sortDir,
+    setSort,
+    dateFilter,
+    setDateFilter,
+    searchQuery,
+    setSearchQuery,
+    showZeroPositions,
+    setShowZeroPositions,
+  } = useHoldingsFilter(holdings, liveHoldings);
+
+  // Re-tick every 30s to keep the freshness label current.
+  const [freshnessTick, setFreshnessTick] = useState(0);
+  useEffect(() => {
+    if (!liveDataEnabled || !apiLastFetched) return;
+    const id = setInterval(() => setFreshnessTick(t => t + 1), 30_000);
+    return () => clearInterval(id);
+  }, [liveDataEnabled, apiLastFetched]);
+
+  const priceFreshness = useMemo(() => {
+    if (!liveDataEnabled || !apiLastFetched) return null;
+    const ageMs = Date.now() - apiLastFetched;
+    const ageMin = ageMs / 60_000;
+    const hhmm = new Date(apiLastFetched).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (ageMin < 1) return { label: 'Prices live', stale: false };
+    if (ageMin < 5) return { label: `Updated ${hhmm}`, stale: false };
+    return { label: `Prices may be stale (last: ${hhmm})`, stale: true };
+  }, [liveDataEnabled, apiLastFetched, freshnessTick]);
+
   const PM = '••••••'; // privacy mask shorthand
   const totals = calcPortfolioTotals();
   const contributionTotals = calcContributionTotals();
@@ -342,21 +366,6 @@ export default function Holdings() {
     });
   }, [registerTicker]);
 
-  // Load column order from Supabase when auth state is available
-  useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (!session?.user) return;
-      const cols = await loadColumnOrderFromSupabase(session.user.id);
-      if (cols) {
-        setVisibleColumns(cols);
-        saveColumnOrder(cols);
-      }
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-
-
   const handleHeatmapToggle = (enabled) => {
     setHeatmapEnabled(enabled);
     localStorage.setItem('holdings_heatmap_enabled', String(enabled));
@@ -366,12 +375,6 @@ export default function Holdings() {
     setHeatmapMode(newMode);
     setPreviewMode(null);
     localStorage.setItem('holdings_heatmap_mode', newMode);
-  };
-
-  const handleColumnsChange = (newColumns) => {
-    setVisibleColumns(newColumns);
-    saveColumnOrder(newColumns);
-    saveColumnOrderToSupabase(newColumns);
   };
 
   const handleStackToggle = (val) => {
@@ -427,14 +430,14 @@ export default function Holdings() {
     const map = {};
     accounts.forEach(acc => { map[acc.id] = calcAccountValue(acc.id); });
     return map;
-  }, []);
+  }, [accounts, calcAccountValue]);
 
   // Total portfolio value in display currency for allocation %
   const convertedPortfolioTotal = useMemo(() => {
     return holdings.filter(h => h.quantity > 0).reduce((sum, h) => {
       return sum + convert(h.market_value ?? 0, h.currency || 'USD');
     }, 0) + accounts.reduce((sum, acc) => sum + convert(acc.cash_balance ?? 0, acc.base_currency || 'CAD'), 0);
-  }, [convert, displayCurrency]);
+  }, [holdings, accounts, convert, displayCurrency]);
 
   // Calculate account totals for account weight heatmap
   const accountTotals = useMemo(() => {
@@ -448,52 +451,10 @@ export default function Holdings() {
       totals[accId] = (totals[accId] || 0) + convert(a.cash_balance ?? 0, a.base_currency || 'CAD');
     });
     return totals;
-  }, [convert, displayCurrency]);
+  }, [holdings, accounts, convert, displayCurrency]);
 
-  // ── Live-updated holdings ────────────────────────────────────
-  const baseHoldings = useMemo(() => filterHoldingsByDate(holdings, dateFilter), [dateFilter]);
-  const liveUpdatedBaseHoldings = useMemo(() => {
-    return baseHoldings.map(holding => {
-      const ticker = holding.quote_symbol || holding.ticker;
-      const liveData = liveHoldings[ticker];
-      const livePrice = liveData?.price;
-      
-      if (!livePrice) return holding;
-
-      const quantity = safeNumber(holding.quantity ?? holding.position ?? 0);
-      const avgPrice = safeNumber(holding.average_price ?? holding.avgPrice ?? livePrice);
-      const costBasis = safeNumber(holding.cost_basis ?? holding.costBasis ?? (quantity * avgPrice));
-      const oldPrice = safeNumber(holding.current_price ?? holding.lastPrice ?? 0);
-
-      // Recalculate dependent values
-      const newMarketValue = quantity * livePrice;
-      const newUnrealizedGainLoss = newMarketValue - costBasis;
-      const newUnrealizedGainLossPercent = safeDivide(newUnrealizedGainLoss, costBasis) * 100;
-      const previousClose = safeNumber(liveData?.previousClose ?? liveData?.previous_close, oldPrice);
-      const priceChange = livePrice - previousClose;
-      const newDailyPnl = priceChange * quantity;
-      const newDailyPnlPercent = safeDivide(newDailyPnl, costBasis) * 100;
-
-      return {
-        ...holding,
-        current_price: livePrice,
-        lastPrice: livePrice,
-        market_value: newMarketValue,
-        marketValue: newMarketValue,
-        unrealized_gain_loss_amount: newUnrealizedGainLoss,
-        unrealizedAmt: newUnrealizedGainLoss,
-        unrealized_gain_loss_percent: newUnrealizedGainLossPercent,
-        unrealizedPct: newUnrealizedGainLossPercent,
-        daily_pnl_amount: newDailyPnl,
-        dailyPnl: newDailyPnl,
-        daily_pnl_percent: newDailyPnlPercent,
-        dailyPct: newDailyPnlPercent,
-        sparkline: liveData?.sparkline || holding.sparkline,
-        price_source: liveData?.priceSource ?? holding.price_source,
-        valuation_status: liveData?.valuationStatus ?? holding.valuation_status,
-      };
-    });
-  }, [baseHoldings, liveHoldings]);
+  // baseHoldings, liveUpdatedBaseHoldings, filteredHoldings, sortField/sortDir/dateFilter
+  // state are all managed by useHoldingsFilter above.
 
   // ── Realized positions ────────────────────────────────────────
   // Filtered by date range AND the same 4 dropdowns as active holdings.
@@ -526,18 +487,18 @@ export default function Holdings() {
     return total;
   }, [liveUpdatedBaseHoldings, filteredRealized]);
 
-  // Enrich holdings for heatmap calculation
-  const enrichedForHeatmap = useMemo(() => {
-    return enrichHoldingsForHeatmap(liveUpdatedBaseHoldings, null, {
+  // Enrich filteredHoldings (from hook, already sorted by most fields) with heatmap
+  // weight data, then apply the 4-dropdown filters. For sort fields that need enriched
+  // data or context functions (pctPortfolio/pctAccount/realizedGainContrib/institution/
+  // account), a secondary sort runs after enrichment — all other fields are pre-sorted
+  // by the hook so no re-sort is needed.
+  const filteredCurrent = useMemo(() => {
+    const enriched = enrichHoldingsForHeatmap(filteredHoldings, null, {
       portfolioTotal: convertedPortfolioTotal,
       accountTotals,
       totalAbsoluteRealizedPnl,
     });
-  }, [liveUpdatedBaseHoldings, convertedPortfolioTotal, accountTotals, totalAbsoluteRealizedPnl]);
-
-  const filteredCurrent = useMemo(() => {
-    return enrichedForHeatmap.filter(h => {
-      // Defensive guard: only show holdings with quantity > 0 (active positions only)
+    const dropdown_filtered = enriched.filter(h => {
       if ((h.quantity ?? 0) <= 0) return false;
       const acc = getAccount(h.account_id ?? h.accountId);
       if (!acc) return false;
@@ -549,31 +510,16 @@ export default function Holdings() {
       if (effectiveAssetClassFilter !== 'all' && ac !== effectiveAssetClassFilter) return false;
       if (effectiveCurrencyFilter !== 'all' && h.currency !== effectiveCurrencyFilter) return false;
       return true;
-    }).sort((a, b) => {
+    });
+    // Secondary sort for fields that need enrichment or context (not handled by hook)
+    if (!ENRICHED_SORT_FIELDS.has(sortField)) return dropdown_filtered;
+    return dropdown_filtered.sort((a, b) => {
       let aVal, bVal;
       switch (sortField) {
-        case 'ticker': aVal = a.ticker ?? ''; bVal = b.ticker ?? ''; break;
-        case 'company': aVal = a.name ?? ''; bVal = b.name ?? ''; break;
-        case 'price': case 'lastPrice': aVal = safeNumber(a.lastPrice); bVal = safeNumber(b.lastPrice); break;
-        case 'quantity': case 'position': aVal = safeNumber(a.position); bVal = safeNumber(b.position); break;
-        case 'marketValue': aVal = safeNumber(a.lastPrice) * safeNumber(a.position); bVal = safeNumber(b.lastPrice) * safeNumber(b.position); break;
-        case 'nativeMarketValue': aVal = safeNumber(a.market_value ?? a.marketValue); bVal = safeNumber(b.market_value ?? b.marketValue); break;
-        case 'avgPrice': aVal = safeNumber(a.average_price ?? a.avgPrice); bVal = safeNumber(b.average_price ?? b.avgPrice); break;
-        case 'costBasis': aVal = safeNumber(a.average_price ?? a.avgPrice) * safeNumber(a.position); bVal = safeNumber(b.average_price ?? b.avgPrice) * safeNumber(b.position); break;
-        case 'dailyPnl': aVal = safeNumber(a.dailyPnl); bVal = safeNumber(b.dailyPnl); break;
-        case 'dailyPnlPct': aVal = safeNumber(a.daily_pnl_percent ?? a.dailyPct); bVal = safeNumber(b.daily_pnl_percent ?? b.dailyPct); break;
-        case 'unrealizedGain': case 'unrealized': aVal = safeNumber(a.unrealized_gain_loss_amount ?? a.unrealizedAmt); bVal = safeNumber(b.unrealized_gain_loss_amount ?? b.unrealizedAmt); break;
-        case 'unrealizedGainPct': aVal = safeNumber(a.unrealized_gain_loss_percent ?? a.unrealizedPct); bVal = safeNumber(b.unrealized_gain_loss_percent ?? b.unrealizedPct); break;
-        case 'realizedGain': aVal = safeNumber(a.realized_gain_loss_amount); bVal = safeNumber(b.realized_gain_loss_amount); break;
         case 'realizedGainContrib': aVal = safeNumber(a._realizedGainContribution); bVal = safeNumber(b._realizedGainContribution); break;
         case 'pctPortfolio': aVal = safeNumber(a._portfolioWeight); bVal = safeNumber(b._portfolioWeight); break;
         case 'pctAccount': aVal = safeNumber(a._accountWeight); bVal = safeNumber(b._accountWeight); break;
         case 'pctAssetClass': aVal = safeNumber(a._assetClassWeight); bVal = safeNumber(b._assetClassWeight); break;
-        case 'currency': aVal = a.currency ?? ''; bVal = b.currency ?? ''; break;
-        case 'assetClass': aVal = (a.asset_class ?? a.assetClass ?? ''); bVal = (b.asset_class ?? b.assetClass ?? ''); break;
-        case 'sector': aVal = a.sector ?? ''; bVal = b.sector ?? ''; break;
-        case 'country': aVal = a.country ?? ''; bVal = b.country ?? ''; break;
-        case 'exchange': aVal = a.exchange ?? ''; bVal = b.exchange ?? ''; break;
         case 'institution': {
           const iA = getInstitutionForAccount(a.account_id ?? a.accountId);
           const iB = getInstitutionForAccount(b.account_id ?? b.accountId);
@@ -589,7 +535,10 @@ export default function Holdings() {
       if (typeof aVal === 'string') return sortDir === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
       return sortDir === 'asc' ? (aVal ?? 0) - (bVal ?? 0) : (bVal ?? 0) - (aVal ?? 0);
     });
-  }, [enrichedForHeatmap, effectiveAccountFilter, effectiveInstitutionFilter, effectiveAssetClassFilter, effectiveCurrencyFilter, sortField, sortDir]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredHoldings, convertedPortfolioTotal, accountTotals, totalAbsoluteRealizedPnl,
+      effectiveAccountFilter, effectiveInstitutionFilter, effectiveAssetClassFilter, effectiveCurrencyFilter,
+      sortField, sortDir, getAccount, getInstitutionForAccount]);
 
   // Stack same-ticker holdings across accounts when toggle is on.
   // After stacking, enrich every row with `_assetClassWeight` (% of its
@@ -624,6 +573,26 @@ export default function Holdings() {
   }, [filteredCurrent, stackAssets, stackCDRs, convert, displayCurrency, getAccount, getInstitutionForAccount]);
 
   const compressTable = visibleColumns.length >= 9;
+
+  const allVisibleIds = useMemo(() => displayHoldings.map(h => h.id), [displayHoldings]);
+  const allSelected = allVisibleIds.length > 0 && allVisibleIds.every(id => selectedRowIds.has(id));
+  const someSelected = allVisibleIds.some(id => selectedRowIds.has(id));
+  const toggleSelectAll = (e) => {
+    e?.stopPropagation();
+    if (allSelected) {
+      setSelectedRowIds(prev => {
+        const next = new Set(prev);
+        allVisibleIds.forEach(id => next.delete(id));
+        return next;
+      });
+    } else {
+      setSelectedRowIds(prev => {
+        const next = new Set(prev);
+        allVisibleIds.forEach(id => next.add(id));
+        return next;
+      });
+    }
+  };
 
   // Group realized positions: matched under active holdings, and unmatched at bottom
   const { realizedByActive, realizedUnmatched } = useMemo(() => {
@@ -777,9 +746,20 @@ export default function Holdings() {
     };
   }, [displayHoldings, showRealized, filteredRealized, convert, convertSecondary, displayCurrency, bothMode, convertedPortfolioTotal]);
 
-  const handleSort = (field) => {
-    if (sortField === field) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
-    else { setSortField(field); setSortDir('asc'); }
+  const handleSort = useCallback((field) => setSort(field), [setSort]);
+
+  // Reset row selection whenever sort or filter changes
+  useEffect(() => {
+    setSelectedRowIds(new Set());
+  }, [sortField, sortDir, accountFilter, institutionFilter, assetClassFilter, currencyFilter, dateFilter]);
+
+  const toggleRowSelection = (id, e) => {
+    e?.stopPropagation();
+    setSelectedRowIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
   };
 
   const TwoLineValue = ({ primary, secondary, secCurrency }) => (
@@ -1065,14 +1045,17 @@ export default function Holdings() {
         return <PnlValue value={uVal} className="text-xs" />;
       }
       case 'dailyPnl': {
-        const dVal = convert(safeNumber(h.daily_pnl_amount ?? h.dailyPnl), nativeCurrency);
+        const rawDailyAmt = h.daily_pnl_amount ?? h.dailyPnl;
+        if (rawDailyAmt == null) return <span className="text-xs text-muted-foreground">—</span>;
+        const dVal = convert(safeNumber(rawDailyAmt), nativeCurrency);
         if (bothMode) {
-          const dSec = convertSecondary(safeNumber(h.daily_pnl_amount ?? h.dailyPnl), nativeCurrency);
+          const dSec = convertSecondary(safeNumber(rawDailyAmt), nativeCurrency);
           return <span className="flex flex-col items-end leading-tight"><PnlValue value={dVal} className="text-xs" /><PnlValue value={dSec} className="text-[9px] opacity-60" /></span>;
         }
         return <PnlValue value={dVal} className="text-xs" />;
       }
       case 'dailyPnlPct':
+        if (dailyPct === null) return <span className="text-xs text-muted-foreground">—</span>;
         return <PnlValue value={dailyPct} isCurrency={false} className="text-xs" />;
       case 'account':
         return <span className="text-[10px] px-1.5 py-0.5 rounded bg-secondary border border-border/40 text-foreground/70 font-medium whitespace-nowrap">{h._isStacked ? h._accountLabel : acctType}</span>;
@@ -1135,6 +1118,15 @@ export default function Holdings() {
     });
     return Math.max(max, 5); // Minimum 5% for scaling
   }, [displayHoldings, convertedPortfolioTotal, convert]);
+
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Holdings" description="All positions across accounts and institutions" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
 
   if (isEmptyPortfolio) {
     return (
@@ -1278,6 +1270,14 @@ export default function Holdings() {
           <span className="text-[10px] sm:text-xs text-muted-foreground">
             {displayHoldings.length} active{showRealized && (Object.keys(realizedByActive).length > 0 || realizedUnmatched.length > 0) ? ` · ${(Object.values(realizedByActive).flat() || []).length + realizedUnmatched.length} realized` : ''}
           </span>
+          {priceFreshness && (
+            <span className={cn(
+              'hidden sm:inline text-[10px] tabular-nums',
+              priceFreshness.stale ? 'text-amber-500/80' : 'text-muted-foreground/60'
+            )}>
+              {priceFreshness.label}
+            </span>
+          )}
           <button
             type="button"
             title={extractedOpen ? 'Close floating table' : 'Pop out holdings table'}
@@ -1290,22 +1290,36 @@ export default function Holdings() {
       </div>
 
       {displayHoldings.length === 0 && filteredRealized.length === 0 ? (
-        <div className="bg-card rounded-lg border border-border/30 p-12 text-center">
-          <p className="text-muted-foreground text-sm">No holdings found for this date range.</p>
-          <p className="text-muted-foreground/60 text-xs mt-1">Try a different date or connect full transaction history.</p>
+        <div className="glass-panel rounded-2xl p-12 text-center">
+          <p className="text-foreground text-sm font-medium">No holdings found for this date range.</p>
+          <p className="text-muted-foreground/60 text-xs mt-1.5">Try a different date, clear your filters, or connect full transaction history.</p>
         </div>
       ) : (
-        <div className="bg-card rounded-lg border border-border/30 overflow-hidden">
-          <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-border/50 scrollbar-track-transparent">
-            <table className="w-full text-[11px] sm:text-sm" style={{ minWidth: '640px' }}>
+        <div className="glass-panel rounded-2xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-[11px] sm:text-sm">
               <DraggableTableHeader
                 columns={COLUMN_DEFINITIONS.map(col => ({
                   ...col,
                   headerClassName: `${compressTable ? 'px-1.5 py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2.5'} text-[9px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground ${['price', 'quantity', 'pctPortfolio', 'pctAccount', 'avgPrice', 'realizedGain', 'realizedGainContrib', 'unrealizedGainPct', 'unrealizedGain', 'dailyPnl', 'dailyPnlPct', 'marketValue', 'nativeMarketValue', 'costBasis'].includes(col.id) ? 'text-right' : 'text-left'}`
                 }))}
                 orderedColumnIds={visibleColumns}
-                onOrderChange={handleColumnsChange}
+                onOrderChange={setColumns}
                 rowClassName="border-b border-border bg-secondary/30"
+                prefixCell={{
+                  className: `${compressTable ? 'px-1.5 py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2.5'} w-8`,
+                  content: (
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      ref={(el) => { if (el) el.indeterminate = someSelected && !allSelected; }}
+                      onChange={toggleSelectAll}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label="Select all visible rows"
+                      className="cursor-pointer accent-primary"
+                    />
+                  ),
+                }}
                 renderCell={(column) => {
                   const colId = column.id;
                   const isSortable = colId !== 'trend';
@@ -1316,8 +1330,9 @@ export default function Holdings() {
                       {isSortable ? (
                         <button
                           type="button"
-                          className="inline-flex items-center gap-1 hover:text-foreground"
+                          className="inline-flex items-center gap-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded"
                           onClick={() => handleSort(colId)}
+                          aria-sort={sortField === colId ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
                         >
                           <span>{colLabel}</span>
                           {sortField === colId ? (
@@ -1351,7 +1366,8 @@ export default function Holdings() {
                   const convertedAcctTotal = convert(acctTotal, acctNativeCurrency);
                   const unrealizedAmt = safeNumber(h.unrealized_gain_loss_amount ?? h.unrealizedAmt);
                   const unrealizedPct = safeNumber(h.unrealized_gain_loss_percent ?? h.unrealizedPct);
-                  const dailyPct = safeNumber(h.daily_pnl_percent ?? h.dailyPct);
+                  const rawDailyPct = h.daily_pnl_percent ?? h.dailyPct;
+                  const dailyPct = rawDailyPct != null ? safeNumber(rawDailyPct) : null;
                   const sparkArr = Array.isArray(h.sparkline) && h.sparkline.length > 1 ? h.sparkline : null;
                   const lp = h.current_price ?? h.lastPrice;
                   const changePct = sparkArr ? safeDivide(lp - sparkArr[0], sparkArr[0]) * 100 : 0;
@@ -1373,13 +1389,33 @@ export default function Holdings() {
                       key={`${h.id}-${hIdx}`}
                       style={heatmapEnabled ? heatmapStyle.bgStyle : {}}
                       className={cn(
-                        'row-hover border-b border-border/50',
+                        'row-hover border-b border-border/50 cursor-pointer',
                         isExpanded && 'bg-secondary/20',
                         h._isStacked && 'border-l-2 border-l-amber-400/50',
                       )}
                       title={heatmapStyle.label}
+                      tabIndex={0}
+                      role="row"
+                      aria-expanded={isExpanded}
                       onClick={() => toggleExpandedId(h.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleExpandedId(h.id); }
+                        else if (e.key === 'Escape' && isExpanded) { e.preventDefault(); toggleExpandedId(h.id); }
+                      }}
                     >
+                      <td
+                        className={cn('whitespace-nowrap w-8', compressTable ? 'px-1.5 py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2')}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedRowIds.has(h.id)}
+                          onChange={(e) => toggleRowSelection(h.id, e)}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={`Select ${h.ticker}`}
+                          className="cursor-pointer accent-primary"
+                        />
+                      </td>
                       {visibleColumns.map(colId => (
                         // whitespace-nowrap + truncate at the cell level so
                         // long display values (long company names, multi-
@@ -1427,9 +1463,16 @@ export default function Holdings() {
                             isChildExpanded ? 'bg-secondary/20' : 'bg-secondary/10 hover:bg-secondary/20',
                             isLastChild && !isChildExpanded ? 'border-b-2 border-b-border/30' : 'border-b border-border/20'
                           )}
+                          tabIndex={0}
+                          role="row"
+                          aria-expanded={isChildExpanded}
                           onClick={() => toggleExpandedChildId(child.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleExpandedChildId(child.id); }
+                            else if (e.key === 'Escape' && isChildExpanded) { e.preventDefault(); toggleExpandedChildId(child.id); }
+                          }}
                         >
-                          <td colSpan={visibleColumns.length} className="px-3 py-2">
+                          <td colSpan={visibleColumns.length + 1} className="px-3 py-2">
                             <div className="flex flex-wrap gap-x-4 gap-y-1 pl-4 text-xs text-muted-foreground items-center">
                               <span className="text-muted-foreground/50 mr-1">↳</span>
                               {h._isCDRGroup && <span className="font-mono font-semibold text-primary text-xs">{child.ticker}</span>}
@@ -1530,7 +1573,7 @@ export default function Holdings() {
                 {showRealized && realizedUnmatchedGroups.length > 0 && (
                   <>
                     <tr>
-                      <td colSpan={visibleColumns.length} className="px-4 py-2 border-t border-border/50 bg-secondary/10">
+                      <td colSpan={visibleColumns.length + 1} className="px-4 py-2 border-t border-border/50 bg-secondary/10">
                         <button
                           onClick={() => setClosedOpen(o => !o)}
                           className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground hover:text-foreground transition-colors"
@@ -1577,6 +1620,7 @@ export default function Holdings() {
                           onClick={hasInstances ? () => toggleRealizedExpanded(rKey) : undefined}
                           title={`${r._instanceCount} realized instance${r._instanceCount === 1 ? '' : 's'} · ${r._dateLabel}${hasInstances ? ' · click to expand' : ''}`}
                         >
+                          <td className="w-8" />
                           {visibleColumns.map(colId => (
                             <td key={`${r.id}-${colId}`} className="px-2 sm:px-3 py-1.5 sm:py-2 text-xs">
                               {renderRealizedCell(r, colId, { nested: false, expanded: rExpanded, hasInstances })}
@@ -1609,7 +1653,7 @@ export default function Holdings() {
 
                 {showRealized && displayHoldings.length > 0 && realizedByActive && Object.keys(realizedByActive).length === 0 && realizedUnmatched.length === 0 && (
                   <tr>
-                    <td colSpan={visibleColumns.length} className="px-4 py-3 text-center text-xs text-muted-foreground/60 border-t border-border/30 italic">
+                    <td colSpan={visibleColumns.length + 1} className="px-4 py-3 text-center text-xs text-muted-foreground/60 border-t border-border/30 italic">
                       No realized positions for this selection.
                     </td>
                   </tr>
@@ -1618,6 +1662,7 @@ export default function Holdings() {
               {(displayHoldings.length > 0 || filteredRealized.length > 0) && (
                 <tfoot className="sticky bottom-0 z-20">
                   <tr className="border-t border-primary/25 shadow-[0_-8px_18px_hsl(var(--background)/0.45)]">
+                    <td className={cn('sticky bottom-0 bg-card/95 backdrop-blur-md w-8', compressTable ? 'px-1.5 py-1.5' : 'px-2 sm:px-3 py-2')} />
                     {visibleColumns.map(colId => {
                       const isNumeric = ['price', 'quantity', 'pctPortfolio', 'pctAccount', 'pctAssetClass', 'avgPrice', 'realizedGain', 'realizedGainContrib', 'unrealizedGainPct', 'unrealizedGain', 'dailyPnl', 'dailyPnlPct', 'marketValue', 'nativeMarketValue', 'costBasis'].includes(colId);
                       return (
@@ -1641,9 +1686,40 @@ export default function Holdings() {
         </div>
       )}
 
+      {/* Floating selection action bar */}
+      {selectedRowIds.size > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-xl glass-panel border border-primary/30 px-4 py-2.5 shadow-lg">
+          <span className="text-xs font-medium text-foreground">
+            {selectedRowIds.size} row{selectedRowIds.size === 1 ? '' : 's'} selected
+          </span>
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              size="sm"
+              variant="default"
+              className="h-7 gap-1.5 text-[11px]"
+              onClick={() => {
+                const selected = displayHoldings.filter(h => selectedRowIds.has(h.id));
+                exportSelectedHoldingsCSV(selected, getAccount);
+              }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export {selectedRowIds.size} rows (CSV)
+            </Button>
+            <button
+              type="button"
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+              onClick={() => setSelectedRowIds(new Set())}
+            >
+              ✕ Clear selection
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Heatmap & Column Controls */}
       <div className="flex flex-wrap gap-2 items-center">
-        <div className="flex items-center gap-1 sm:gap-2 rounded-lg border border-border/50 bg-card/70 px-2 py-1.5">
+        <div className="flex items-center gap-1 sm:gap-2 rounded-lg hairline-border border bg-card/70 px-2 py-1.5">
           <ThemedSwitch
             id="heatmap-toggle"
             checked={heatmapEnabled}
@@ -1680,7 +1756,7 @@ export default function Holdings() {
         <ColumnCustomizeModal
           visibleColumns={visibleColumns}
           onClose={() => setShowColumnModal(false)}
-          onSave={handleColumnsChange}
+          onSave={setColumns}
         />
       )}
     </div>
@@ -1709,19 +1785,20 @@ export default function Holdings() {
         )}
       />
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <div className="rounded-lg border border-border/30 bg-card/50 px-3 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Total Deposited</p>
-          <p className="mt-1 font-mono text-sm font-semibold">{privacyMode ? PM : formatCurrency(convertedDeposited)}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="glass-panel rounded-xl px-3.5 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">Total Deposited</p>
+          <p className="mt-1 font-mono text-base font-semibold tabular-nums">{privacyMode ? PM : formatCurrency(convertedDeposited)}</p>
         </div>
-        <div className="rounded-lg border border-border/30 bg-card/50 px-3 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Net Contributions</p>
-          <p className="mt-1 font-mono text-sm font-semibold">{privacyMode ? PM : formatCurrency(convertedNetContributions)}</p>
+        <div className="glass-panel rounded-xl px-3.5 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">Net Contributions</p>
+          <p className="mt-1 font-mono text-base font-semibold tabular-nums">{privacyMode ? PM : formatCurrency(convertedNetContributions)}</p>
         </div>
       </div>
 
       {!extractedOpen ? holdingsTableSection : (
-        <div className="rounded-xl border border-primary/20 bg-card/50 p-6 text-center">
+        <div className="glass-panel rounded-2xl p-8 text-center">
+          <ExternalLink className="mx-auto mb-3 h-6 w-6 text-primary/70" />
           <p className="text-sm font-semibold text-foreground">Holdings table is floating</p>
           <p className="mt-1 text-xs text-muted-foreground">Drag the floating window to reposition, or click × to close it.</p>
         </div>

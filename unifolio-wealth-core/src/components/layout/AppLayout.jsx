@@ -4,10 +4,10 @@ import { useSidebar } from '@/lib/SidebarContext';
 import Sidebar from './Sidebar';
 import FloatingWindowManager from '@/components/research/FloatingWindowManager';
 import ThemedWaveBackground from '@/components/shared/ThemedWaveBackground';
+import ErrorBoundary from '@/components/ErrorBoundary';
 import { cn } from '@/lib/utils';
 import { useFloatingHoldings } from '@/lib/FloatingHoldingsContext';
 import Holdings from '@/pages/Holdings';
-import CryptoRenewalBanner from '@/components/billing/CryptoRenewalBanner';
 
 export default function AppLayout() {
   const { desktopOpen } = useSidebar();
@@ -29,14 +29,19 @@ export default function AppLayout() {
             pages get the normal h-14 header spacing + content padding. */}
         {isPlansRoute ? (
           <div className="relative z-10 w-full">
-            <Outlet />
+            {/* Per-route boundary keyed on pathname: a crash in one page is
+                contained (sidebar/nav stay alive) and resets on navigation. */}
+            <ErrorBoundary key={location.pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </div>
         ) : (
-          <div className="relative z-10 pt-14 lg:pt-14 w-full">
-            <div className="sm:p-4 md:p-6 w-full bg-transparent pt-4 pr-3 pl-3 pb-3">
-              <div className="w-full space-y-3">
-                <CryptoRenewalBanner />
-                <Outlet />
+          <div className="relative z-10 pt-14 w-full">
+            <div className="w-full bg-transparent p-4 sm:p-6 lg:p-8">
+              <div className="mx-auto w-full max-w-[1600px]">
+                <ErrorBoundary key={location.pathname}>
+                  <Outlet />
+                </ErrorBoundary>
               </div>
             </div>
           </div>

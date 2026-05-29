@@ -16,36 +16,18 @@ function useChart() {
   return context
 }
 
-// Resolve a config entry's colour. Prefers an explicit `color`; falls back to a
-// per-theme `{ light, dark }` map resolved against the active document theme.
-function resolveChartColor(itemConfig) {
-  if (itemConfig?.color) return itemConfig.color
-  if (itemConfig?.theme) {
-    const isDark =
-      typeof document !== "undefined" &&
-      document.documentElement.classList.contains("dark")
-    return itemConfig.theme[isDark ? "dark" : "light"]
-  }
-  return undefined
-}
-
-// Build the `--color-<key>` CSS custom properties for a chart config as a plain
-// style object — applied via the element `style` prop, so there is no
-// dangerouslySetInnerHTML / stored-XSS surface.
-function getChartColorVars(config) {
-  const vars = {}
-  for (const [key, itemConfig] of Object.entries(config || {})) {
-    if (!itemConfig || (!itemConfig.theme && !itemConfig.color)) continue
-    const color = resolveChartColor(itemConfig)
-    if (color) vars[`--color-${key}`] = color
-  }
-  return vars
-}
-
 const ChartContainer = React.forwardRef(({ id, className, children, config, style, ...props }, ref) => {
   const uniqueId = React.useId()
   const chartId = `chart-${id || uniqueId.replace(/:/g, "")}`
-  const colorVars = React.useMemo(() => getChartColorVars(config), [config])
+
+  const colorVars = React.useMemo(() => {
+    const vars = {}
+    Object.entries(config).forEach(([key, itemConfig]) => {
+      const color = itemConfig.color ?? itemConfig.theme?.light
+      if (color) vars[`--color-${key}`] = color
+    })
+    return vars
+  }, [config])
 
   return (
     (<ChartContext.Provider value={{ config }}>
@@ -66,6 +48,10 @@ const ChartContainer = React.forwardRef(({ id, className, children, config, styl
   );
 })
 ChartContainer.displayName = "Chart"
+
+// ChartStyle is a no-op — colour vars are now applied via the container's style prop.
+// Kept exported so existing callers don't break.
+const ChartStyle = () => null
 
 const ChartTooltip = RechartsPrimitive.Tooltip
 
@@ -295,4 +281,5 @@ export {
   ChartTooltipContent,
   ChartLegend,
   ChartLegendContent,
+  ChartStyle,
 }

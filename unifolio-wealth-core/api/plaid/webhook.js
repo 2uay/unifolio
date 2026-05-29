@@ -23,7 +23,7 @@
 
 import { createHash, createPublicKey } from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import { makePlaidClient, makeServiceSupabase } from './_client.js';
+import { makePlaidClient, makeServiceSupabase, safeLog } from './_client.js';
 import { syncItem, markItemError } from './_sync-core.js';
 
 // Vercel auto-parses JSON for POST by default; we need the raw body for hash
@@ -112,8 +112,17 @@ export default async function handler(req, res) {
   }
 
   let body = {};
-  try { body = JSON.parse(rawBody); } catch { /* will fall through */ }
+  try {
+    const parsed = JSON.parse(rawBody);
+    // A verified webhook body is always a JSON object; reject anything else.
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed;
+  } catch { /* malformed JSON — body stays {} and the request is ignored below */ }
   const { webhook_type, webhook_code, item_id, error } = body;
+
+  if (typeof item_id !== 'string' || !item_id) {
+    console.warn('[Plaid webhook] missing item_id in verified body');
+    return res.status(200).json({ ignored: true, reason: 'No item_id' });
+  }
 
   // Look up the item to get user_id + access_token.
   const { data: item } = await supabase
@@ -159,19 +168,31 @@ export default async function handler(req, res) {
         }
         // WEBHOOK_UPDATE_ACKNOWLEDGED, NEW_ACCOUNTS_AVAILABLE → no-op for now
       } else if (webhook_type === 'HOLDINGS' || webhook_type === 'INVESTMENTS_TRANSACTIONS') {
+        // Re-read the row immediately before sync to get the freshest access_token.
+        // A near-simultaneous user reconnect could have rotated it between the initial
+        // read (above, used only for routing/audit) and now.
+        const { data: freshItem, error: reReadErr } = await supabase
+          .from('plaid_items')
+          .select('user_id, access_token, institution_id, institution_name, institution_logo')
+          .eq('item_id', item_id)
+          .single();
+        if (reReadErr || !freshItem) {
+          safeLog('[Plaid webhook] re-read of plaid_items failed — skipping sync:', reReadErr?.message, { item_id });
+          return;
+        }
         await syncItem({
-          userId: item.user_id,
+          userId: freshItem.user_id,
           itemId: item_id,
-          accessToken: item.access_token,
-          institutionId: item.institution_id,
-          institutionName: item.institution_name,
-          institutionLogo: item.institution_logo,
+          accessToken: freshItem.access_token,
+          institutionId: freshItem.institution_id,
+          institutionName: freshItem.institution_name,
+          institutionLogo: freshItem.institution_logo,
           plaid,
           supabase,
         });
       }
     } catch (err) {
-      console.error('[Plaid webhook] async handler error:', err?.message || err);
+      safeLog('[Plaid webhook] async handler error:', err);
     }
   })();
 }

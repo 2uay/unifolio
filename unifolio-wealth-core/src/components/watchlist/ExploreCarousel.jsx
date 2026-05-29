@@ -8,6 +8,7 @@ import { useLiveData } from '@/lib/LiveDataContext';
 import { useTheme } from '@/lib/ThemeContext';
 import { useSecondaryColors } from '@/lib/SecondaryColorsContext';
 import { useStarredStocks } from '@/lib/StarredStocksContext';
+import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { cn } from '@/lib/utils';
 
 const AUTO_SPEED = 0.5;
@@ -109,7 +110,7 @@ function ExploreCarouselCard({ stock, onAdd, onDismiss, watchlists, currentWatch
         <div className="flex items-center justify-between gap-1">
           <div className="flex items-center gap-1 min-w-0 flex-1">
             <span className="font-mono text-xs font-semibold tabular-nums leading-none">
-              {privacyMode ? '••••' : `$${convertedPrice.toFixed(2)}`}
+              {privacyMode ? '••••' : formatCurrency(convertedPrice)}
             </span>
             <span
               className="text-[10px] font-mono tabular-nums leading-none flex-shrink-0"

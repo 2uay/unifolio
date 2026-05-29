@@ -21,9 +21,10 @@ import { FloatingHoldingsProvider } from '@/lib/FloatingHoldingsContext';
 import { PortfolioDataProvider } from '@/lib/PortfolioDataContext';
 import AppLayout from '@/components/layout/AppLayout';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import PageErrorBoundary from '@/components/shared/PageErrorBoundary';
 import CustomCursor from '@/components/shared/CustomCursor';
+import MfaGate from '@/components/auth/MfaGate';
 
-// Lazy-load all page components so each route is its own JS chunk
 const Dashboard         = lazy(() => import('@/pages/Dashboard'));
 const Holdings          = lazy(() => import('@/pages/Holdings'));
 const Accounts          = lazy(() => import('@/pages/Accounts'));
@@ -49,75 +50,94 @@ const Notes             = lazy(() => import('@/pages/Notes'));
 const InsightsHub       = lazy(() => import('@/pages/InsightsHub'));
 const TaxHub            = lazy(() => import('@/pages/TaxHub'));
 
-const PageLoader = () => (
+const isProDomain = typeof window !== 'undefined' &&
+  (window.location.hostname === 'unifolio.pro' || window.location.hostname === 'www.unifolio.pro');
+
+const PageSpinner = () => (
   <div className="fixed inset-0 flex items-center justify-center bg-background">
     <div className="w-8 h-8 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
   </div>
 );
 
-const isProDomain = typeof window !== 'undefined' &&
-  (window.location.hostname === 'unifolio.pro' || window.location.hostname === 'www.unifolio.pro');
-
 const AuthenticatedApp = () => {
-  const { isLoadingAuth, isAuthenticated, isDemoMode } = useAuth();
+  const { isLoadingAuth, isAuthenticated, isDemoMode, mfaRequired, mfaChecked } = useAuth();
   const location = useLocation();
 
   // unifolio.pro shows the Plans/pricing page (or the Checkout flow when
   // the CTA was clicked) regardless of auth state.
   if (isProDomain) {
-    if (location.pathname === '/checkout') return <Suspense fallback={<PageLoader />}><Checkout /></Suspense>;
-    if (location.pathname === '/checkout/success') return <Suspense fallback={<PageLoader />}><CheckoutSuccess /></Suspense>;
-    return <Suspense fallback={<PageLoader />}><Plans /></Suspense>;
+    if (location.pathname === '/checkout') return <Suspense fallback={<PageSpinner />}><Checkout /></Suspense>;
+    if (location.pathname === '/checkout/success') return <Suspense fallback={<PageSpinner />}><CheckoutSuccess /></Suspense>;
+    return <Suspense fallback={<PageSpinner />}><Plans /></Suspense>;
   }
 
   // Password reset link — must be reachable without auth
   if (location.pathname === '/reset-password') {
-    return <Suspense fallback={<PageLoader />}><ResetPassword /></Suspense>;
+    return <Suspense fallback={<PageSpinner />}><ResetPassword /></Suspense>;
   }
 
   if (isLoadingAuth) {
-    return <PageLoader />;
+    return <PageSpinner />;
   }
 
   // Not authenticated and not in demo mode → show Welcome page
   if (!isAuthenticated && !isDemoMode) {
-    return <Suspense fallback={<PageLoader />}><Welcome /></Suspense>;
+    return <Suspense fallback={<PageSpinner />}><Welcome /></Suspense>;
+  }
+
+  // AAL2 gate. A signed-in user with a verified TOTP factor whose session is
+  // still at aal1 must complete the MFA challenge before the protected app
+  // renders. Demo mode is never gated (no real session). Until the AAL probe
+  // for the current session resolves, hold a loading state instead of
+  // flashing the protected app — this is the fix for the MFA bypass where
+  // `isAuthenticated` flipping true rendered the app before the second factor
+  // could be enforced.
+  if (isAuthenticated && !isDemoMode) {
+    if (!mfaChecked) {
+      return (
+        <div className="fixed inset-0 flex items-center justify-center bg-background">
+          <div className="w-8 h-8 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
+        </div>
+      );
+    }
+    if (mfaRequired) {
+      return <MfaGate />;
+    }
   }
 
   return (
-    <Suspense fallback={<PageLoader />}>
-    <Routes>
-      <Route element={<AppLayout />}>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/holdings" element={<Holdings />} />
-        <Route path="/accounts" element={<Accounts />} />
-        {/* <Route path="/debts" element={<DebtsAndBalances />} /> */}
-        <Route path="/performance" element={<Performance />} />
-        <Route path="/transactions" element={<Transactions />} />
-        <Route path="/insights" element={<InsightsHub />} />
-        <Route path="/behavioral" element={<InsightsHub />} />
-        <Route path="/notes" element={<Notes />} />
-        {/* /institutions removed — use /import for connection management */}
-        <Route path="/instructions" element={<Instructions />} />
-        <Route path="/privacy" element={<PrivacyAndData />} />
-        <Route path="/community" element={<Community />} />
-        <Route path="/learn" element={<Learn />} />
-        <Route path="/plans" element={<Plans />} />
-        <Route path="/checkout" element={<Checkout />} />
-        <Route path="/checkout/success" element={<CheckoutSuccess />} />
-        <Route path="/household/accept" element={<HouseholdAccept />} />
-        {/* /import was the standalone Import Center; it now lives as a tab
-            inside /accounts. Redirect with `replace` so the back button
-            doesn't bounce the user into a 404. */}
-        <Route path="/import" element={<Navigate to="/accounts?tab=add" replace />} />
-        <Route path="/tax" element={<TaxHub />} />
-        <Route path="/optimize" element={<TaxHub />} />
-        <Route path="/harvest" element={<TaxHub />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route path="/profile" element={<Profile />} />
-      </Route>
-      <Route path="*" element={<PageNotFound />} />
-    </Routes>
+    <Suspense fallback={<PageSpinner />}>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="/" element={<PageErrorBoundary><Dashboard /></PageErrorBoundary>} />
+          <Route path="/holdings" element={<PageErrorBoundary><Holdings /></PageErrorBoundary>} />
+          <Route path="/accounts" element={<PageErrorBoundary><Accounts /></PageErrorBoundary>} />
+          <Route path="/performance" element={<PageErrorBoundary><Performance /></PageErrorBoundary>} />
+          <Route path="/transactions" element={<PageErrorBoundary><Transactions /></PageErrorBoundary>} />
+          <Route path="/insights" element={<PageErrorBoundary><InsightsHub /></PageErrorBoundary>} />
+          <Route path="/behavioral" element={<PageErrorBoundary><InsightsHub /></PageErrorBoundary>} />
+          <Route path="/notes" element={<PageErrorBoundary><Notes /></PageErrorBoundary>} />
+          {/* /institutions removed — use /import for connection management */}
+          <Route path="/instructions" element={<PageErrorBoundary><Instructions /></PageErrorBoundary>} />
+          <Route path="/privacy" element={<PageErrorBoundary><PrivacyAndData /></PageErrorBoundary>} />
+          <Route path="/community" element={<PageErrorBoundary><Community /></PageErrorBoundary>} />
+          <Route path="/learn" element={<PageErrorBoundary><Learn /></PageErrorBoundary>} />
+          <Route path="/plans" element={<PageErrorBoundary><Plans /></PageErrorBoundary>} />
+          <Route path="/checkout" element={<PageErrorBoundary><Checkout /></PageErrorBoundary>} />
+          <Route path="/checkout/success" element={<PageErrorBoundary><CheckoutSuccess /></PageErrorBoundary>} />
+          <Route path="/household/accept" element={<PageErrorBoundary><HouseholdAccept /></PageErrorBoundary>} />
+          {/* /import was the standalone Import Center; it now lives as a tab
+              inside /accounts. Redirect with `replace` so the back button
+              doesn't bounce the user into a 404. */}
+          <Route path="/import" element={<Navigate to="/accounts?tab=add" replace />} />
+          <Route path="/tax" element={<PageErrorBoundary><TaxHub /></PageErrorBoundary>} />
+          <Route path="/optimize" element={<PageErrorBoundary><TaxHub /></PageErrorBoundary>} />
+          <Route path="/harvest" element={<PageErrorBoundary><TaxHub /></PageErrorBoundary>} />
+          <Route path="/settings" element={<PageErrorBoundary><Settings /></PageErrorBoundary>} />
+          <Route path="/profile" element={<PageErrorBoundary><Profile /></PageErrorBoundary>} />
+        </Route>
+        <Route path="*" element={<ErrorBoundary><PageNotFound /></ErrorBoundary>} />
+      </Routes>
     </Suspense>
   );
 };

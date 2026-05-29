@@ -16,29 +16,49 @@ function daysBetween(d1, d2) {
 
 const REGISTERED_ACCOUNT_TYPES = ['TFSA', 'RRSP', 'FHSA', 'LIRA'];
 
-// ─── CROSS-CURRENCY FX ────────────────────────────────────────
-// Annual capital-gains and dividend totals MUST be expressed in one currency.
-// Summing a USD gain with a CAD gain without conversion produces a meaningless
-// mixed-currency number. The functions below accept an optional fx converter;
-// when omitted they fall back to identity (legacy single-currency behaviour).
+// ─── FX HELPER ────────────────────────────────────────────────
+// Canadian tax is computed in the reporting (base) currency. Capital gains,
+// the 50% taxable inclusion, and dividend income MUST all be summed in a
+// single currency — never mix USD and CAD amounts (CLAUDE.md, HOLDINGS_MATH.md
+// §13). Callers pass an `fx` converter so each event is translated before it
+// is added to an annual total.
+//
+// `fx` is `(amount, fromCurrency, date) => amountInBaseCurrency`. The optional
+// `date` lets a date-aware converter use the event-date rate for these
+// path-dependent figures (HOLDINGS_MATH.md §13); a flat converter that ignores
+// `date` (e.g. CurrencyContext's `convert`, which uses today's rate) is an
+// accepted approximation and still correct to first order. When no converter
+// is supplied the amount is returned unchanged — same-currency portfolios are
+// unaffected and the function stays backward compatible.
 
 const IDENTITY_FX = (amount) => amount;
 
 function normalizeFxOptions(opts) {
+  // Accept either a bare converter function or an { fx, baseCurrency } object.
   if (typeof opts === 'function') return { fx: opts, baseCurrency: 'CAD' };
   const { fx, baseCurrency = 'CAD' } = opts || {};
   return { fx: typeof fx === 'function' ? fx : IDENTITY_FX, baseCurrency };
 }
 
-function toBase(fx, amount, fromCurrency) {
+function toBase(fx, amount, fromCurrency, date) {
   const n = amount ?? 0;
   if (!Number.isFinite(n) || n === 0) return 0;
-  const converted = fx(n, fromCurrency || 'CAD');
+  const converted = fx(n, fromCurrency || 'CAD', date);
   return Number.isFinite(converted) ? converted : n;
 }
 
 // ─── CAPITAL GAINS ────────────────────────────────────────────
 
+/**
+ * Annual realized capital gains/losses, summed in the reporting currency.
+ *
+ * @param {Array}  realizedPositions  Closed positions (each has `currency`,
+ *                                    `close_date`, `realized_gain_loss_amount`).
+ * @param {Array}  accounts           Account records (for registered detection).
+ * @param {Object|Function} [fxOptions]  `{ fx, baseCurrency }` or a bare `fx`
+ *                                    converter `(amount, from, date) => base`.
+ *                                    Omit for legacy single-currency behavior.
+ */
 export function calcCapitalGainsByYear(realizedPositions, accounts, fxOptions) {
   const { fx, baseCurrency } = normalizeFxOptions(fxOptions);
   const accountMap = {};
@@ -59,10 +79,10 @@ export function calcCapitalGainsByYear(realizedPositions, accounts, fxOptions) {
     const currency = pos.currency ?? 'USD';
     const gl = pos.realized_gain_loss_amount ?? (pos.total_sale_value - pos.total_cost_basis);
     const glNative = gl ?? 0;
-    // Convert to the reporting currency before summing — a mixed-currency
-    // portfolio's annual gain is otherwise meaningless. Per-row detail keeps
-    // the native figures so the breakdown table is still readable.
-    const glBase = toBase(fx, glNative, currency);
+    // Translate the realized G/L to the reporting currency on the close date
+    // before it touches any annual total. Each position keeps its native
+    // figures so the per-row detail table can still show native values.
+    const glBase = toBase(fx, glNative, currency, pos.close_date);
     const entry = {
       id: pos.id,
       ticker: pos.ticker,
@@ -72,8 +92,8 @@ export function calcCapitalGainsByYear(realizedPositions, accounts, fxOptions) {
       closeDate: pos.close_date,
       costBasis: pos.total_cost_basis ?? 0,
       proceeds: pos.total_sale_value ?? 0,
-      costBasisBase: toBase(fx, pos.total_cost_basis ?? 0, currency),
-      proceedsBase: toBase(fx, pos.total_sale_value ?? 0, currency),
+      costBasisBase: toBase(fx, pos.total_cost_basis ?? 0, currency, pos.close_date),
+      proceedsBase: toBase(fx, pos.total_sale_value ?? 0, currency, pos.close_date),
       realizedGL: glNative,
       realizedGLBase: glBase,
       currency,
@@ -100,8 +120,18 @@ export function calcCapitalGainsByYear(realizedPositions, accounts, fxOptions) {
 
 // ─── DIVIDEND INCOME ──────────────────────────────────────────
 
+/**
+ * Annual dividend/interest income, summed in the reporting currency.
+ *
+ * @param {Array}  transactions  Transaction records (each has `currency`, `date`).
+ * @param {Array}  accounts      Account records (for registered detection).
+ * @param {Object|Function} [fxOptions]  `{ fx, baseCurrency }` or a bare `fx`
+ *                                converter. Omit for legacy single-currency
+ *                                behavior.
+ */
 export function calcDividendsByYear(transactions, accounts, fxOptions) {
   const { fx, baseCurrency } = normalizeFxOptions(fxOptions);
+
   const accountMap = {};
   (accounts || []).forEach(a => { accountMap[a.id] = a; });
 
@@ -118,13 +148,15 @@ export function calcDividendsByYear(transactions, accounts, fxOptions) {
     if (!byYear[year]) byYear[year] = { year, entries: [], total: 0, taxable: 0, sheltered: 0, baseCurrency };
 
     const currency = t.currency ?? 'USD';
-    const amountNative = t.total_amount ?? 0;
-    const amountBase = toBase(fx, amountNative, currency);
+    const amount = t.total_amount ?? 0;
+    // Convert each dividend on its transaction date before adding to any total
+    // (HOLDINGS_MATH.md §8 — dividends use the event-date rate).
+    const amountBase = toBase(fx, amount, currency, t.date);
     byYear[year].entries.push({
       date: t.date,
       ticker: t.ticker || '',
       type: t.transaction_type,
-      amount: amountNative,
+      amount,
       amountBase,
       currency,
       baseCurrency,
@@ -232,9 +264,22 @@ export function calcACBByTicker(holdings, transactions) {
 
 // ─── ANNUAL SUMMARY ───────────────────────────────────────────
 
+/**
+ * Per-year tax summary. All money figures are expressed in the reporting
+ * (base) currency once an `fxOptions` converter is supplied — capital gains,
+ * the 50% taxable inclusion, and dividend income are no longer a meaningless
+ * mix of USD and CAD.
+ *
+ * @param {Array}  realizedPositions
+ * @param {Array}  transactions
+ * @param {Array}  accounts
+ * @param {Object|Function} [fxOptions]  `{ fx, baseCurrency }` or a bare `fx`
+ *                                converter `(amount, from, date) => base`.
+ */
 export function calcTaxSummary(realizedPositions, transactions, accounts, fxOptions) {
   const { fx, baseCurrency } = normalizeFxOptions(fxOptions);
   const fxOpts = { fx, baseCurrency };
+
   const gainsByYear = calcCapitalGainsByYear(realizedPositions, accounts, fxOpts);
   const dividendsByYear = calcDividendsByYear(transactions, accounts, fxOpts);
   const superficialWarnings = detectSuperficialLosses(realizedPositions, transactions);
@@ -266,9 +311,8 @@ export function calcTaxSummary(realizedPositions, transactions, accounts, fxOpti
 
 // ─── CSV EXPORT ───────────────────────────────────────────────
 
-// Quote a CSV cell when it contains a comma, double-quote, or newline (incl. a
-// bare carriage return) so a security name or note can never shift columns in
-// the T5008 file a user hands to their accountant. Exported for unit testing.
+// Quote a CSV cell when it contains a comma, double-quote, or newline so that
+// security names / notes with embedded commas cannot shift subsequent columns.
 export function csvField(v) {
   if (v == null) return '';
   const s = String(v);

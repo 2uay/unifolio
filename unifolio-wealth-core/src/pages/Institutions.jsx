@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link2, CheckCircle, AlertCircle, Circle, RefreshCw, Trash2, Loader2, Zap } from 'lucide-react';
+import { Link2, CheckCircle, AlertCircle, Circle, RefreshCw, Trash2, Loader2, Zap, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
 import PageHeader from '@/components/shared/PageHeader';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
+import { Link } from 'react-router-dom';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
 import { supabase } from '@/lib/supabaseClient';
 import { IMPORT_PORTFOLIO_KEY } from '@/lib/importPersistence';
@@ -23,7 +25,7 @@ const statusConfig = {
 };
 
 export default function Institutions() {
-  const { institutions, accounts, holdings, calcAccountValue, isEmptyPortfolio, refreshPortfolioData } = usePortfolioData();
+  const { institutions, accounts, holdings, calcAccountValue, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
   const { user } = useAuth();
   const [pendingDelete, setPendingDelete] = useState(null); // inst object
   const [deleting, setDeleting] = useState(false);
@@ -36,12 +38,17 @@ export default function Institutions() {
 
   const loadPlaidItems = useCallback(async () => {
     if (!user) return;
-    const { data } = await supabase
-      .from('plaid_items')
-      .select('id, item_id, institution_name, institution_logo, accounts, last_synced_at, status, error_code')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false });
-    setPlaidItems(data || []);
+    try {
+      const { data } = await supabase
+        .from('plaid_items')
+        .select('id, item_id, institution_name, institution_logo, accounts, last_synced_at, status, error_code')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+      setPlaidItems(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.warn('[Institutions] plaid_items unavailable:', err?.message || err);
+      setPlaidItems([]);
+    }
   }, [user?.id]);
 
   useEffect(() => { loadPlaidItems(); }, [loadPlaidItems]);
@@ -134,11 +141,72 @@ export default function Institutions() {
     }
   };
 
+  if (isLoadingPortfolio) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Connected Institutions" description="Manage your brokerage and bank connections" />
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3].map(i => (
+            <div key={i} className="glass-panel rounded-2xl p-5 space-y-4">
+              <div className="flex items-center gap-3">
+                <Skeleton className="w-10 h-10 rounded-lg" />
+                <div className="space-y-1.5 flex-1">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-3 w-20" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-3 w-3/4" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+              <div className="flex gap-2">
+                <Skeleton className="h-8 flex-1 rounded-lg" />
+                <Skeleton className="h-8 flex-1 rounded-lg" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Connected Institutions" description="Manage your brokerage and bank connections" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
+
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-6">
         <PageHeader title="Connected Institutions" description="Manage your brokerage and bank connections" />
-        <EmptyPortfolioState />
+        <div className="glass-panel rounded-2xl p-10 flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+            <Link2 className="w-6 h-6 text-primary" />
+          </div>
+          <div>
+            <h3 className="font-semibold text-lg">No institutions found</h3>
+            <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+              Connect a brokerage via Plaid or import a CSV to see your accounts grouped by institution.
+            </p>
+          </div>
+          <div className="flex gap-3 flex-wrap justify-center">
+            <Link to="/import">
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <Upload className="w-3.5 h-3.5" /> Import CSV
+              </Button>
+            </Link>
+            <Link to="/import?tab=plaid">
+              <Button size="sm" className="gap-1.5">
+                <Link2 className="w-3.5 h-3.5" /> Connect Plaid
+              </Button>
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
@@ -149,7 +217,7 @@ export default function Institutions() {
 
       {/* Plaid API connections */}
       {user && (
-        <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+        <div className="glass-panel rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-semibold flex items-center gap-2">
@@ -290,7 +358,7 @@ export default function Institutions() {
             const cfg = statusConfig[status] ?? statusConfig['not_connected'];
             const Icon = cfg.icon;
             return (
-              <div key={inst.id} className="rounded-xl border border-border bg-card p-5 opacity-70 hover:opacity-100 transition-opacity">
+              <div key={inst.id} className="glass-panel card-hover rounded-2xl p-5 opacity-70 hover:opacity-100 transition-opacity">
                 <div className="flex items-center gap-3">
                   <InstitutionLogo institution={inst} size="lg" />
                   <div>

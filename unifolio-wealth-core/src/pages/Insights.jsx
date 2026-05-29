@@ -1,18 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle, AlertCircle, Layers, Zap, Search, ChevronDown, ChevronUp, Shield, X, Upload } from 'lucide-react';
 import { calcTrueExposure, getHeldETFs, buildEtfXRay } from '@/lib/etfOverlapEngine';
 import { calcHealthScore } from '@/lib/healthScore';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { safeNumber } from '@/lib/safeNum';
 import PageHeader from '@/components/shared/PageHeader';
 import { cn } from '@/lib/utils';
-import { calcSectorDrift, SPY_WEIGHTS, XIC_WEIGHTS } from '@/lib/benchmarkSectorWeights';
-import { stackHoldings } from '@/lib/stackingEngine';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Link } from 'react-router-dom';
+import { calcSectorDrift, SPY_WEIGHTS, XIC_WEIGHTS } from '@/lib/benchmarkSectorWeights';
 
 const PM = '••••';
 
@@ -22,8 +24,8 @@ function HealthScoreCard({ holdings, accounts, totalValue, cashTotal, portfolioS
   const scoreColor = health.score >= 75 ? 'text-emerald-400' : health.score >= 50 ? 'text-amber-400' : 'text-red-400';
   const trackColor = health.score >= 75 ? 'bg-emerald-500' : health.score >= 50 ? 'bg-amber-500' : 'bg-red-500';
   return (
-    <div className="rounded-xl border border-border bg-card overflow-hidden">
-      <button type="button" className="w-full flex items-center gap-4 px-5 py-4 text-left hover:bg-secondary/20 transition-colors" onClick={() => setExpanded(v => !v)}>
+    <div className="glass-panel rounded-2xl overflow-hidden">
+      <button type="button" className="w-full flex items-center gap-4 px-5 py-4 text-left hover:bg-accent/8 transition-colors" onClick={() => setExpanded(v => !v)}>
         <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-secondary"><Shield className="h-6 w-6 text-muted-foreground" /></div>
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2">
@@ -41,10 +43,10 @@ function HealthScoreCard({ holdings, accounts, totalValue, cashTotal, portfolioS
         {expanded ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
       </button>
       {expanded && (
-        <div className="border-t border-border/30 px-5 py-4">
+        <div className="hairline-t px-5 py-4">
           <div className="grid gap-3 sm:grid-cols-2">
             {health.factors.map(f => (
-              <div key={f.id} className="flex items-start gap-3 rounded-lg bg-secondary/30 p-3">
+              <div key={f.id} className="flex items-start gap-3 rounded-xl bg-secondary/30 hairline-border border p-3">
                 <div className="flex-shrink-0 mt-0.5">{f.good ? <CheckCircle className="h-4 w-4 text-emerald-500" /> : <AlertTriangle className="h-4 w-4 text-amber-400" />}</div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
@@ -79,8 +81,8 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
   const [expanded, setExpanded] = useState(true);
   const maxWeight = Math.max(...etf.underlyings.map(u => u.weight), 0.01);
   return (
-    <div className={cn('rounded-xl border bg-card overflow-hidden transition-all', isSelected ? 'border-primary ring-1 ring-primary/30' : 'border-border')}>
-      <button type="button" onClick={() => { setExpanded(v => !v); onSelect?.(etf.ticker); }} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-secondary/20 text-left">
+    <div className={cn('glass-panel rounded-2xl overflow-hidden transition-all', isSelected && 'ring-1 ring-primary/40')}>
+      <button type="button" onClick={() => { setExpanded(v => !v); onSelect?.(etf.ticker); }} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-accent/8 text-left">
         <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-primary/10">
           <Layers className="h-4 w-4 text-primary" />
         </div>
@@ -114,8 +116,8 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
               </tr>
             </thead>
             <tbody>
-              {etf.underlyings.map((u, i) => (
-                <tr key={`${u.ticker}-${i}`} className="border-t border-border/10">
+              {etf.underlyings.map(u => (
+                <tr key={u.ticker} className="border-t border-border/10">
                   <td className="px-3 py-1.5" style={weightHeatStyle(u.weight, maxWeight)}>
                     <div className="flex items-center gap-1.5">
                       <span className={cn('font-mono font-semibold', u.overlapDirect ? 'text-amber-400' : 'text-foreground')}>{u.ticker}</span>
@@ -131,14 +133,14 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
           {etf.overlapTickers.length > 0 && (
             <div className="px-3 py-2 border-t border-border/20 bg-amber-500/5 flex flex-wrap gap-1.5 items-center">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">You also hold directly:</span>
-              {etf.overlapTickers.map((t, i) => (
-                <span key={`${t}-${i}`} className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-mono font-semibold text-amber-300">{t}</span>
+              {etf.overlapTickers.map(t => (
+                <span key={t} className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-mono font-semibold text-amber-300">{t}</span>
               ))}
             </div>
           )}
           <div className="px-3 py-1.5 border-t border-border/20 bg-secondary/20">
             <p className="text-[10px] text-muted-foreground">
-              Showing top {etf.underlyings.length} holdings · ~{etf.coveragePct.toFixed(0)}% of fund disclosed · Remainder spread across the rest of the index.
+              Showing top {etf.underlyings.length} holdings · ~{etf.coveragePct.toFixed(0)}% of fund disclosed · Remainder spread across the rest of the index. Dollar figures are estimates based on approximate index weights.
             </p>
           </div>
         </div>
@@ -150,20 +152,12 @@ function EtfXRayCard({ etf, onSelect, isSelected, privacyMode }) {
 export default function Insights({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { convert, displayCurrency } = useCurrency();
-  const { accounts, holdings, portfolioSnapshots, isEmptyPortfolio, getAccount, getInstitutionForAccount } = usePortfolioData();
+  const { accounts, holdings, portfolioSnapshots, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
   const [search, setSearch] = useState('');
   const [selectedEtf, setSelectedEtf] = useState(null);
 
   const allAccountIds = useMemo(() => accounts.filter(a => a.included_in_portfolio !== false && !a.excluded).map(a => a.id), [accounts]);
-  // Stack by ticker across accounts (NOT CDR groups — VOO and VFV.TO
-  // stay separate). The Insights page reasons about one security at a
-  // time, so an ETF held in 3 accounts should count as one position,
-  // not three. Per owner direction: every non-Holdings page treats
-  // multi-account holdings as a single stacked row.
-  const activeHoldings = useMemo(() => {
-    const live = holdings.filter(h => h.quantity > 0 && allAccountIds.includes(h.account_id ?? h.accountId));
-    return stackHoldings(live, { getAccount, getInstitutionForAccount });
-  }, [holdings, allAccountIds, getAccount, getInstitutionForAccount]);
+  const activeHoldings = useMemo(() => holdings.filter(h => h.quantity > 0 && allAccountIds.includes(h.account_id ?? h.accountId)), [holdings, allAccountIds]);
 
   const { totalValue, cashTotal } = useMemo(() => {
     let tv = 0, ct = 0;
@@ -239,7 +233,7 @@ export default function Insights({ embedded = false } = {}) {
     return rows;
   }, [fullExposure, selectedEtf, search]);
 
-  // Hooks must be declared before any early returns — moved above the isEmptyPortfolio guard
+  // Hooks must be declared before any early returns (React rules)
   const [driftBenchmark, setDriftBenchmark] = useState('spy');
   const sectorDriftRows = useMemo(() => {
     const weights = driftBenchmark === 'xic' ? XIC_WEIGHTS : SPY_WEIGHTS;
@@ -247,11 +241,64 @@ export default function Insights({ embedded = false } = {}) {
   }, [activeHoldings, convert, driftBenchmark]);
   const maxAbsDrift = sectorDriftRows.reduce((m, r) => Math.max(m, Math.abs(r.drift)), 0) || 1;
 
+  if (isLoadingPortfolio) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Insights" description="ETF X-Ray: see what you really own" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="bg-card rounded-xl border border-border p-4 space-y-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-7 w-16" />
+            </div>
+          ))}
+        </div>
+        <Skeleton className="h-40 w-full rounded-2xl" />
+        <div className="grid lg:grid-cols-5 gap-4">
+          <div className="lg:col-span-3 space-y-3">
+            <Skeleton className="h-48 w-full rounded-2xl" />
+            <Skeleton className="h-48 w-full rounded-2xl" />
+          </div>
+          <div className="lg:col-span-2">
+            <Skeleton className="h-96 w-full rounded-2xl" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Insights" description="ETF X-Ray: see what you really own" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
+
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-6">
         {!embedded && <PageHeader title="Insights" description="ETF X-Ray: see what you really own" />}
-        <EmptyPortfolioState />
+        <div className="rounded-2xl border border-border/40 bg-card/40 backdrop-blur-sm p-10 flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-muted/60 flex items-center justify-center">
+            <Layers className="w-6 h-6 text-muted-foreground" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold text-foreground">Nothing to analyse yet</h3>
+            <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+              Import a CSV or connect Plaid to see your ETF X-Ray and security-identity graph.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 justify-center">
+            <Button asChild size="sm">
+              <Link to="/import"><Upload className="w-4 h-4 mr-1.5" />Import CSV</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link to="/import?tab=plaid">Connect Plaid</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -260,10 +307,6 @@ export default function Insights({ embedded = false } = {}) {
   const concentratedCount = fullExposure.filter(r => r.totalPct > 8).length;
 
   // Concentration scorecard — top exposures with a risk threshold flag.
-  // Direct >=10% OR total (direct + look-through) >=15% triggers a
-  // warning; total >=8% triggers a watch. Same data as the rest of the
-  // page, just ranked and surfaced as an actionable list instead of
-  // buried in a long table.
   const concentrationRows = fullExposure
     .filter(r => r.totalPct >= 5)
     .slice(0, 10)
@@ -274,6 +317,7 @@ export default function Insights({ embedded = false } = {}) {
     });
   const highRisks = concentrationRows.filter(r => r.severity === 'high');
 
+
   return (
     <div className="space-y-6">
       {!embedded && <PageHeader title="Insights" description="ETF X-Ray — see your true exposure once we look through every fund you hold." />}
@@ -282,25 +326,25 @@ export default function Insights({ embedded = false } = {}) {
 
       {/* Hero summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-card rounded-xl border border-border p-4">
-          <div className="flex items-center gap-2 mb-2"><Layers className="w-4 h-4 text-primary" /><span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">ETFs Held</span></div>
-          <p className="text-xl font-bold font-mono">{heldEtfs.length}</p>
-          <p className="text-xs text-muted-foreground mt-1">{heldEtfs.map(e => e.ticker).slice(0, 3).join(', ')}{heldEtfs.length > 3 ? ` +${heldEtfs.length - 3}` : ''}</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <div className="flex items-center gap-2 mb-2"><Layers className="w-4 h-4 text-primary" /><span className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">ETFs Held</span></div>
+          <p className="text-2xl font-semibold font-mono tabular-nums">{heldEtfs.length}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1 truncate">{heldEtfs.map(e => e.ticker).slice(0, 3).join(', ')}{heldEtfs.length > 3 ? ` +${heldEtfs.length - 3}` : ''}</p>
         </div>
-        <div className="bg-card rounded-xl border border-border p-4">
-          <div className="flex items-center gap-2 mb-2"><Zap className="w-4 h-4 text-amber-400" /><span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Underlying Stocks Touched</span></div>
-          <p className="text-xl font-bold font-mono">{fullExposure.length}</p>
-          <p className="text-xs text-muted-foreground mt-1">unique tickers across direct + ETF</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <div className="flex items-center gap-2 mb-2"><Zap className="w-4 h-4 text-amber-400" /><span className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Underlying Stocks Touched</span></div>
+          <p className="text-2xl font-semibold font-mono tabular-nums">{fullExposure.length}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">unique tickers across direct + ETF</p>
         </div>
-        <div className="bg-card rounded-xl border border-border p-4">
-          <div className="flex items-center gap-2 mb-2"><AlertTriangle className="w-4 h-4 text-amber-400" /><span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Overlapping Positions</span></div>
-          <p className="text-xl font-bold font-mono">{overlapCount}</p>
-          <p className="text-xs text-muted-foreground mt-1">held both directly + via ETFs</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <div className="flex items-center gap-2 mb-2"><AlertTriangle className="w-4 h-4 text-amber-400" /><span className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Overlapping Positions</span></div>
+          <p className="text-2xl font-semibold font-mono tabular-nums">{overlapCount}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">held both directly + via ETFs</p>
         </div>
-        <div className="bg-card rounded-xl border border-border p-4">
-          <div className="flex items-center gap-2 mb-2"><AlertCircle className="w-4 h-4 text-red-400" /><span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Concentrated &gt;8%</span></div>
-          <p className="text-xl font-bold font-mono">{concentratedCount}</p>
-          <p className="text-xs text-muted-foreground mt-1">positions over 8% true exposure</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <div className="flex items-center gap-2 mb-2"><AlertCircle className="w-4 h-4 text-red-400" /><span className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Concentrated &gt;8%</span></div>
+          <p className="text-2xl font-semibold font-mono tabular-nums">{concentratedCount}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">positions over 8% true exposure</p>
         </div>
       </div>
 
@@ -341,7 +385,6 @@ export default function Insights({ embedded = false } = {}) {
                 <div key={r.sector} className="flex items-center gap-2 text-[11px]">
                   <span className="w-44 shrink-0 truncate text-muted-foreground">{r.sector}</span>
                   <div className="flex items-center flex-1 h-4">
-                    {/* Bar centered on the middle: left = underweight, right = overweight */}
                     <div className="flex-1 flex justify-end h-full">
                       {!isOver && (
                         <div className={cn('h-3 self-center rounded-l', color)} style={{ width: `${widthPct}%` }} />
@@ -405,10 +448,10 @@ export default function Insights({ embedded = false } = {}) {
                   ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                   : 'bg-secondary text-muted-foreground border-border';
               const action = r.severity === 'high'
-                ? `Consider trimming. Single position over institutional risk threshold.`
+                ? 'Consider trimming. Single position over institutional risk threshold.'
                 : r.severity === 'watch'
-                  ? `Heads up — approaching the 10/15% concentration limit.`
-                  : `Within healthy range.`;
+                  ? 'Heads up — approaching the 10/15% concentration limit.'
+                  : 'Within healthy range.';
               return (
                 <div key={r.ticker} className="flex items-center gap-3 px-3 py-2 rounded-lg border border-border/40 bg-secondary/10">
                   <span className="font-mono font-semibold text-xs w-16 shrink-0">{r.ticker}</span>
@@ -437,10 +480,10 @@ export default function Insights({ embedded = false } = {}) {
       )}
 
       {heldEtfs.length === 0 && (
-        <div className="rounded-xl border border-border/40 bg-card/50 p-8 text-center">
+        <div className="glass-panel rounded-2xl p-10 text-center">
           <Layers className="h-8 w-8 text-muted-foreground/30 mx-auto mb-3" />
-          <p className="text-sm text-muted-foreground">No ETFs found in your portfolio.</p>
-          <p className="text-[11px] text-muted-foreground/60 mt-1">Buy any ETF (VOO, VFV, XIC, QQQ, etc.) and the X-Ray will reveal what you really own.</p>
+          <p className="text-sm font-medium text-foreground">No ETFs found in your portfolio.</p>
+          <p className="text-xs text-muted-foreground/60 mt-1.5 max-w-md mx-auto leading-relaxed">Buy any ETF (VOO, VFV, XIC, QQQ, etc.) and the X-Ray will reveal what you really own once we look through every fund.</p>
         </div>
       )}
 
@@ -477,13 +520,14 @@ export default function Insights({ embedded = false } = {}) {
                 <span className="text-[11px] text-muted-foreground">{filteredXray.length} of {xray.length}</span>
               </div>
               {filteredXray.length === 0 && (
-                <div className="rounded-xl border border-border/40 bg-card/50 p-6 text-center">
+                <div className="glass-panel rounded-2xl p-8 text-center">
+                  <Search className="h-6 w-6 text-muted-foreground/30 mx-auto mb-2.5" />
                   <p className="text-xs text-muted-foreground">No ETFs match "{search}".</p>
                 </div>
               )}
-              {filteredXray.map((etf, i) => (
+              {filteredXray.map(etf => (
                 <EtfXRayCard
-                  key={`${etf.ticker}-${i}`}
+                  key={etf.ticker}
                   etf={etf}
                   privacyMode={privacyMode}
                   isSelected={selectedEtf === etf.ticker}
@@ -494,8 +538,8 @@ export default function Insights({ embedded = false } = {}) {
 
             {/* Right: total exposure table (2/5) */}
             <div className="lg:col-span-2">
-              <div className="rounded-xl border border-border bg-card overflow-hidden sticky top-4">
-                <div className="px-4 py-3 border-b border-border/30">
+              <div className="glass-panel rounded-2xl overflow-hidden sticky top-4">
+                <div className="px-4 py-3 hairline-b">
                   <h2 className="text-sm font-semibold text-foreground">True Exposure</h2>
                   <p className="text-[11px] text-muted-foreground mt-0.5">
                     Direct + indirect via ETFs. Sorted by total $.
@@ -512,8 +556,15 @@ export default function Insights({ embedded = false } = {}) {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredExposure.slice(0, 60).map((row, i) => (
-                        <tr key={`${row.ticker}-${i}`} className={cn('border-t border-border/10', row.totalPct > 8 && 'bg-amber-500/5')}>
+                      {filteredExposure.length === 0 && (
+                        <tr>
+                          <td colSpan={4} className="px-3 py-8 text-center text-[11px] text-muted-foreground/60">
+                            No positions match this filter.
+                          </td>
+                        </tr>
+                      )}
+                      {filteredExposure.slice(0, 60).map(row => (
+                        <tr key={row.ticker} className={cn('border-t border-border/10', row.totalPct > 8 && 'bg-amber-500/5')}>
                           <td className="px-3 py-1.5">
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono font-semibold text-foreground">{row.ticker}</span>
@@ -521,8 +572,8 @@ export default function Insights({ embedded = false } = {}) {
                             </div>
                             {row.sources.length > 0 && (
                               <div className="flex flex-wrap gap-0.5 mt-0.5">
-                                {row.sources.slice(0, 3).map((s, si) => (
-                                  <span key={`${s.etf}-${si}`} className="rounded bg-secondary border border-border/30 px-1 py-0 text-[8px] text-muted-foreground">{s.etf}</span>
+                                {row.sources.slice(0, 3).map(s => (
+                                  <span key={s.etf} className="rounded bg-secondary border border-border/30 px-1 py-0 text-[8px] text-muted-foreground">{s.etf}</span>
                                 ))}
                                 {row.sources.length > 3 && <span className="text-[8px] text-muted-foreground">+{row.sources.length - 3}</span>}
                               </div>

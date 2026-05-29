@@ -26,6 +26,7 @@ function PlaidSection() {
   const [loading, setLoading] = useState(false);
   const [syncingId, setSyncingId] = useState(null);
   const [disconnectingId, setDisconnectingId] = useState(null);
+  const [actionError, setActionError] = useState(null);
 
   const loadItems = useCallback(async () => {
     if (!user) return;
@@ -48,29 +49,43 @@ function PlaidSection() {
 
   const handleSync = async (itemId) => {
     setSyncingId(itemId);
+    setActionError(null);
     try {
       const { data: s } = await supabase.auth.getSession();
       const token = s?.session?.access_token;
-      await fetch('/api/plaid/action?action=sync', {
+      const res = await fetch('/api/plaid/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ itemId }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Sync failed (${res.status})`);
+      }
       await loadItems();
+    } catch (err) {
+      setActionError(err?.message || 'Sync failed. Please try again.');
     } finally { setSyncingId(null); }
   };
 
   const handleDisconnect = async (itemId) => {
     setDisconnectingId(itemId);
+    setActionError(null);
     try {
       const { data: s } = await supabase.auth.getSession();
       const token = s?.session?.access_token;
-      await fetch('/api/plaid/action?action=disconnect', {
+      const res = await fetch('/api/plaid/disconnect', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ itemId }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Disconnect failed (${res.status})`);
+      }
       await loadItems();
+    } catch (err) {
+      setActionError(err?.message || 'Disconnect failed. Please try again.');
     } finally { setDisconnectingId(null); }
   };
 
@@ -161,6 +176,13 @@ function PlaidSection() {
           ))}
         </ul>
       )}
+
+      {actionError && (
+        <div className="flex items-start gap-2 border-t border-red-500/20 bg-red-500/10 px-4 py-2.5">
+          <AlertTriangle className="h-3.5 w-3.5 text-red-400 flex-shrink-0 mt-0.5" />
+          <p className="text-xs text-red-400">{actionError}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -227,6 +249,11 @@ function UploadStep({ onParsed }) {
       const invalid = files.filter(file => !['csv', 'txt', 'tsv'].includes(file.name.split('.').pop().toLowerCase()));
       if (invalid.length) {
         setError('Please upload only CSV, TSV, or TXT files. Excel (.xlsx) support coming soon.');
+        return;
+      }
+      const oversized = files.filter(file => file.size > 20 * 1024 * 1024);
+      if (oversized.length) {
+        setError(`File too large: ${oversized[0].name} exceeds the 20 MB limit. Split the file or remove unused rows.`);
         return;
       }
       const parsedFiles = await Promise.all(files.map(async (file) => {
@@ -508,11 +535,12 @@ function applyAccountResolutions(parsed, resolutions) {
 
 
 function MapPreviewStep({ parsed, onUpdateMap, onNext, onBack }) {
-  const { broker, headers, columnMap, valid, errors, isHoldings, filename, isSectioned, importBundle } = parsed;
+  const { broker, headers, columnMap, valid, errors, warnings, rowsOmitted, isHoldings, filename, isSectioned, importBundle } = parsed;
   const brokerInfo = BROKER_LABELS[broker] || BROKER_LABELS.generic;
   const [previewTab, setPreviewTab] = useState('holdings');
   const sourceFiles = parsed.sourceFiles || importBundle?.sourceFiles || [];
   const reconciliationWarnings = parsed.reconciliationWarnings || importBundle?.reconciliationWarnings || [];
+  const rowWarnings = warnings || [];
 
   const openHoldings = importBundle?.openHoldings || importBundle?.positions || valid;
   const realizedPositions = importBundle?.realizedPositions || [];
@@ -567,6 +595,7 @@ function MapPreviewStep({ parsed, onUpdateMap, onNext, onBack }) {
         </div>
         <div className="flex gap-3 text-xs text-muted-foreground">
           <span className="text-emerald-400 font-medium">{valid.length} rows ready</span>
+          {rowWarnings.length > 0 && <span className="text-amber-400 font-medium">{rowWarnings.length} warnings</span>}
           {errors.length > 0 && <span className="text-red-400 font-medium">{errors.length} errors</span>}
         </div>
       </div>
@@ -599,6 +628,28 @@ function MapPreviewStep({ parsed, onUpdateMap, onNext, onBack }) {
                 <p className="text-[10px] text-primary mt-1">{file.rowCount} rows · {file.errorCount || 0} issues</p>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {rowsOmitted > 0 && (
+        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+          <p className="text-xs font-semibold text-amber-300 mb-1">Row limit reached — {rowsOmitted.toLocaleString()} rows not imported</p>
+          <p className="text-[11px] text-amber-200/80">
+            This file has more than 20,000 data rows. Only the first 20,000 were processed.
+            Split the file into smaller segments to import the remainder.
+          </p>
+        </div>
+      )}
+
+      {rowWarnings.length > 0 && (
+        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+          <p className="text-xs font-semibold text-amber-300 mb-2">Row validation warnings — rows are included; review before importing</p>
+          <div className="space-y-1">
+            {rowWarnings.slice(0, 8).map((w, index) => (
+              <p key={index} className="text-[11px] text-amber-200/80">Row {w.rowIndex}{w.ticker ? ` (${w.ticker})` : ''}: {w.messages.join('; ')}</p>
+            ))}
+            {rowWarnings.length > 8 && <p className="text-[11px] text-muted-foreground">+{rowWarnings.length - 8} more</p>}
           </div>
         </div>
       )}
@@ -1222,7 +1273,7 @@ function ImportHistory({ onNewImport }) {
 
 // ─── MAIN PAGE ───────────────────────────────────────────────
 
-export default function ImportCenter({ embedded = false } = {}) {
+export default function ImportCenter() {
   const [step, setStep] = useState(null); // null = show history
   const [parsed, setParsed] = useState(null);
   const [importQueue, setImportQueue] = useState([]);
@@ -1292,41 +1343,26 @@ export default function ImportCenter({ embedded = false } = {}) {
 
   return (
     <div className="space-y-4">
-      {/* When embedded inside the Accounts page we skip our own PageHeader —
-          the parent already has its title and section structure, and a
-          duplicate header looks broken. The Cancel-import button stays
-          available inline via the StepIndicator panel below. */}
-      {!embedded && (
-        <PageHeader
-          title="Import Center"
-          description="Upload CSV exports from your broker to bring holdings and transactions into Unifolio."
-          actions={(
-            step !== null && (
-              <Button variant="outline" size="sm" onClick={cancelImport}>
-                <X className="h-3.5 w-3.5 mr-1.5" />Cancel import
-              </Button>
-            )
-          )}
-        />
-      )}
+      <PageHeader
+        title="Import Center"
+        description="Upload CSV exports from your broker to bring holdings and transactions into Unifolio."
+        actions={(
+          step !== null && (
+            <Button variant="outline" size="sm" onClick={cancelImport}>
+              <X className="h-3.5 w-3.5 mr-1.5" />Cancel import
+            </Button>
+          )
+        )}
+      />
 
       {step !== null && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/30 bg-card/40 px-4 py-3">
           <StepIndicator step={step} hasTransfers={hasTransfers} />
-          <div className="flex items-center gap-3">
-            {importQueue.length > 1 && (
-              <span className="text-[11px] text-muted-foreground">
-                Group {queueIndex + 1} of {importQueue.length}
-              </span>
-            )}
-            {/* When embedded, the PageHeader Cancel button isn't rendered —
-                surface it here so the user can always back out. */}
-            {embedded && (
-              <Button variant="outline" size="sm" onClick={cancelImport}>
-                <X className="h-3.5 w-3.5 mr-1.5" />Cancel
-              </Button>
-            )}
-          </div>
+          {importQueue.length > 1 && (
+            <span className="text-[11px] text-muted-foreground">
+              Group {queueIndex + 1} of {importQueue.length}
+            </span>
+          )}
         </div>
       )}
 

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, DollarSign, RefreshCw, ArrowLeftRight, Receipt, Repeat, FileText, Pencil, Check, X, ChevronDown, ChevronRight } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, DollarSign, RefreshCw, ArrowLeftRight, Receipt, Repeat, FileText, Pencil, Check, X, ChevronDown, ChevronRight, Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
@@ -9,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
 import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
 import SecurityHistoryPanel from '@/components/transactions/SecurityHistoryPanel';
 import TransactionAIAssistant from '@/components/transactions/TransactionAIAssistant';
@@ -76,7 +77,7 @@ export default function Transactions() {
   const [filterValue, setFilterValue] = useState('all');
   const { privacyMode } = usePrivacy();
   const { convert } = useCurrency();
-  const { transactions, accounts, realizedPositions, getAccount, getInstitutionForAccount, isEmptyPortfolio, updateTransferTransaction } = usePortfolioData();
+  const { transactions, accounts, realizedPositions, getAccount, getInstitutionForAccount, isEmptyPortfolio, loadError, refreshPortfolioData, updateTransferTransaction } = usePortfolioData();
   const [visibleColumns, setVisibleColumns] = usePersistentTableColumns(TABLE_ID, DEFAULT_COLUMNS);
   const PM = '••••••';
 
@@ -246,11 +247,36 @@ export default function Transactions() {
     }
   };
 
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Transactions" description="All activity across your accounts" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
+
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
         <PageHeader title="Transactions" description="All activity across your accounts" />
-        <EmptyPortfolioState />
+        <div className="glass-panel rounded-2xl p-12 text-center">
+          <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <Receipt className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-semibold text-foreground">No transactions yet</h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
+            Import a broker CSV or connect via Plaid to see your transaction history here.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <Button asChild size="sm" className="gap-1.5">
+              <Link to="/import"><Upload className="h-3.5 w-3.5" /> Import CSV</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link to="/import?tab=plaid"><Upload className="h-3.5 w-3.5" /> Connect Plaid</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -292,10 +318,18 @@ export default function Transactions() {
             ))}
           </SelectContent>
         </Select>
-        <span className="text-xs text-muted-foreground ml-auto">{filtered.length} transactions</span>
+        <span className="text-xs text-muted-foreground ml-auto tabular-nums">{filtered.length} transactions</span>
       </div>
 
-      <div className="bg-card rounded-xl border border-border overflow-hidden">
+      <div className="glass-panel rounded-2xl overflow-hidden">
+        {filtered.length === 0 ? (
+          <div className="p-12 text-center">
+            <Receipt className="mx-auto mb-3 h-7 w-7 text-muted-foreground/30" />
+            <p className="text-sm font-medium text-foreground">No transactions match this filter.</p>
+            <p className="mt-1 text-xs text-muted-foreground/60">Adjust the filter above to see more activity.</p>
+          </div>
+        ) : (
+        <>
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <DraggableTableHeader
@@ -318,8 +352,19 @@ export default function Transactions() {
                 return (
                   <React.Fragment key={tx.id}>
                     <tr
-                      className={cn('border-b border-border/50 hover:bg-secondary/20 transition-colors cursor-pointer', isExpanded && 'bg-secondary/20')}
+                      className={cn('border-b border-border/50 hover:bg-secondary/20 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring', isExpanded && 'bg-secondary/20')}
                       onClick={() => setExpandedId(prev => prev === tx.id ? null : tx.id)}
+                      tabIndex={0}
+                      role="row"
+                      aria-expanded={isExpanded}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setExpandedId(prev => prev === tx.id ? null : tx.id);
+                        } else if (e.key === 'Escape' && isExpanded) {
+                          setExpandedId(null);
+                        }
+                      }}
                     >
                       {visibleColumns.map((columnId) => (
                         <td key={`${tx.id}-${columnId}`} className={cn('px-4 py-2.5', ['quantity', 'price', 'total', 'fees', 'edit'].includes(columnId) ? 'text-right' : 'text-left')}>
@@ -360,12 +405,12 @@ export default function Transactions() {
                         <td colSpan={visibleColumns.length} className="p-0">
                           <div className="bg-secondary/15 border-t border-border/30">
                             <div className="grid gap-3 px-4 py-3 md:grid-cols-4">
-                              <div className="rounded-lg border border-border/40 bg-card/40 p-3">
+                              <div className="rounded-xl hairline-border border bg-card/60 p-3">
                                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Trade</p>
                                 <p className="mt-1 text-sm font-medium">{tx.securityName}</p>
                                 <p className="text-[11px] text-muted-foreground">{tx.ticker || 'No ticker'} · {tx.type}</p>
                               </div>
-                              <div className="rounded-lg border border-border/40 bg-card/40 p-3">
+                              <div className="rounded-xl hairline-border border bg-card/60 p-3">
                                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Position Impact</p>
                                 <p className="mt-1 text-sm font-medium">{tx.closedPosition ? 'This trade fully closed the position.' : 'This trade did not fully close the position.'}</p>
                                 {tx.realizedMatch && (
@@ -374,12 +419,12 @@ export default function Transactions() {
                                   </p>
                                 )}
                               </div>
-                              <div className="rounded-lg border border-border/40 bg-card/40 p-3">
+                              <div className="rounded-xl hairline-border border bg-card/60 p-3">
                                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Account</p>
                                 <p className="mt-1 text-sm font-medium">{getAccount(tx.accountId)?.account_type ?? getAccount(tx.accountId)?.type ?? '—'}</p>
                                 <p className="text-[11px] text-muted-foreground">{getInstitutionForAccount(tx.accountId)?.name || 'Unknown Institution'}</p>
                               </div>
-                              <div className="rounded-lg border border-border/40 bg-card/40 p-3">
+                              <div className="rounded-xl hairline-border border bg-card/60 p-3">
                                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Numbers</p>
                                 <p className="mt-1 text-sm font-medium">{privacyMode ? PM : formatCurrency(convert(tx.total ?? tx.total_amount ?? 0, tx.currency || 'USD'))}</p>
                                 <p className="text-[11px] text-muted-foreground">Qty {tx.qty || tx.quantity || '—'} · Fees {privacyMode ? PM : formatCurrency(convert(tx.fees || 0, tx.currency || 'USD'))}</p>
@@ -402,7 +447,7 @@ export default function Transactions() {
           </datalist>
         </div>
 
-        <div className="md:hidden divide-y divide-border">
+        <div className="md:hidden divide-y divide-border/40">
           {filtered.map((tx) => {
             const cfg = typeConfig[tx.type] ?? { icon: RefreshCw, color: 'text-muted-foreground', bg: 'bg-secondary', label: tx.type || 'Other' };
             const Icon = cfg.icon;
@@ -430,6 +475,8 @@ export default function Transactions() {
             );
           })}
         </div>
+        </>
+        )}
       </div>
     </div>
   );

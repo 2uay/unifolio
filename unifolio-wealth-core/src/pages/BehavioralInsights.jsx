@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Brain, Activity, Repeat, AlertTriangle, Layers, Moon, Clock,
-  TrendingUp, TrendingDown, Info, Sparkles,
+  TrendingUp, TrendingDown, Info, Sparkles, Upload,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import PageHeader from '@/components/shared/PageHeader';
 import PlainEnglish from '@/components/shared/PlainEnglish';
 import PageBenefitsDialog from '@/components/shared/PageBenefitsDialog';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
@@ -480,7 +483,7 @@ function PostTradeTimingCard({ data, priceLoadState }) {
 
 export default function BehavioralInsights({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
-  const { transactions, realizedPositions, holdings, portfolioSnapshots, isEmptyPortfolio } = usePortfolioData();
+  const { transactions, realizedPositions, holdings, portfolioSnapshots, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
 
   // Historical price bars for the v2 detectors (chase, capitulation,
   // post-trade timing). We fire-and-forget on mount and re-render once
@@ -516,6 +519,37 @@ export default function BehavioralInsights({ embedded = false } = {}) {
     [transactions, realizedPositions, holdings, portfolioSnapshots, priceCache],
   );
 
+  if (isLoadingPortfolio) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Behavioral Insights" description="The patterns hidden in your own trading history." />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="bg-card rounded-xl border border-border p-4 space-y-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-7 w-16" />
+            </div>
+          ))}
+        </div>
+        <Skeleton className="h-40 w-full rounded-2xl" />
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <Skeleton className="h-32 w-full rounded-2xl" />
+          <Skeleton className="h-32 w-full rounded-2xl" />
+          <Skeleton className="h-32 w-full rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Behavioral Insights" description="The patterns hidden in your own trading history." />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
+
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
@@ -524,7 +558,25 @@ export default function BehavioralInsights({ embedded = false } = {}) {
           description="The patterns hidden in your own trading history."
           actions={<PageBenefitsDialog {...BEHAVIORAL_INSIGHTS_BENEFITS} />}
         />}
-        <EmptyPortfolioState />
+        <div className="rounded-2xl border border-border/40 bg-card/40 backdrop-blur-sm p-10 flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-muted/60 flex items-center justify-center">
+            <Brain className="w-6 h-6 text-muted-foreground" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold text-foreground">No data to analyse yet</h3>
+            <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+              Import transactions to see your behavioral patterns and drift alerts.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 justify-center">
+            <Button asChild size="sm">
+              <Link to="/import"><Upload className="w-4 h-4 mr-1.5" />Import CSV</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link to="/import?tab=plaid">Connect Plaid</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }

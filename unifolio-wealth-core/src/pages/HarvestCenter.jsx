@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Scissors, AlertTriangle, Calendar, Download, Info,
-  TrendingDown, CheckCircle2, Clock, Sparkles, ExternalLink,
+  TrendingDown, CheckCircle2, Clock, Sparkles, ExternalLink, Upload,
 } from 'lucide-react';
 import PageHeader from '@/components/shared/PageHeader';
 import PlainEnglish from '@/components/shared/PlainEnglish';
 import PageBenefitsDialog from '@/components/shared/PageBenefitsDialog';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/components/shared/ValueDisplay';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
@@ -302,7 +303,7 @@ async function loadOptProfile(userId) {
 export default function HarvestCenter({ embedded = false } = {}) {
   const { privacyMode } = usePrivacy();
   const { user, fullName } = useAuth();
-  const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio } = usePortfolioData();
+  const { accounts, transactions, holdings, realizedPositions, isEmptyPortfolio, isLoadingPortfolio, loadError, refreshPortfolioData } = usePortfolioData();
   const [profile, setProfile] = useState({});
 
   useEffect(() => {
@@ -343,6 +344,33 @@ export default function HarvestCenter({ embedded = false } = {}) {
     [holdings, accounts, transactions, realizedPositions, profile, spouseTransactions],
   );
 
+  if (isLoadingPortfolio) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Loss Harvest Center" description="Year-end tax-loss harvesting plan with superficial-loss detection and safe replacement suggestions." />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="bg-card rounded-xl border border-border p-4 space-y-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-7 w-16" />
+            </div>
+          ))}
+        </div>
+        <Skeleton className="h-16 w-full rounded-xl" />
+        <Skeleton className="h-40 w-full rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Loss Harvest Center" description="Year-end tax-loss harvesting plan with superficial-loss detection and safe replacement suggestions." />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
+
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-4">
@@ -351,7 +379,25 @@ export default function HarvestCenter({ embedded = false } = {}) {
           description="Year-end tax-loss harvesting plan with superficial-loss detection and safe replacement suggestions."
           actions={<PageBenefitsDialog {...HARVEST_CENTER_BENEFITS} />}
         />}
-        <EmptyPortfolioState />
+        <div className="rounded-2xl border border-border/40 bg-card/40 backdrop-blur-sm p-10 flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-muted/60 flex items-center justify-center">
+            <Scissors className="w-6 h-6 text-muted-foreground" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold text-foreground">No positions to harvest yet</h3>
+            <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+              Import a CSV or connect Plaid to find tax-loss harvesting opportunities.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 justify-center">
+            <Button asChild size="sm">
+              <Link to="/import"><Upload className="w-4 h-4 mr-1.5" />Import CSV</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link to="/import?tab=plaid">Connect Plaid</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }

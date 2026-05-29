@@ -20,6 +20,15 @@
  * non-trading days), so we filter to bars where at least `close` is present.
  */
 
+const SAFE_ORIGINS = ['https://unifolio.app', 'http://localhost:5173', 'http://localhost:5174'];
+
+function allowedOrigin(req) {
+  const appOrigin = process.env.APP_ORIGIN;
+  if (appOrigin) return appOrigin;
+  const reqOrigin = req?.headers?.origin;
+  return SAFE_ORIGINS.includes(reqOrigin) ? reqOrigin : SAFE_ORIGINS[1];
+}
+
 function toUnixSeconds(value) {
   if (value === undefined || value === null || value === '') return null;
   // Already unix seconds?
@@ -125,6 +134,14 @@ async function fetchStooqBars(symbol, fromIso, toIso) {
 }
 
 export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', allowedOrigin(req));
+
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    return res.status(200).end();
+  }
+
   const { symbol } = req.query;
   if (!symbol) return res.status(400).json({ error: 'symbol is required' });
 
@@ -135,7 +152,6 @@ export default async function handler(req, res) {
   }
 
   res.setHeader('Cache-Control', 's-maxage=21600, stale-while-revalidate=43200');
-  res.setHeader('Access-Control-Allow-Origin', '*');
 
   try {
     // Primary: Yahoo. Fast, rich, but rate-limits aggressively. Failure

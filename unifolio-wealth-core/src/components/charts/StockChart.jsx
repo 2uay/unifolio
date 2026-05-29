@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'react';
 import {
   ComposedChart, Area, Line, Bar, XAxis, YAxis, Tooltip,
   ResponsiveContainer, CartesianGrid, ReferenceLine
@@ -10,7 +10,7 @@ import { useCurrency } from '@/lib/CurrencyContext';
 import { useResearchWindows } from '@/lib/ResearchWindowContext';
 import { useTheme } from '@/lib/ThemeContext';
 import { CustomStockTooltip } from '@/lib/chartTooltip';
-import FullscreenChart from '@/components/charts/FullscreenChart';
+const FullscreenChart = lazy(() => import('@/components/charts/FullscreenChart'));
 import IndicatorPanel from '@/components/charts/IndicatorPanel';
 import {
   applyIndicators, toHeikinAshi,
@@ -215,22 +215,24 @@ export default function StockChart({ ticker, name, lastPrice, seedVal = 42, comp
   // Fullscreen overlay
   if (fullscreen) {
     return (
-      <FullscreenChart
-        ticker={ticker}
-        name={name}
-        lastPrice={lastPrice}
-        seedVal={seedVal}
-        chartData={chartData}
-        realCandles={realCandles}
-        range={range}
-        chartType={chartType}
-        activeIndicators={activeIndicators}
-        onRangeChange={handleRange}
-        onChartTypeChange={handleChartType}
-        onIndicatorsChange={setActiveIndicators}
-        onClose={() => setFullscreen(false)}
-        nativeCurrency={nativeCurrency}
-      />
+      <Suspense fallback={<div className="fixed inset-0 z-50 animate-pulse bg-background/80" />}>
+        <FullscreenChart
+          ticker={ticker}
+          name={name}
+          lastPrice={lastPrice}
+          seedVal={seedVal}
+          chartData={chartData}
+          realCandles={realCandles}
+          range={range}
+          chartType={chartType}
+          activeIndicators={activeIndicators}
+          onRangeChange={handleRange}
+          onChartTypeChange={handleChartType}
+          onIndicatorsChange={setActiveIndicators}
+          onClose={() => setFullscreen(false)}
+          nativeCurrency={nativeCurrency}
+        />
+      </Suspense>
     );
   }
 

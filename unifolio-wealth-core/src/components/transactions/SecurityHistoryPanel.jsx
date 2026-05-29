@@ -147,7 +147,7 @@ export default function SecurityHistoryPanel({ ticker }) {
                       </td>
                     );
                     if (columnId === 'qty') return <td key={`${tx.id}-qty`} className="px-3 py-1.5 text-right font-mono">{qty > 0 ? qty.toFixed(4) : '—'}</td>;
-                    if (columnId === 'price') return <td key={`${tx.id}-price`} className="px-3 py-1.5 text-right font-mono">{privacyMode ? PM : (tx.price > 0 ? '$' + Number(tx.price).toFixed(2) : '—')}</td>;
+                    if (columnId === 'price') return <td key={`${tx.id}-price`} className="px-3 py-1.5 text-right font-mono">{privacyMode ? PM : (tx.price > 0 ? formatCurrency(tx.price) : '—')}</td>;
                     if (columnId === 'total') return <td key={`${tx.id}-total`} className="px-3 py-1.5 text-right font-mono font-medium">{privacyMode ? PM : formatCurrency(convert(tx.total ?? tx.total_amount ?? 0, tx.currency || 'USD'))}</td>;
                     if (columnId === 'running') return <td key={`${tx.id}-running`} className={cn('px-3 py-1.5 text-right font-mono font-semibold', tx._runningQty >= 0 ? 'text-foreground' : 'text-red-400')}>{tx._runningQty.toFixed(4)}</td>;
                     if (columnId === 'account') return <td key={`${tx.id}-account`} className="px-3 py-1.5"><span className="text-[10px] px-1 py-0.5 rounded bg-primary/10 text-primary">{acc?.account_type ?? acc?.type ?? '—'}</span></td>;

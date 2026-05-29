@@ -124,12 +124,54 @@ function priceFor(historicalPrices, ticker, date) {
  * Build the canonical Holdings table from raw transactions.
  *
  * @param {Object}   options
- * @param {Array}    options.transactions   Flat array of normalized txn rows.
- * @param {Object}   [options.fxRates]      `{ [date]: { 'CAD->USD': rate } }`. Optional.
- * @param {Object}   [options.historicalPrices] `{ [ticker]: { [date]: close } }`. Optional.
- * @param {String}   [options.asOf]         Snapshot date `YYYY-MM-DD`. Defaults to today.
- * @param {String}   [options.baseCurrency] Currency for cross-account totals. Defaults to 'USD'.
- * @returns {Array}  One row per (account, security) with quantity > 0.
+ * @param {Array}    options.transactions      Flat array of normalized transaction rows. Each row
+ *   must have: `ticker` (or `display_ticker`), `account_id`, `transaction_type` (or `type`),
+ *   `quantity` (or `qty`), `price` (or `unit_price`), `total_amount` (or `net_cash_amount`),
+ *   `date` (or `transaction_date`), `currency`, and optionally `fees`/`commission`.
+ * @param {Object}   [options.fxRates]         Historical FX rates keyed by date then pair,
+ *   e.g. `{ '2024-01-15': { 'CAD->USD': 0.74 } }`. Used to convert each lot to base currency at
+ *   the transaction date. Falls back to 1:1 when the rate is absent.
+ * @param {Object}   [options.historicalPrices] End-of-day close prices keyed by ticker then date,
+ *   e.g. `{ AAPL: { '2024-01-15': 182.5 } }`. When present, `market_value` is computed from the
+ *   `asOf` close price; otherwise falls back to `avg_price`.
+ * @param {String}   [options.asOf]            Snapshot date `YYYY-MM-DD`. Holdings are computed
+ *   as of this date (lots purchased after it are excluded). Defaults to today.
+ * @param {String}   [options.baseCurrency]    Base currency for `*_base` fields and
+ *   `total_return_pct`. Defaults to `'USD'`.
+ *
+ * @returns {Array<{
+ *   ticker: string,
+ *   display_ticker: string,
+ *   underlying_ticker: string,
+ *   security_key: string,
+ *   account_id: string,
+ *   currency: string,
+ *   listing_currency: string,
+ *   quantity: number,
+ *   average_price: number,
+ *   avg_price: number,
+ *   avg_price_clean: number,
+ *   cost_basis: number,
+ *   cost_basis_base: number,
+ *   market_value: number,
+ *   market_value_base: number,
+ *   current_price: number,
+ *   unrealized_gain_loss_amount: number,
+ *   unrealized_gain_loss_percent: number,
+ *   realized_gain_loss_amount: number,
+ *   dividends_native: number,
+ *   dividends_base: number,
+ *   fees: number,
+ *   standalone_fees: number,
+ *   total_return: number,
+ *   total_return_base: number,
+ *   total_return_pct: number,
+ *   lots: Array,
+ *   transactions: Array,
+ *   _engine_computed: true,
+ *   _as_of: string,
+ * }>} One holding row per (account × security) with quantity > 0 after FIFO lot consumption.
+ *   Closed positions (quantity ≤ 0) are omitted.
  */
 export function buildHoldingsFromTransactions({
   transactions = [],
@@ -164,9 +206,12 @@ export function buildHoldingsFromTransactions({
     let realizedNative = 0;
     let dividendsNative = 0;
     let dividendsBase = 0;
-    let interestNative = 0;
-    let interestBase = 0;
     let feesNative = 0;
+    // Standalone fees (TX_FEE only: withholding tax, platform fees, FX fees booked
+    // as explicit fee transactions). Buy/sell commissions are already baked into
+    // cost basis and realized P/L — only TX_FEE rows go here. HOLDINGS_MATH §9.
+    let standaloneFees = 0;
+    let standaloneFeesBase = 0;
     let buyCostBase = 0;            // for total_return_pct denominator
     const txIds = [];
 
@@ -183,42 +228,18 @@ export function buildHoldingsFromTransactions({
       txIds.push(tx.id || tx.tradeId || tx.transaction_id);
 
       if (type === TX_BUY) {
-        // New lot. Cost should include commissions so AVG matches broker
-        // accounting — totalCash/qty bakes those in. BUT totalCash is also
-        // the field most likely to be in the wrong currency: brokers like
-        // IBKR sometimes report `NetCashInBase` (account base currency)
-        // when the trade was actually in a different currency, and the
-        // CSV parser falls back to that when NetCash is missing. Using
-        // CAD totalCash on a USD trade gives a lot price ≈ price/FX_rate
-        // — looks plausible but is wrong by the FX factor, which then
-        // poisons every downstream cost-basis calc.
-        //
-        // Sanity check against the broker's per-share `price`. If
-        // totalCash/qty deviates by more than 20% from price, treat it
-        // as suspect (currency mismatch most likely) and fall back to
-        // price. Otherwise prefer the cash-derived value so fees stay
-        // in the cost basis.
-        const cashImpliedPrice = qty > 0 && totalCash ? Math.abs(totalCash) / qty : 0;
-        const brokerPrice = safeNumber(price);
-        const cashLooksReliable = cashImpliedPrice > 0
-          && (!brokerPrice
-              || Math.abs(cashImpliedPrice - brokerPrice) / brokerPrice <= 0.20);
-        const lotPrice = cashLooksReliable ? cashImpliedPrice : (brokerPrice || cashImpliedPrice);
-        lots.push({ qty: Math.abs(qty), price: lotPrice, clean_price: brokerPrice || lotPrice, date, fees, fx_to_base: fxToBase });
+        // New lot. Cost includes commissions so AVG matches broker accounting.
+        const lotPrice = qty > 0 ? (Math.abs(totalCash) / qty) : price;
+        lots.push({ qty: Math.abs(qty), price: lotPrice, clean_price: price, date, fees, fx_to_base: fxToBase });
         feesNative += fees;
         buyCostBase += Math.abs(qty) * lotPrice * fxToBase;
       } else if (type === TX_SELL) {
         // Consume oldest lots FIFO; realized = sale_proceeds − cost_of_consumed_lot
-        // Same sanity check as the buy branch — totalCash for sells is also
-        // currency-prone (NetCashInBase vs NetCash); prefer the broker's
-        // per-share `price` when they disagree.
         let toConsume = Math.abs(qty);
-        const cashImpliedProceeds = qty !== 0 && totalCash ? Math.abs(totalCash) / Math.abs(qty) : 0;
-        const brokerSellPrice = safeNumber(price);
-        const cashLooksReliable = cashImpliedProceeds > 0
-          && (!brokerSellPrice
-              || Math.abs(cashImpliedProceeds - brokerSellPrice) / brokerSellPrice <= 0.20);
-        const proceedsPerShare = cashLooksReliable ? cashImpliedProceeds : (brokerSellPrice || cashImpliedProceeds);
+        // Use the clean per-share price (always gross) when available. Falling back to
+        // totalCash/qty would double-count sell commissions when total_amount is already
+        // net of commission (IBKR NetCash convention) — CALC-AUDIT R1.
+        const proceedsPerShare = price > 0 ? price : (qty !== 0 ? Math.abs(totalCash) / Math.abs(qty) : 0);
         while (toConsume > 0 && lots.length > 0) {
           const lot = lots[0];
           const consumed = Math.min(lot.qty, toConsume);
@@ -241,27 +262,14 @@ export function buildHoldingsFromTransactions({
         //      reported a value with the transfer line.
         //   3. Historical close on the transfer date (Yahoo /api/chart),
         //      treating the transfer as a "fictional buy" at market on the
-        //      day the shares landed.
-        //   4. (NEW) The position's CURRENT weighted average price. If the
-        //      user already owns shares at, say, $231 avg and 4 more land
-        //      via untraceable transfer, the conservative thing to assume
-        //      is that those 4 shares share the same cost basis — leaving
-        //      the avg unchanged. The OLD behavior was to push the lot at
-        //      price=0, which silently dragged the avg down. (User report:
-        //      TTWO showing 17 shares at $171.63 avg instead of $231 was
-        //      4 transferred shares pulling the weighted avg.)
+        //      day the shares landed. This prevents 0-cost VOO/TTWO style
+        //      bugs when neither broker chain nor totalCash exists.
         const linked = tx._linkedSource;
         const linkedPrice = safeNumber(linked?.price);
         const linkedDate = linked?.date || date;
         const cashFallbackPrice = qty !== 0 ? Math.abs(totalCash) / Math.abs(qty) : 0;
         const histFallbackPrice = (linkedPrice <= 0 && cashFallbackPrice <= 0)
           ? safeNumber(priceFor(historicalPrices, ticker, date))
-          : 0;
-        // Existing weighted avg, used as the LAST RESORT pricing source.
-        const existingQty = lots.reduce((s, l) => s + l.qty, 0);
-        const existingCost = lots.reduce((s, l) => s + l.qty * l.price, 0);
-        const inheritedAvg = existingQty > 0 && existingCost > 0
-          ? existingCost / existingQty
           : 0;
 
         let lotPrice = 0;
@@ -277,39 +285,33 @@ export function buildHoldingsFromTransactions({
         } else if (histFallbackPrice > 0) {
           lotPrice = histFallbackPrice;
           pricingSource = 'historical_close_on_transfer_date';
-        } else if (inheritedAvg > 0) {
-          lotPrice = inheritedAvg;
-          pricingSource = 'inherited_position_avg';
         }
 
-        // If we STILL have no price (transfer is the very first event for
-        // this position and every source failed), skip the qty too rather
-        // than poisoning the cost basis with a zero-cost lot. Under-
-        // reporting quantity is recoverable (the broker reconcile-gap
-        // banner surfaces it); silent zero-cost is not.
-        if (lotPrice <= 0) {
-          if (typeof console !== 'undefined') {
-            console.warn(`[transactionEngine] transfer-in for ${ticker} on ${date} has no pricing source — skipping lot to avoid zero-cost basis pollution.`);
-          }
-        } else {
-          lots.push({
-            qty: Math.abs(qty),
-            price: lotPrice,
-            clean_price: lotPrice,
-            date: lotDate,
-            fees: 0,
-            fx_to_base: fxToBase,
-            is_transfer: true,
-            linked_source: linked || null,
-            transfer_date: date, // when it landed in this account
-            pricing_source: pricingSource,
-          });
-          // Without this, a position held entirely through a transfer-in
-          // (e.g. an ACATS in from another broker) has buyCostBase=0, and
-          // the total_return_pct denominator divides by zero — UI shows
-          // 0% even though the holding has real unrealized P/L.
-          buyCostBase += Math.abs(qty) * lotPrice * fxToBase;
-        }
+        // Cost-basis FX must use the rate on the lot's own acquisition date
+        // (HOLDINGS_MATH.md §13: path-dependent figures use the event-date
+        // rate). For a linked transfer the relevant event is the original
+        // buy in the source broker, not the day the shares landed here.
+        const lotFxToBase = lotDate === date
+          ? fxToBase
+          : resolveFx(fxRates, lotDate, txCurrency, baseCurrency);
+
+        lots.push({
+          qty: Math.abs(qty),
+          price: lotPrice,
+          clean_price: lotPrice,
+          date: lotDate,
+          fees: 0,
+          fx_to_base: lotFxToBase,
+          is_transfer: true,
+          linked_source: linked || null,
+          transfer_date: date, // when it landed in this account
+          pricing_source: pricingSource,
+        });
+
+        // Transferred-in shares carry real cost basis (booked as a fictional
+        // buy). Include them in the total-return-% denominator so a position
+        // acquired entirely via transfer doesn't report a 0% return.
+        buyCostBase += Math.abs(qty) * lotPrice * lotFxToBase;
       } else if (type === TX_TRANSFER_OUT) {
         // Shares delivered out — consume FIFO without realizing P/L (cost
         // basis travels with the security to the receiving account)
@@ -326,15 +328,10 @@ export function buildHoldingsFromTransactions({
         dividendsNative += cash;
         dividendsBase += cash * fxToBase;
       } else if (type === TX_FEE) {
-        feesNative += Math.abs(totalCash);
-      } else if (type === TX_INTEREST) {
-        // Interest income on T-bills, money-market funds, GIC stubs reported
-        // as security-positioned interest. Without a handler this was being
-        // silently dropped — never showed in total return, never appeared in
-        // dividends/income columns.
-        const cash = Math.abs(safeNumber(totalCash || qty * price));
-        interestNative += cash;
-        interestBase += cash * fxToBase;
+        const feeAmt = Math.abs(totalCash);
+        feesNative += feeAmt;
+        standaloneFees += feeAmt;
+        standaloneFeesBase += feeAmt * fxToBase;
       } else if (type === TX_SPLIT) {
         // qty = ratio (e.g. 2 for 2:1 split). Multiply existing lots' qty,
         // divide their price, so cost basis stays constant.
@@ -365,8 +362,10 @@ export function buildHoldingsFromTransactions({
     const fxToBaseToday = resolveFx(fxRates, asOf, nativeCurrency, baseCurrency);
     const marketValueBase = marketValue * fxToBaseToday;
     const costBasisBase = lots.reduce((s, l) => s + l.qty * l.price * (l.fx_to_base ?? fxToBaseToday), 0);
-    const totalReturnNative = unrealizedPnl + realizedNative + dividendsNative + interestNative;
-    const totalReturnBase = (unrealizedPnl * fxToBaseToday) + (realizedNative * fxToBaseToday) + dividendsBase + interestBase;
+    // HOLDINGS_MATH §9: total_return = unrealized + realized + dividends − standalone_fees
+    // (buy/sell commissions excluded — already baked into cost basis and realized P/L)
+    const totalReturnNative = unrealizedPnl + realizedNative + dividendsNative - standaloneFees;
+    const totalReturnBase = (unrealizedPnl * fxToBaseToday) + (realizedNative * fxToBaseToday) + dividendsBase - standaloneFeesBase;
 
     holdings.push({
       security_key: sample.security_key || k.split('::')[1],
@@ -388,9 +387,8 @@ export function buildHoldingsFromTransactions({
       realized_gain_loss_amount: realizedNative,
       dividends_native: dividendsNative,
       dividends_base: dividendsBase,
-      interest_native: interestNative,
-      interest_base: interestBase,
       fees: feesNative,
+      standalone_fees: standaloneFees,
       total_return: totalReturnNative,
       total_return_base: totalReturnBase,
       total_return_pct: buyCostBase > 0 ? (totalReturnBase / buyCostBase) * 100 : 0,
@@ -409,8 +407,28 @@ export function buildHoldingsFromTransactions({
 }
 
 /**
- * Convenience: turn IBKR's RATE section rows into the `fxRates` shape the
- * engine consumes. RATE rows look like `{ FromCurrency, ToCurrency, Rate, Date }`.
+ * Convert IBKR RATE section rows into the `fxRates` map consumed by `buildHoldingsFromTransactions`.
+ *
+ * IBKR Flex XML / Activity reports contain a RATE section where each row looks like:
+ * `{ FromCurrency: 'CAD', ToCurrency: 'USD', Rate: 0.74, Date: '2024-01-15' }`.
+ * This function normalises those rows into the two-level map the engine expects, and
+ * automatically inserts the inverse rate so callers never need to compute `1/rate` themselves.
+ *
+ * @param {Array<{
+ *   FromCurrency?: string,
+ *   from?: string,
+ *   ToCurrency?: string,
+ *   to?: string,
+ *   Rate?: number,
+ *   rate?: number,
+ *   Date?: string,
+ *   date?: string,
+ * }>} rateRows  Raw RATE rows from an IBKR Flex or Activity CSV export.
+ *   Rows with a missing date, currency, or non-finite rate are silently skipped.
+ *
+ * @returns {Object.<string, Object.<string, number>>} FX rate map keyed first by
+ *   `YYYY-MM-DD` date, then by currency-pair string `'FROM->TO'`.
+ *   Example: `{ '2024-01-15': { 'CAD->USD': 0.74, 'USD->CAD': 1.3514 } }`.
  */
 export function fxRatesFromIBKRRates(rateRows = []) {
   const out = {};

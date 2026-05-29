@@ -4,28 +4,6 @@ import { writeAudit } from '@/lib/auditLog';
 
 const AuthContext = createContext();
 
-// Persisted across reloads so that deep links into demo mode (and the
-// `/holdings` etc. routes during the screenshot tooling) survive a full page
-// reload. Without this, anyone hitting a demo-mode URL directly is bounced
-// to the Welcome page.
-const DEMO_MODE_STORAGE_KEY = 'unifolio_demo_mode_active';
-
-function readDemoModeFromStorage() {
-  if (typeof window === 'undefined') return false;
-  try { return window.localStorage.getItem(DEMO_MODE_STORAGE_KEY) === 'true'; } catch { return false; }
-}
-
-function writeDemoModeToStorage(value) {
-  if (typeof window === 'undefined') return;
-  try {
-    if (value) window.localStorage.setItem(DEMO_MODE_STORAGE_KEY, 'true');
-    else window.localStorage.removeItem(DEMO_MODE_STORAGE_KEY);
-  } catch {
-    // localStorage may be blocked (private browsing, ITP, etc.); demo mode
-    // still works for the current page session even when it can't persist.
-  }
-}
-
 function withTimeout(promise, ms, label) {
   let timer;
   return Promise.race([
@@ -49,6 +27,24 @@ function clearSupabaseAuthStorage() {
   };
   clearStore(window.localStorage);
   clearStore(window.sessionStorage);
+}
+
+// On logout, remove all app-owned localStorage entries so a subsequent user
+// on a shared device cannot read stock notes, cached prices, or preferences
+// via DevTools. Supabase auth tokens are handled by clearSupabaseAuthStorage.
+function clearAppLocalStorage() {
+  if (typeof window === 'undefined') return;
+  try {
+    Object.keys(window.localStorage)
+      .filter(key => key.startsWith('unifolio_'))
+      .forEach(key => window.localStorage.removeItem(key));
+    // Non-prefixed keys written by the app
+    ['chartLayout', 'holdings_heatmap_enabled', 'holdings_heatmap_mode'].forEach(key =>
+      window.localStorage.removeItem(key),
+    );
+  } catch {
+    // Best-effort; does not affect sign-out correctness.
+  }
 }
 
 function getSignupRedirectUrl() {
@@ -114,16 +110,83 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
-  const [isDemoMode, setIsDemoMode] = useState(() => readDemoModeFromStorage());
+  const [isDemoMode, setIsDemoMode] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [authNotice, setAuthNotice] = useState(null);
   const [plan, setPlan] = useState('free');
   const [isPlanLoaded, setIsPlanLoaded] = useState(false);
+  // AAL2 / MFA gate. `mfaRequired` is true when the user is signed in, has a
+  // verified TOTP factor, and the session is still at aal1 — the protected app
+  // must NOT render until the TOTP challenge upgrades the session to aal2.
+  // `mfaChecked` is false until the AAL probe for the current session resolves,
+  // so the app shell can hold a loading state instead of flashing the app.
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaChecked, setMfaChecked] = useState(false);
 
   useEffect(() => {
     const callbackParams = getAuthCallbackParams();
     let processingCallback = Boolean(callbackParams && callbackParams.kind !== 'confirmed_notice');
     let mounted = true;
+
+    // Probe the session's assurance level. The protected app stays gated until
+    // this resolves. A signed-in user with a verified TOTP factor whose session
+    // is still aal1 (nextLevel === 'aal2') must complete the MFA challenge.
+    //
+    // If the AAL probe itself fails (network), we fall back to listing factors:
+    // if a verified TOTP factor exists we fail CLOSED (gate on) so an MFA user
+    // is never let through unverified; if no factor exists (or that check also
+    // fails) we fail open so a non-MFA user is never locked out.
+    const probeAal = async () => {
+      try {
+        // Defensive: the no-op stub client (missing Supabase env vars) has no
+        // `mfa` namespace. No real session exists there, so there is nothing
+        // to gate — treat it as "no MFA required".
+        if (typeof supabase.auth?.mfa?.getAuthenticatorAssuranceLevel !== 'function') {
+          if (mounted) setMfaRequired(false);
+          return;
+        }
+        const { data, error } = await withTimeout(
+          supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+          5000,
+          'MFA assurance check',
+        );
+        if (!mounted) return;
+        if (!error) {
+          setMfaRequired(data?.currentLevel === 'aal1' && data?.nextLevel === 'aal2');
+          return;
+        }
+        // AAL probe failed — fall back to a factor-existence check.
+        const hasVerifiedFactor = await probeHasVerifiedFactor();
+        if (mounted) setMfaRequired(hasVerifiedFactor);
+      } catch {
+        // The probe threw before completing — same fallback as an error result.
+        try {
+          const hasVerifiedFactor = await probeHasVerifiedFactor();
+          if (mounted) setMfaRequired(hasVerifiedFactor);
+        } catch {
+          if (mounted) setMfaRequired(false);
+        }
+      } finally {
+        if (mounted) setMfaChecked(true);
+      }
+    };
+
+    // Best-effort: does the user have at least one verified TOTP factor?
+    // Returns false on any failure so a transient error never locks out a
+    // user who has no MFA at all.
+    const probeHasVerifiedFactor = async () => {
+      try {
+        const { data, error } = await withTimeout(
+          supabase.auth.mfa.listFactors(),
+          5000,
+          'MFA factor check',
+        );
+        if (error) return false;
+        return (data?.totp || []).some(f => f.status === 'verified');
+      } catch {
+        return false;
+      }
+    };
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (processingCallback) return;
@@ -132,7 +195,10 @@ export const AuthProvider = ({ children }) => {
         setUser(session.user);
         setIsAuthenticated(true);
         setIsDemoMode(false);
-        writeDemoModeToStorage(false);
+        // Re-probe AAL on every session change (sign-in, token refresh, MFA
+        // verify). The gate holds until this resolves.
+        setMfaChecked(false);
+        probeAal();
         // app_metadata.plan is authoritative (set by server, not editable by user)
         const metaPlan = session.user.app_metadata?.plan;
         if (metaPlan) {
@@ -157,6 +223,9 @@ export const AuthProvider = ({ children }) => {
         setIsAuthenticated(false);
         setPlan('free');
         setIsPlanLoaded(true);
+        // No session → no MFA gate, and the probe is trivially "done".
+        setMfaRequired(false);
+        setMfaChecked(true);
       }
       if (event === 'INITIAL_SESSION') {
         setIsLoadingAuth(false);
@@ -324,35 +393,31 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     setAuthError(null);
     setAuthNotice(null);
-    // Audit BEFORE signOut so the JWT is still valid for the audit POST.
-    // Time-boxed: if writeAudit's internal getSession() hangs we proceed to
-    // sign out anyway — losing an audit row is preferable to freezing the
-    // user mid sign-out (the symptom was a spinner that never resolved).
-    await withTimeout(writeAudit('auth_signout', {}), 2000, 'Audit write')
-      .catch(() => { /* audit is best-effort; never block sign-out */ });
+    // Audit BEFORE the signOut so the JWT is still valid for the audit POST.
+    writeAudit('auth_signout', {});
     try {
       await withTimeout(supabase.auth.signOut({ scope: 'local' }), 3000, 'Sign out');
     } catch (error) {
       console.warn('[Auth] Sign out did not complete cleanly; clearing local session:', error?.message || error);
     } finally {
       clearSupabaseAuthStorage();
-      writeDemoModeToStorage(false);
+      clearAppLocalStorage();
       setUser(null);
       setIsAuthenticated(false);
       setIsDemoMode(false);
       setIsLoadingAuth(false);
       setPlan('free');
       setIsPlanLoaded(false);
+      setMfaRequired(false);
+      setMfaChecked(true);
     }
   };
 
   const enterDemoMode = () => {
-    writeDemoModeToStorage(true);
     setIsDemoMode(true);
   };
 
   const exitDemoMode = () => {
-    writeDemoModeToStorage(false);
     setIsDemoMode(false);
   };
 
@@ -433,6 +498,11 @@ export const AuthProvider = ({ children }) => {
       throw error;
     }
     writeAudit('mfa_challenge_succeeded', { factor_id: factorId });
+    // A successful verify upgrades the session to aal2. Clear the gate
+    // immediately so the protected app renders without waiting for a
+    // token-refresh event to round-trip through onAuthStateChange.
+    setMfaRequired(false);
+    setMfaChecked(true);
     return data;
   };
 
@@ -457,6 +527,8 @@ export const AuthProvider = ({ children }) => {
       plan,
       isPro,
       isPlanLoaded,
+      mfaRequired,
+      mfaChecked,
       signUp,
       signIn,
       logout,

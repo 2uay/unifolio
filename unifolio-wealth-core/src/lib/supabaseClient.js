@@ -13,7 +13,7 @@ export const supabase = isConfigured
         getSession: async () => ({ data: { session: null }, error: null }),
         getUser: async () => ({ data: { user: null }, error: null }),
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
-        signUp: async () => ({ data: null, error: { message: 'Supabase not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.local' } }),
+        signUp: async () => ({ data: null, error: { message: 'Supabase is not configured. See the README for setup.' } }),
         signInWithPassword: async () => ({ data: null, error: { message: 'Supabase not configured.' } }),
         exchangeCodeForSession: async () => ({ data: null, error: { message: 'Supabase not configured.' } }),
         verifyOtp: async () => ({ data: null, error: { message: 'Supabase not configured.' } }),

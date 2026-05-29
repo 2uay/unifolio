@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Clock, Plus, Trash2, Loader2, Pencil, AlertTriangle, Building2, FileUp } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import ImportCenter from '@/pages/ImportCenter';
+import { Clock, Plus, Upload, Trash2, Loader2, Pencil, AlertTriangle } from 'lucide-react';
+import { useNavigate, Link } from 'react-router-dom';
 import { formatCurrency, PnlValue } from '@/components/shared/ValueDisplay';
 import PageHeader from '@/components/shared/PageHeader';
 import { useCurrency } from '@/lib/CurrencyContext';
@@ -15,7 +14,8 @@ import NetValueSummary from '@/components/accounts/NetValueSummary';
 import { useLiveData } from '@/lib/LiveDataContext';
 import { safeNumber } from '@/lib/safeNum';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
-import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PlaidConnectButton from '@/components/plaid/PlaidConnectButton';
+import PortfolioLoadErrorState from '@/components/shared/PortfolioLoadErrorState';
 import InstitutionLogo from '@/components/shared/InstitutionLogo';
 import { useAuth } from '@/lib/AuthContext';
 import { deleteImportedAccountData } from '@/lib/dataDeletion';
@@ -27,9 +27,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import usePersistentTableColumns from '@/hooks/usePersistentTableColumns';
-import usePlanCap from '@/hooks/usePlanCap';
 import DraggableTableHeader, { TableColumnGrip } from '@/components/shared/DraggableTableHeader';
-import PlanCapBanner from '@/components/accounts/PlanCapBanner';
 import { cn } from '@/lib/utils';
 
 const ACCOUNT_TABLE_ID = 'accounts_connected_table';
@@ -60,26 +58,12 @@ const DEFAULT_CUSTOM_ASSET_ORDER = ['asset', 'type', 'gross', 'liability', 'net'
 
 export default function Accounts() {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  // 'connected' = the existing accounts/custom-assets dashboard.
-  // 'add'       = the merged Import Center flow (Plaid + CSV upload).
-  // Persisted in the URL query so /import can redirect deep-link users
-  // straight into the upload step without losing the page identity.
-  const initialTab = searchParams.get('tab') === 'add' ? 'add' : 'connected';
-  const [view, setView] = useState(initialTab);
-  // Keep URL state and local state in sync when the user changes tabs.
-  const switchView = (next) => {
-    setView(next);
-    const params = new URLSearchParams(searchParams);
-    if (next === 'add') params.set('tab', 'add'); else params.delete('tab');
-    setSearchParams(params, { replace: true });
-  };
   const { convert, displayCurrency } = useCurrency();
   const { privacyMode } = usePrivacy();
   const PM = '••••••';
   const queryClient = useQueryClient();
   const { registerTicker, liveHoldings: liveMarketData } = useLiveData();
-  const { accounts, holdings, getInstitution, isEmptyPortfolio, refreshPortfolioData, calcContributionTotals } = usePortfolioData();
+  const { accounts, holdings, getInstitution, isEmptyPortfolio, loadError, refreshPortfolioData, calcContributionTotals } = usePortfolioData();
   const { user } = useAuth();
   const { byInternalInstitutionId, refresh: refreshPlaidItems } = usePlaidItems();
   const [accountColumnOrder, setAccountColumnOrder] = usePersistentTableColumns(ACCOUNT_TABLE_ID, DEFAULT_ACCOUNT_ORDER);
@@ -131,22 +115,12 @@ export default function Accounts() {
     if (!pendingDeleteAcc) return;
     setDeletingAcc(true);
     try {
-      // deleteImportedAccountData does the local tombstone synchronously,
-      // fires the server-side cleanup as void-async, AND dispatches a
-      // 'unifolio:portfolio-imported' event that PortfolioDataContext is
-      // already subscribed to (it triggers refreshPortfolioData in the
-      // background). So this whole call resolves in ~10ms and the refresh
-      // happens automatically — no need to await it here. Previously we
-      // awaited refreshPortfolioData (5 Supabase queries + market-data
-      // enrichment, 5-15s) which kept the modal spinner up the whole time
-      // and looked like an infinite hang.
       await deleteImportedAccountData(pendingDeleteAcc.id, user?.id);
+      await refreshPortfolioData?.();
     } catch (err) {
       console.error('[Accounts] delete failed:', err);
       alert(err?.message || 'Account deletion failed. Please try again.');
     } finally {
-      // Always clear modal state — even on error — so the spinner can't get
-      // stuck. The page already shows an alert with the failure reason.
       setDeletingAcc(false);
       setPendingDeleteAcc(null);
     }
@@ -198,14 +172,9 @@ export default function Accounts() {
     queryKey: ['customAssets', user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
-      // Belt-and-braces user_id filter. Supabase RLS should already scope
-      // these rows to the current user, but an explicit filter prevents
-      // accidental data leakage if RLS policies are ever weakened or
-      // migrated incorrectly.
       const { data, error } = await supabase
         .from('custom_assets')
         .select('*')
-        .eq('user_id', user.id)
         .order('created_at', { ascending: false });
       if (error) {
         console.warn('[Accounts] custom_assets fetch failed:', error.message);
@@ -274,6 +243,7 @@ export default function Accounts() {
   ];
   const [editingAccountTypeId, setEditingAccountTypeId] = useState(null);
   const [savingAccountTypeId, setSavingAccountTypeId] = useState(null);
+  const [reconnectErrors, setReconnectErrors] = useState({});
   const handleAccountTypeChange = async (accountId, newType) => {
     setSavingAccountTypeId(accountId);
     setEditingAccountTypeId(null);
@@ -325,21 +295,39 @@ export default function Accounts() {
     sum + convert(safeNumber(value.deposited) - safeNumber(value.withdrawn), currency)
   ), 0), [contributionTotals, convert, displayCurrency]);
 
-  // Plan-cap check uses the count of connected investment accounts only
-  // (custom assets are unmetered — they're rows the user types in, not
-  // institutional connections that cost us anything to maintain).
-  const planCap = usePlanCap(safeAccounts.length);
-
   const includedAssets = customAssets.filter(a => a.include_in_net_value !== false);
   const customAssetsGross = useMemo(() => includedAssets.reduce((s, a) => s + convert(a.chosen_value || 0, a.currency || 'USD'), 0), [includedAssets, convert, displayCurrency]);
   const customAssetsLiability = useMemo(() => includedAssets.reduce((s, a) => s + convert(a.liability_amount || 0, a.currency || 'USD'), 0), [includedAssets, convert, displayCurrency]);
   const customAssetsNet = useMemo(() => includedAssets.reduce((s, a) => s + convert(a.net_value || 0, a.currency || 'USD'), 0), [includedAssets, convert, displayCurrency]);
 
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Accounts" description="Connected accounts and custom assets" />
+        <PortfolioLoadErrorState onRetry={refreshPortfolioData} />
+      </div>
+    );
+  }
+
   if (isEmptyPortfolio) {
     return (
       <div className="space-y-6">
         <PageHeader title="Accounts" description="Connected accounts and custom assets" />
-        <EmptyPortfolioState />
+        <div className="glass-panel rounded-2xl p-12 text-center">
+          <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <Plus className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-semibold text-foreground">No accounts yet</h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground leading-relaxed">
+            Connect a brokerage via Plaid for automatic syncing, or import a CSV export manually.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <PlaidConnectButton onSuccess={refreshPortfolioData} />
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link to="/import"><Upload className="h-3.5 w-3.5" /> Import CSV</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -348,59 +336,19 @@ export default function Accounts() {
     <div className="space-y-6">
       <PageHeader
         title="Accounts"
-        description="Connect brokers, upload CSV, and manage custom assets — all in one place."
+        description="Connected accounts and custom assets"
         actions={
           <div className="flex gap-2">
-            {view === 'connected' ? (
-              <>
-                <Button size="sm" variant="outline" onClick={() => switchView('add')} className="gap-1.5">
-                  <Plus className="w-3.5 h-3.5" /> Add accounts
-                </Button>
-                <Button size="sm" onClick={() => { setEditingAsset(null); setShowModal(true); }} className="gap-1.5">
-                  <Plus className="w-3.5 h-3.5" /> Add Custom Asset
-                </Button>
-              </>
-            ) : (
-              <Button size="sm" variant="outline" onClick={() => switchView('connected')} className="gap-1.5">
-                ← Back to accounts
-              </Button>
-            )}
+            <Button size="sm" variant="outline" onClick={() => navigate('/import')} className="gap-1.5">
+              <Upload className="w-3.5 h-3.5" /> Import CSV
+            </Button>
+            <Button size="sm" onClick={() => { setEditingAsset(null); setShowModal(true); }} className="gap-1.5">
+              <Plus className="w-3.5 h-3.5" /> Add Custom Asset
+            </Button>
           </div>
         }
       />
 
-      {/* Sub-nav between the two halves of the page. Render even when only
-          one tab is meaningful so the user always knows where they are. */}
-      <div className="flex items-center gap-2 border-b border-border/40">
-        <button
-          type="button"
-          onClick={() => switchView('connected')}
-          className={cn(
-            'inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors',
-            view === 'connected'
-              ? 'border-primary text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground',
-          )}
-        >
-          <Building2 className="w-3.5 h-3.5" /> Connected
-        </button>
-        <button
-          type="button"
-          onClick={() => switchView('add')}
-          className={cn(
-            'inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors',
-            view === 'add'
-              ? 'border-primary text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground',
-          )}
-        >
-          <FileUp className="w-3.5 h-3.5" /> Add accounts
-        </button>
-      </div>
-
-      {view === 'add' && <ImportCenter embedded />}
-
-      {view === 'connected' && <>
       <NetValueSummary
         investmentTotal={investmentTotal}
         customAssetsGross={customAssetsGross}
@@ -409,24 +357,22 @@ export default function Accounts() {
         customAssetsCount={customAssets.length}
       />
 
-      <PlanCapBanner cap={planCap} />
-
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Total Deposited</p>
-          <p className="text-lg font-bold font-mono mt-1">{privacyMode ? PM : formatCurrency(convertedDeposited)}</p>
-          <p className="text-xs text-muted-foreground mt-1">External cash in</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <p className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Total Deposited</p>
+          <p className="text-xl font-semibold font-mono tabular-nums mt-1">{privacyMode ? PM : formatCurrency(convertedDeposited)}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">External cash in</p>
         </div>
-        <div className="bg-card rounded-xl border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Net Contributions</p>
-          <p className="text-lg font-bold font-mono mt-1">{privacyMode ? PM : formatCurrency(convertedNetContributions)}</p>
-          <p className="text-xs text-muted-foreground mt-1">Deposits minus withdrawals</p>
+        <div className="glass-panel stat-card-hover rounded-xl p-4">
+          <p className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">Net Contributions</p>
+          <p className="text-xl font-semibold font-mono tabular-nums mt-1">{privacyMode ? PM : formatCurrency(convertedNetContributions)}</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">Deposits minus withdrawals</p>
         </div>
         {Object.entries(typeTotals).slice(0, 2).map(([type, total]) => (
-          <div key={type} className="bg-card rounded-xl border border-border p-4">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{type}</p>
-            <p className="text-lg font-bold font-mono mt-1">{privacyMode ? PM : formatCurrency(total)}</p>
-            <p className="text-xs text-muted-foreground mt-1">{safeAccounts.filter(a => (a.account_type ?? a.type ?? 'Account') === type).length} account(s)</p>
+          <div key={type} className="glass-panel stat-card-hover rounded-xl p-4">
+            <p className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">{type}</p>
+            <p className="text-xl font-semibold font-mono tabular-nums mt-1">{privacyMode ? PM : formatCurrency(total)}</p>
+            <p className="text-xs text-muted-foreground/60 mt-1">{safeAccounts.filter(a => (a.account_type ?? a.type ?? 'Account') === type).length} account(s)</p>
           </div>
         ))}
       </div>
@@ -442,8 +388,8 @@ export default function Accounts() {
           ? 'This connection will expire soon. Reconnect to keep your data syncing.'
           : 'This connection is in an error state and stopped syncing.';
         return (
-          <div key={instId} className="rounded-2xl border border-border bg-card/70 overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 px-4 py-4">
+          <div key={instId} className="glass-panel rounded-2xl overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 hairline-b px-4 py-4">
               <div className="flex items-center gap-3">
                 <InstitutionLogo institution={inst} id={instId} size="lg" />
                 <div>
@@ -468,8 +414,20 @@ export default function Accounts() {
                 </div>
                 <PlaidReconnectButton
                   itemId={plaidItem.item_id}
-                  onReconnected={() => { refreshPortfolioData?.(); refreshPlaidItems?.(); }}
+                  onReconnected={() => {
+                    setReconnectErrors(prev => { const n = { ...prev }; delete n[instId]; return n; });
+                    refreshPortfolioData?.();
+                    refreshPlaidItems?.();
+                  }}
+                  onError={(msg) => setReconnectErrors(prev => ({ ...prev, [instId]: msg }))}
                 />
+              </div>
+            )}
+
+            {reconnectErrors[instId] && (
+              <div className="flex items-start gap-2 border-b border-red-500/30 bg-red-500/10 px-4 py-3 text-red-300">
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                <p className="text-xs">{reconnectErrors[instId]}</p>
               </div>
             )}
 
@@ -581,8 +539,8 @@ export default function Accounts() {
       })}
 
       {customAssets.length > 0 && (
-        <div className="rounded-2xl border border-border bg-card/70 overflow-hidden">
-          <div className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-4">
+        <div className="glass-panel rounded-2xl overflow-hidden">
+          <div className="flex items-center justify-between gap-3 hairline-b px-4 py-4">
             <div>
               <h2 className="font-semibold">Custom Assets</h2>
               <p className="text-xs text-muted-foreground">Manually tracked assets, cards, metals, and private holdings.</p>
@@ -652,7 +610,6 @@ export default function Accounts() {
       )}
 
       <MetalsBreakdownSection customAssets={customAssets} />
-      </>}
 
       {showModal && (
         <AssetAppraisalModal

@@ -1,5 +1,4 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
 import {
   accounts as sampleAccounts,
   holdings as sampleHoldings,
@@ -15,12 +14,13 @@ import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
 import { safeNumber, safeDivide } from '@/lib/safeNum';
 import { IMPORT_PORTFOLIO_KEY } from '@/lib/importPersistence';
-import { getSecurityCurrency } from '@/lib/securityCurrency';
-import { fetchValidatedPrices, fetchHistoricalPricesForTickers, fetchManyProfiles, inferQuoteSymbol } from '@/lib/stockApi';
+import { fetchHistoricalPricesForTickers } from '@/lib/stockApi';
 import { getLocallyDeletedAccountIds, isLocalDeleteAllPending } from '@/lib/dataDeletion';
 import { displayTicker, securityKey } from '@/lib/securityIdentity';
 import { buildHoldingsFromTransactions } from '@/lib/transactionEngine';
 import { linkTransferTransactions } from '@/lib/transferLinker';
+import { withAliases, normalizeTransaction, normalizeRealized, buildSnapshotsFallback, calculateContributionTotals, applyTransferContextToHoldings } from '@/lib/holdingsNormalizer';
+import { enrichHoldingsWithMarketData } from '@/lib/marketEnricher';
 
 const PortfolioDataContext = createContext(null);
 
@@ -83,11 +83,6 @@ function mergeEngineRecomputation(holdings, transactions, { historicalPrices = {
         dividends_received: eng.dividends_native,
         dividends_native: eng.dividends_native,
         dividends_base: eng.dividends_base,
-        interest_native: eng.interest_native,
-        interest_base: eng.interest_base,
-        total_return: eng.total_return,
-        total_return_base: eng.total_return_base,
-        total_return_pct: eng.total_return_pct,
         total_fees: eng.fees,
         _engine_lots: eng.lots,
         _engine_computed: true,
@@ -124,18 +119,6 @@ function mergeEngineRecomputation(holdings, transactions, { historicalPrices = {
       dividends_received: eng.dividends_native,
       dividends_native: eng.dividends_native,
       dividends_base: eng.dividends_base,
-      // Interest income from money-market funds / T-bills (engine emits
-      // these as of the TX_INTEREST handler in commit 313809f).
-      interest_native: eng.interest_native,
-      interest_base: eng.interest_base,
-      // Total return = unrealized + realized + dividends + interest, in
-      // the security's native currency and in the user's base. These
-      // are emitted by transactionEngine but were never being read into
-      // the holding object — they're what the Holdings table needs to
-      // render a "Total Return" column or a per-row total-return %.
-      total_return: eng.total_return,
-      total_return_base: eng.total_return_base,
-      total_return_pct: eng.total_return_pct,
       total_fees: eng.fees,
       _engine_lots: eng.lots,
       _engine_computed: true,
@@ -154,325 +137,7 @@ function withTimeout(promise, ms, label) {
   ]).finally(() => clearTimeout(timer));
 }
 
-// Canonical trading currency inference. Used to correct rows already
-// persisted in Supabase before the upstream import-time fix landed.
-// Tries every reliable signal in priority order:
-//   1. security_identity ('us'|'tsx'|'cdr') — set during import by
-//      resolveSecurityIdentity, present on every row that went through it.
-//   2. Listing exchange (NASDAQ/NYSE → USD, TSX/NEO → CAD).
-//   3. Issuer country (US → USD, CA → CAD).
-//   4. Ticker suffix (.TO/.NE/.V/.CN → CAD).
-//   5. Bare ticker with no Canadian signal → USD (mirrors securityIdentity
-//      Phase 3b: a bare ticker with no CDR text is, by overwhelming
-//      empirical default, a US listing).
-//   6. Fallback to whatever currency was passed in.
-const US_LISTING_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'NYSEARCA', 'ARCA', 'BATS', 'IEX', 'AMEX', 'XNAS', 'XNYS']);
-const CA_LISTING_EXCHANGES = new Set(['TSX', 'NEO', 'TSXV', 'CSE', 'XTSE', 'XCNQ', 'CBOE CANADA']);
 
-function inferCanonicalCurrency({ exchange, country, ticker, identity, fallback }) {
-  // 1. security_identity — most reliable, set at import time.
-  if (identity === 'us') return 'USD';
-  if (identity === 'cdr' || identity === 'tsx') return 'CAD';
-
-  // 2. Listing exchange.
-  if (exchange) {
-    const e = String(exchange).toUpperCase();
-    if (US_LISTING_EXCHANGES.has(e) || /NASDAQ|NYSE|ARCA|BATS|IEX|AMEX/.test(e)) return 'USD';
-    if (CA_LISTING_EXCHANGES.has(e) || /TSX|NEO|TSXV|CSE/.test(e)) return 'CAD';
-  }
-
-  // 3. Issuer country (IBKR populates this reliably on POST.IssuerCountryCode).
-  if (country) {
-    const c = String(country).toUpperCase();
-    if (c === 'US' || c === 'USA') return 'USD';
-    if (c === 'CA' || c === 'CAN') return 'CAD';
-  }
-
-  // 4. Ticker suffix.
-  if (ticker) {
-    const t = String(ticker).toUpperCase().trim();
-    if (/\.(TO|NE|NEO|TSX|V|CN)$/.test(t) || /:NEO$|:TSX$/.test(t)) return 'CAD';
-    // 5. Bare ticker with no Canadian suffix → US default.
-    if (/^[A-Z]{1,5}$/.test(t)) return 'USD';
-  }
-
-  // 6. Fallback.
-  return fallback;
-}
-
-function correctedCurrencyForExchange(exchange, fallback) {
-  // Backwards-compatible shim for the few call sites that only have an
-  // exchange string. Prefer inferCanonicalCurrency() with full context.
-  return inferCanonicalCurrency({ exchange, fallback });
-}
-
-function withAliases(holding, accountMap = {}) {
-  const qty = safeNumber(holding.quantity ?? holding.position);
-  const avg = safeNumber(holding.average_price ?? holding.avgPrice);
-  const price = safeNumber(holding.current_price ?? holding.lastPrice ?? holding.price ?? avg);
-  const marketValue = safeNumber(holding.market_value ?? holding.marketValue ?? qty * price);
-  const costBasis = safeNumber(holding.cost_basis ?? holding.costBasis ?? qty * avg);
-  const unrealized = safeNumber(holding.unrealized_gain_loss_amount ?? holding.unrealizedAmt ?? marketValue - costBasis);
-  const account = accountMap[holding.account_id ?? holding.accountId];
-  const exchHint = holding.listing_exchange ?? holding.listingExchange ?? holding.exchange ?? '';
-  // CHOKE POINT for currency correctness. `holding.currency` from legacy
-  // imports is unreliable — csvParser fallbacks polluted it with
-  // `account.currency`, so a USD stock in a CAD account ends up tagged CAD.
-  // The ticker is the authoritative signal; override both fields here so
-  // every downstream consumer (totals, %-of-NAV, stacked children, realized
-  // rows, tax engine, exports) sees the right unit.
-  //
-  // EXCEPTION: when the user has explicitly confirmed the security identity
-  // via the "Edit security" inline editor (identity_confidence='confirmed'),
-  // we trust their saved currency. Otherwise the editor "doesn't actually
-  // change anything" — they pick CAD, we save it to Supabase, then on the
-  // next reload this override silently flips it back to whatever
-  // getSecurityCurrency returns for the ticker.
-  const isConfirmed = (holding.identity_confidence ?? holding.identityConfidence) === 'confirmed';
-  const nativeCurrency = isConfirmed
-    ? (holding.listing_currency || holding.currency || getSecurityCurrency(holding))
-    : getSecurityCurrency(holding);
-  return {
-    ...holding,
-    id: holding.id,
-    account_id: holding.account_id ?? holding.accountId,
-    accountId: holding.account_id ?? holding.accountId,
-    ticker: displayTicker(holding) || holding.ticker,
-    security_key: securityKey(holding),
-    securityKey: securityKey(holding),
-    display_ticker: displayTicker(holding) || holding.ticker,
-    quote_symbol: holding.quote_symbol ?? holding.quoteSymbol ?? holding.ticker,
-    listing_exchange: exchHint,
-    currency: nativeCurrency,
-    listing_currency: nativeCurrency,
-    security_identity: holding.security_identity ?? holding.securityIdentity ?? '',
-    identity_confidence: holding.identity_confidence ?? holding.identityConfidence ?? '',
-    underlying_ticker: holding.underlying_ticker ?? holding.underlyingTicker ?? holding.ticker,
-    name: holding.asset_name ?? holding.name ?? holding.ticker,
-    quantity: qty,
-    position: qty,
-    average_price: avg,
-    avgPrice: avg,
-    current_price: price,
-    lastPrice: price,
-    market_value: marketValue,
-    marketValue,
-    cost_basis: costBasis,
-    costBasis,
-    unrealized_gain_loss_amount: unrealized,
-    unrealizedAmt: unrealized,
-    unrealized_gain_loss_percent: safeNumber(holding.unrealized_gain_loss_percent ?? safeDivide(unrealized, costBasis) * 100),
-    unrealizedPct: safeNumber(holding.unrealized_gain_loss_percent ?? safeDivide(unrealized, costBasis) * 100),
-    realized_gain_loss_amount: safeNumber(holding.realized_gain_loss_amount ?? holding.realizedGain),
-    realizedGain: safeNumber(holding.realized_gain_loss_amount ?? holding.realizedGain),
-    daily_pnl_amount: safeNumber(holding.daily_pnl_amount ?? holding.dailyPnl),
-    dailyPnl: safeNumber(holding.daily_pnl_amount ?? holding.dailyPnl),
-    daily_pnl_percent: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
-    dailyPct: safeNumber(holding.daily_pnl_percent ?? holding.dailyPct),
-    asset_class: holding.asset_class ?? holding.assetClass ?? 'Stock',
-    assetClass: holding.asset_class ?? holding.assetClass ?? 'Stock',
-    sector: holding.sector ?? 'Unknown',
-    industry: holding.industry ?? 'Unknown',
-    country: holding.country ?? 'Unknown',
-    exchange: holding.exchange ?? holding.listingExchange ?? '',
-    purchase_history: Array.isArray(holding.purchase_history) ? holding.purchase_history : [],
-    purchaseHistory: Array.isArray(holding.purchase_history) ? holding.purchase_history : [],
-    sparkline: holding.sparkline ?? [],
-  };
-}
-
-function normalizeTransaction(row) {
-  const type = row.transaction_type ?? row.type ?? 'Other';
-  const exch = row.listing_exchange ?? row.listingExchange ?? '';
-  const correctedCurrency = inferCanonicalCurrency({
-    exchange: exch,
-    country: row.country ?? row.issuerCountry ?? row.issuer_country_code ?? '',
-    ticker: row.ticker ?? row.symbol ?? '',
-    identity: row.security_identity ?? row.securityIdentity ?? '',
-    fallback: row.currency ?? 'USD',
-  });
-  return {
-    ...row,
-    account_id: row.account_id ?? row.accountId,
-    accountId: row.account_id ?? row.accountId,
-    security_key: securityKey(row),
-    securityKey: securityKey(row),
-    display_ticker: displayTicker(row) || row.ticker,
-    quote_symbol: row.quote_symbol ?? row.quoteSymbol ?? row.ticker,
-    listing_exchange: exch,
-    listing_currency: correctedCurrency,
-    security_identity: row.security_identity ?? row.securityIdentity ?? '',
-    identity_confidence: row.identity_confidence ?? row.identityConfidence ?? '',
-    underlying_ticker: row.underlying_ticker ?? row.underlyingTicker ?? row.ticker,
-    transaction_type: type,
-    type: String(type).toLowerCase().replace(/\s+/g, '_'),
-    qty: safeNumber(row.quantity),
-    quantity: safeNumber(row.quantity),
-    price: safeNumber(row.price),
-    // csvParser writes netAmount / proceeds / costBasis / grossAmount instead
-    // of total_amount. Without this fallback, every CSV-imported transaction
-    // ends up with total_amount=0, which makes transactionEngine compute
-    // lotPrice=0 (buys) and proceedsPerShare=0 (sells) — every closed lot
-    // looks like a 100% loss.
-    total: safeNumber(row.total_amount ?? row.total ?? row.netAmount ?? row.proceeds ?? row.costBasis ?? row.grossAmount),
-    total_amount: safeNumber(row.total_amount ?? row.total ?? row.netAmount ?? row.proceeds ?? row.costBasis ?? row.grossAmount),
-    fees: safeNumber(row.fees),
-    currency: correctedCurrency,
-    transfer_direction: row.transfer_direction ?? row.transferDirection ?? '',
-    source_account_id: row.source_account_id ?? row.sourceAccount ?? '',
-    destination_account_id: row.destination_account_id ?? row.destinationAccount ?? '',
-    transfer_context: row.transfer_context ?? row.transferContext ?? {},
-    transferContext: row.transfer_context ?? row.transferContext ?? {},
-  };
-}
-
-function normalizeRealized(row) {
-  const qty = safeNumber(row.quantity ?? row.quantity_closed);
-  const cost = safeNumber(row.total_cost_basis ?? row.cost_basis);
-  const proceeds = safeNumber(row.total_sale_value ?? row.proceeds);
-  const gl = safeNumber(row.realized_gain_loss_amount ?? proceeds - cost);
-  const exch = row.listing_exchange ?? row.listingExchange ?? row.exchange ?? '';
-  const correctedCurrency = inferCanonicalCurrency({
-    exchange: exch,
-    country: row.country ?? row.issuerCountry ?? row.issuer_country_code ?? '',
-    ticker: row.ticker ?? row.symbol ?? '',
-    identity: row.security_identity ?? row.securityIdentity ?? '',
-    fallback: row.currency ?? 'USD',
-  });
-  return {
-    ...row,
-    account_id: row.account_id ?? row.accountId,
-    accountId: row.account_id ?? row.accountId,
-    ticker: displayTicker(row) || row.ticker,
-    security_key: securityKey(row),
-    securityKey: securityKey(row),
-    display_ticker: displayTicker(row) || row.ticker,
-    quote_symbol: row.quote_symbol ?? row.quoteSymbol ?? row.ticker,
-    listing_exchange: exch,
-    listing_currency: correctedCurrency,
-    security_identity: row.security_identity ?? row.securityIdentity ?? '',
-    identity_confidence: row.identity_confidence ?? row.identityConfidence ?? '',
-    underlying_ticker: row.underlying_ticker ?? row.underlyingTicker ?? row.ticker,
-    name: row.asset_name ?? row.name ?? row.ticker,
-    asset_class: row.asset_class ?? row.assetClass ?? 'Stock',
-    assetClass: row.asset_class ?? row.assetClass ?? 'Stock',
-    sector: row.sector ?? 'Unknown',
-    currency: correctedCurrency,
-    quantity: qty,
-    total_cost_basis: cost,
-    total_sale_value: proceeds,
-    realized_gain_loss_amount: gl,
-    realizedGain: gl,
-    realized_gain_loss_percent: safeNumber(row.realized_gain_loss_percent ?? safeDivide(gl, cost) * 100),
-    position_status: row.position_status ?? 'Realized',
-  };
-}
-
-// "We know what you have right now and nothing else" fallback. Returns a
-// flat-line series across the lookback window so the chart renders as a
-// horizontal line at the current value, not a single floating dot. Returns
-// an empty array if there's literally nothing to chart (no cash, no
-// holdings) — the consumer will then show its empty state instead.
-function buildSnapshotsFallback(holdings, accounts, days = 90) {
-  const currentValue = (holdings || []).reduce((sum, h) => sum + safeNumber(h.market_value), 0)
-    + (accounts || []).reduce((sum, a) => sum + safeNumber(a.cash_balance), 0);
-  if (currentValue <= 0) return [];
-  const rounded = Math.round(currentValue * 100) / 100;
-  const today = new Date();
-  const snaps = [];
-  for (let i = days; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    snaps.push({
-      date: d.toISOString().slice(0, 10),
-      value: rounded,
-      daily_return_amount: 0,
-      daily_return_percent: 0,
-      cumulative_return_percent: 0,
-      deposits: 0,
-      withdrawals: 0,
-      net_contributions: 0,
-      valuation_method: 'current_import_value',
-    });
-  }
-  return snaps;
-}
-
-// Reconstruct a historical portfolio-value series from current holdings + a
-// historical-price fetch, when we don't have a transaction history to walk.
-// Assumes the user held the *current* quantities for the entire lookback —
-// inaccurate for active traders (who will have transactions and won't hit
-// this path) but the right answer for Plaid users on first connect, manual
-// CSV imports without trade history, etc. Without it, those users see a
-// chart with one floating dot instead of a line.
-async function buildSnapshotsFromCurrentHoldings(holdings, accounts, days = 365) {
-  const activeHoldings = (holdings || []).filter(h => h.ticker && safeNumber(h.quantity) > 0);
-  if (activeHoldings.length === 0) return buildSnapshotsFallback(holdings, accounts);
-
-  const today = new Date();
-  const fromDate = new Date(today);
-  fromDate.setDate(today.getDate() - days);
-  const fromDateStr = fromDate.toISOString().slice(0, 10);
-
-  const tickers = [...new Set(activeHoldings.map(h => h.quote_symbol || h.ticker).filter(Boolean))];
-
-  let priceHistory = {};
-  try {
-    priceHistory = await fetchHistoricalPricesForTickers(tickers, fromDateStr);
-  } catch (err) {
-    console.warn('[PortfolioData] Holdings-backfilled reconstruction price fetch failed:', err?.message || err);
-    return buildSnapshotsFallback(holdings, accounts);
-  }
-  const hasAnyPrices = priceHistory && Object.values(priceHistory).some(byDate => byDate && Object.keys(byDate).length > 0);
-  if (!hasAnyPrices) return buildSnapshotsFallback(holdings, accounts);
-
-  // Cash is assumed constant across the lookback — without deposit /
-  // withdrawal transactions we can't model it any better. The error is
-  // bounded; cash is a small fraction of most portfolios.
-  const cashConstant = (accounts || []).reduce((sum, a) => sum + safeNumber(a.cash_balance), 0);
-
-  // Seed last-known-price from the current quote so any days the historical
-  // fetch doesn't cover (common near today — fetches usually lag a day or
-  // two) still get a price.
-  const lastKnownPrice = {};
-  activeHoldings.forEach(h => {
-    const key = h.quote_symbol || h.ticker;
-    if (key && safeNumber(h.current_price) > 0) lastKnownPrice[key] = safeNumber(h.current_price);
-  });
-
-  const snapshots = [];
-  const cursor = new Date(fromDate);
-  const end = new Date(today);
-  while (cursor <= end) {
-    const date = cursor.toISOString().slice(0, 10);
-    tickers.forEach(ticker => {
-      const p = priceHistory[ticker]?.[date];
-      if (p) lastKnownPrice[ticker] = p;
-    });
-    let holdingsValue = 0;
-    activeHoldings.forEach(h => {
-      const key = h.quote_symbol || h.ticker;
-      const qty = safeNumber(h.quantity);
-      const price = lastKnownPrice[key];
-      if (price && qty > 0) holdingsValue += qty * price;
-    });
-    snapshots.push({
-      date,
-      value: Math.round((cashConstant + holdingsValue) * 100) / 100,
-      daily_return_amount: 0,
-      daily_return_percent: 0,
-      cumulative_return_percent: 0,
-      deposits: 0,
-      withdrawals: 0,
-      net_contributions: 0,
-      valuation_method: 'holdings_backfilled',
-    });
-    cursor.setDate(cursor.getDate() + 1);
-  }
-
-  if (!snapshots.some(s => s.value > 0)) return buildSnapshotsFallback(holdings, accounts);
-  return snapshots;
-}
 
 async function buildHistoricalSnapshots(holdings, accounts, transactions) {
   const today = new Date().toISOString().slice(0, 10);
@@ -480,7 +145,7 @@ async function buildHistoricalSnapshots(holdings, accounts, transactions) {
     .filter(t => t.date)
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
-  if (sorted.length === 0) return buildSnapshotsFromCurrentHoldings(holdings, accounts);
+  if (sorted.length === 0) return buildSnapshotsFallback(holdings, accounts);
 
   const firstDate = String(sorted[0].date).slice(0, 10);
 
@@ -599,180 +264,12 @@ async function buildHistoricalSnapshots(holdings, accounts, transactions) {
     cursor.setDate(cursor.getDate() + 1);
   }
 
-  // If reconstruction produced all-zero values (e.g. no price history at
-  // all for the tx tickers), try the current-holdings backfill path —
-  // it doesn't depend on transaction tickers and often succeeds when the
-  // transaction-driven pass produces nothing useful.
-  if (!snapshots.some(s => s.value > 0)) return buildSnapshotsFromCurrentHoldings(holdings, accounts);
+  // If reconstruction produced all-zero values (e.g. no price history at all), fall back
+  if (!snapshots.some(s => s.value > 0)) return buildSnapshotsFallback(holdings, accounts);
 
   return snapshots;
 }
 
-async function enrichHoldingsWithMarketData(holdings) {
-  // Always recompute quote_symbol via inferQuoteSymbol — stored values
-  // can be wrong ("META CDR", "VFV") from older parser versions and
-  // would silently 404 against Yahoo, leaving the broker price (= the
-  // user's average cost) sitting as a fake "live" current_price.
-  // inferQuoteSymbol now strips " CDR" / exchange suffixes and re-applies
-  // the right one based on identity + currency.
-  const holdingsWithFreshSymbol = holdings.map(h => ({
-    ...h,
-    quote_symbol: inferQuoteSymbol(h),
-  }));
-  holdings = holdingsWithFreshSymbol;
-  const activeTickers = [...new Set(holdings
-    .filter(h => safeNumber(h.quantity) > 0)
-    .map(h => h.quote_symbol || h.ticker)
-    .filter(Boolean))];
-
-  if (activeTickers.length === 0) return holdings;
-
-  // Profile lookups use the underlying US ticker (LLY, not LLY.NE) so a CDR
-  // and the underlying share resolve to the same Finnhub profile. Cached 30
-  // days, so this is essentially free after the first import.
-  const profileTickers = [...new Set(holdings
-    .filter(h => safeNumber(h.quantity) > 0)
-    .map(h => h.underlying_ticker || h.ticker)
-    .filter(Boolean))];
-
-  let quotes = {};
-  let profiles = {};
-  try {
-    [quotes, profiles] = await Promise.all([
-      withTimeout(fetchValidatedPrices(activeTickers, holdings), 9000, 'Quote enrichment'),
-      withTimeout(fetchManyProfiles(profileTickers), 9000, 'Profile enrichment').catch(err => {
-        console.warn('[PortfolioData] Profile enrichment unavailable:', err?.message || err);
-        return {};
-      }),
-    ]);
-  } catch (error) {
-    console.warn('[PortfolioData] Quote enrichment unavailable:', error?.message || error);
-  }
-
-  // Helper: only apply profile fields when the broker didn't supply real data.
-  // IBKR provides sector/country in the SECU section; we shouldn't overwrite it.
-  const isMissing = (v) => !v || v === 'Unknown' || v === '';
-
-  return holdings.map(holding => {
-    const quoteKey = holding.quote_symbol || holding.ticker;
-    const quote = quotes[quoteKey];
-    const qty = safeNumber(holding.quantity);
-    const brokerPrice = safeNumber(holding.current_price ?? holding.lastPrice ?? holding.price);
-    const validatedPrice = safeNumber(quote?.current_price, null);
-    const currentPrice = validatedPrice ?? brokerPrice;
-    const avgPrice = safeNumber(holding.average_price ?? holding.avgPrice ?? currentPrice);
-    const costBasis = safeNumber(holding.cost_basis ?? holding.costBasis ?? qty * avgPrice);
-    const marketValue = safeNumber(qty * currentPrice, safeNumber(holding.market_value ?? holding.marketValue));
-    const previousClose = safeNumber(quote?.previous_close, brokerPrice || currentPrice);
-    const unrealized = marketValue - costBasis;
-    const dailyPnl = quote?.previous_close ? (currentPrice - previousClose) * qty : safeNumber(holding.daily_pnl_amount ?? holding.dailyPnl);
-    const priceSource = quote?.price_source || (brokerPrice ? 'broker' : 'unavailable');
-    const valuationStatus = quote?.valuation_status || (brokerPrice ? 'broker_fallback' : 'unavailable');
-
-    const profile = profiles[String(holding.underlying_ticker || holding.ticker || '').toUpperCase()];
-    const enrichedSector = isMissing(holding.sector) && profile?.finnhubIndustry ? profile.finnhubIndustry : holding.sector;
-    const enrichedIndustry = isMissing(holding.industry) && profile?.finnhubIndustry ? profile.finnhubIndustry : holding.industry;
-    const enrichedCountry = isMissing(holding.country) && profile?.country ? profile.country : holding.country;
-    const enrichedLogo = holding.logo || profile?.logo || null;
-    const enrichedMarketCap = holding.market_cap ?? profile?.marketCapitalization ?? null;
-    const enrichedExchange = holding.exchange || profile?.exchange || holding.listing_exchange || '';
-
-    return {
-      ...holding,
-      current_price: currentPrice,
-      lastPrice: currentPrice,
-      market_value: marketValue,
-      marketValue,
-      cost_basis: costBasis,
-      costBasis,
-      unrealized_gain_loss_amount: unrealized,
-      unrealizedAmt: unrealized,
-      unrealized_gain_loss_percent: safeDivide(unrealized, costBasis) * 100,
-      unrealizedPct: safeDivide(unrealized, costBasis) * 100,
-      daily_pnl_amount: dailyPnl,
-      dailyPnl,
-      daily_pnl_percent: safeDivide(dailyPnl, costBasis) * 100,
-      dailyPct: safeDivide(dailyPnl, costBasis) * 100,
-      price_source: priceSource,
-      valuation_status: valuationStatus,
-      quote_rejected: quote?.rejected_quote || null,
-      sector: enrichedSector,
-      industry: enrichedIndustry,
-      country: enrichedCountry,
-      exchange: enrichedExchange,
-      logo: enrichedLogo,
-      market_cap: enrichedMarketCap,
-    };
-  });
-}
-
-function isExternalCashContribution(t, knownAccountIds) {
-  const type = String(t.transaction_type ?? t.type ?? '').toLowerCase().replace(/\s+/g, '_');
-  const hasTicker = Boolean(t.ticker);
-  const source = t.source_account_id || t.transfer_context?.sourceAccount || '';
-  const destination = t.destination_account_id || t.transfer_context?.destinationAccount || '';
-  const internalTransfer = knownAccountIds.has(source) && knownAccountIds.has(destination);
-  if (hasTicker || internalTransfer) return null;
-  if (type === 'deposit' || type === 'transfer_in') return 'deposit';
-  if (type === 'withdrawal' || type === 'transfer_out') return 'withdrawal';
-  return null;
-}
-
-function calculateContributionTotals(transactions = [], accounts = []) {
-  const knownAccountIds = new Set(accounts.flatMap(a => [a.id, a.account_name]).filter(Boolean));
-  return transactions.reduce((totals, t) => {
-    const kind = isExternalCashContribution(t, knownAccountIds);
-    if (!kind) return totals;
-    const amount = Math.abs(safeNumber(t.total_amount ?? t.total ?? t.netAmount ?? t.grossAmount));
-    if (kind === 'deposit') totals.totalDeposited += amount;
-    if (kind === 'withdrawal') totals.totalWithdrawn += amount;
-    totals.byCurrency[t.currency || 'USD'] = totals.byCurrency[t.currency || 'USD'] || { deposited: 0, withdrawn: 0 };
-    totals.byCurrency[t.currency || 'USD'][kind === 'deposit' ? 'deposited' : 'withdrawn'] += amount;
-    totals.netContributions = totals.totalDeposited - totals.totalWithdrawn;
-    return totals;
-  }, { totalDeposited: 0, totalWithdrawn: 0, netContributions: 0, byCurrency: {} });
-}
-
-function applyTransferContextToHoldings(holdings = [], transactions = [], accounts = []) {
-  const accountLookup = new Map(accounts.flatMap(a => [[a.id, a], [a.account_name, a]].filter(([key]) => key)));
-  const activeTransfers = transactions
-    .filter(t => ['position_transfer', 'transfer_in', 'transfer_out'].includes(t.type))
-    .filter(t => t.ticker && safeNumber(t.quantity) > 0)
-    .filter(t => t.destination_account_id || t.transfer_context?.destinationAccount);
-
-  if (!activeTransfers.length) return holdings;
-
-  return holdings.map(holding => {
-    const match = activeTransfers.find(t => {
-      const sameSecurity = securityKey(t) === securityKey(holding);
-      const sameSource = !t.source_account_id || t.source_account_id === holding.account_id || t.transfer_context?.sourceAccount === holding.account_id;
-      return sameSecurity && sameSource && Math.abs(safeNumber(t.quantity) - safeNumber(holding.quantity)) <= Math.max(0.01, safeNumber(holding.quantity) * 0.01);
-    });
-    if (!match) return holding;
-    const destinationRaw = match.destination_account_id || match.transfer_context?.destinationAccount;
-    const destination = accountLookup.get(destinationRaw);
-    if (!destination?.id || destination.id === holding.account_id) return holding;
-    return {
-      ...holding,
-      account_id: destination.id,
-      accountId: destination.id,
-      accountType: destination.account_type || holding.accountType,
-      transfer_context: match.transfer_context,
-      purchase_history: (holding.purchase_history || []).map(lot => ({
-        ...lot,
-        transferDate: match.date,
-        sourceAccount: match.source_account_id || match.transfer_context?.sourceAccount || holding.account_id,
-        destinationAccount: destination.id,
-      })),
-      purchaseHistory: (holding.purchase_history || []).map(lot => ({
-        ...lot,
-        transferDate: match.date,
-        sourceAccount: match.source_account_id || match.transfer_context?.sourceAccount || holding.account_id,
-        destinationAccount: destination.id,
-      })),
-    };
-  });
-}
 
 function sampleBundle() {
   return {
@@ -781,6 +278,7 @@ function sampleBundle() {
     isImported: false,
     hasImportedPortfolio: false,
     isEmptyPortfolio: false,
+    loadError: false,
     accounts: sampleAccounts,
     holdings: sampleHoldings,
     institutions: sampleInstitutions,
@@ -798,6 +296,7 @@ function emptyBundle() {
     isImported: false,
     hasImportedPortfolio: false,
     isEmptyPortfolio: true,
+    loadError: false,
     accounts: [],
     holdings: [],
     institutions: [],
@@ -808,7 +307,21 @@ function emptyBundle() {
   };
 }
 
-async function loadLocalImportedBundle() {
+// Bundle returned when the portfolio data load *failed* (timeout, network,
+// RLS, 404) and there is no local-import fallback to fall back on. It is NOT
+// flagged as an empty portfolio — pages must show a retry affordance, never
+// the "you have no portfolio" empty state, so a transient failure is never
+// mistaken for genuine data loss.
+function loadErrorBundle() {
+  return {
+    ...emptyBundle(),
+    source: 'load-error',
+    isEmptyPortfolio: false,
+    loadError: true,
+  };
+}
+
+function loadLocalImportedBundle() {
   if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem(IMPORT_PORTFOLIO_KEY);
@@ -833,18 +346,13 @@ async function loadLocalImportedBundle() {
       isImported: true,
       hasImportedPortfolio: true,
       isEmptyPortfolio: false,
+      loadError: false,
       accounts,
       holdings,
       institutions: Array.isArray(stored.institutions) ? stored.institutions : [],
       transactions,
       realizedPositions,
-      // Prefer real historical reconstruction (transactions walked
-      // against Yahoo closes) over the flat-line fallback whenever we
-      // have transactions to walk. The fallback only kicks in for
-      // pure holdings-snapshot imports with no transaction history.
-      portfolioSnapshots: transactions.length > 0
-        ? await buildHistoricalSnapshots(holdings, accounts, transactions)
-        : buildSnapshotsFallback(holdings, accounts),
+      portfolioSnapshots: buildSnapshotsFallback(holdings, accounts),
       accountTypes: accountTypes.length ? accountTypes : sampleAccountTypes,
     };
   } catch (error) {
@@ -906,9 +414,6 @@ export function PortfolioDataProvider({ children }) {
   const { isAuthenticated, isDemoMode, isLoadingAuth, user } = useAuth();
   const [bundle, setBundle] = useState(emptyBundle);
   const [isLoadingPortfolio, setIsLoadingPortfolio] = useState(false);
-  // `loadError` lets consuming pages distinguish "no portfolio yet" from
-  // "Supabase load failed" and offer a retry — see D5 in the audit notes.
-  const [loadError, setLoadError] = useState(null);
 
   const refreshPortfolioData = useCallback(async () => {
     // Don't flicker sample data while auth is still resolving — caused the
@@ -926,28 +431,9 @@ export function PortfolioDataProvider({ children }) {
       return;
     }
 
-    const localImportedBundle = await loadLocalImportedBundle();
+    const localImportedBundle = loadLocalImportedBundle();
+    setBundle(localImportedBundle || emptyBundle());
     setIsLoadingPortfolio(true);
-    setLoadError(null);
-    // Only swap to the local-imported bundle if we actually have one. Previously
-    // we stomped to emptyBundle() on every refresh, which produced a visible
-    // empty-state flash on first sign-in (chart with disconnected dots, blank
-    // holdings page) until the Supabase queries completed — or, if RLS-filtered
-    // them to zero rows due to the session race below, persisted indefinitely.
-    if (localImportedBundle) setBundle(localImportedBundle);
-
-    // Force supabase-js to materialize the session before we hit RLS-guarded
-    // tables. Without this, queries fired off the React-state propagation of
-    // SIGNED_IN (via user?.id changing in useAuth) can go out before the
-    // postgrest client has the JWT attached — RLS silently filters them to
-    // zero rows, which looks identical to "no data." The onAuthStateChange
-    // subscription below will retrigger this function when the session lands.
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.access_token) {
-      setIsLoadingPortfolio(false);
-      return;
-    }
-
     try {
       const [institutionsRes, accountsRes, holdingsRes, transactionsRes, realizedRes] = await withTimeout(
         Promise.all([
@@ -998,6 +484,7 @@ export function PortfolioDataProvider({ children }) {
         isImported: true,
         hasImportedPortfolio: true,
         isEmptyPortfolio: false,
+        loadError: false,
         accounts,
         holdings,
         institutions: filteredInstitutions,
@@ -1007,12 +494,11 @@ export function PortfolioDataProvider({ children }) {
         accountTypes: accountTypes.length ? accountTypes : sampleAccountTypes,
       });
     } catch (error) {
-      // Surface the failure instead of silently rendering as "empty portfolio".
-      // Pages can read `loadError` to show a retry banner; calling
-      // `refreshPortfolioData()` runs the same path again.
       console.warn('[PortfolioData] Falling back after data load issue:', error?.message || error);
-      setLoadError(error?.message || 'Failed to load portfolio data — check your connection and try again.');
-      setBundle(localImportedBundle ? await enrichImportedBundle(localImportedBundle) : emptyBundle());
+      // A failed load is NOT an empty portfolio. When there is a local-import
+      // bundle we can still show real data; otherwise surface a retryable
+      // error state instead of the misleading "you have no portfolio" UI.
+      setBundle(localImportedBundle ? await enrichImportedBundle(localImportedBundle) : loadErrorBundle());
     } finally {
       setIsLoadingPortfolio(false);
     }
@@ -1022,21 +508,6 @@ export function PortfolioDataProvider({ children }) {
     refreshPortfolioData();
   }, [refreshPortfolioData]);
 
-  // Canonical "supabase session is fully ready" signal. The React-state path
-  // (useAuth → user?.id changing → useCallback recompute → useEffect above)
-  // occasionally fires before supabase-js's postgrest client has the JWT,
-  // making first-sign-in queries return zero rows. Listening to the SDK's own
-  // auth event closes that gap; getSession() inside refreshPortfolioData
-  // makes the double-fire idempotent on the happy path.
-  useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-        refreshPortfolioData();
-      }
-    });
-    return () => subscription.unsubscribe();
-  }, [refreshPortfolioData]);
-
   useEffect(() => {
     const handler = () => refreshPortfolioData();
     window.addEventListener('unifolio:portfolio-imported', handler);
@@ -1044,47 +515,61 @@ export function PortfolioDataProvider({ children }) {
   }, [refreshPortfolioData]);
 
   const helpers = useMemo(() => {
-    const getAccount = (accountId) => bundle.accounts.find(a => a.id === accountId) ?? null;
-    const getInstitution = (institutionId) => bundle.institutions.find(i => i.id === institutionId) ?? null;
+    // O(1) lookups instead of O(n) linear scans on every consumer call.
+    const accountMap = new Map(bundle.accounts.map(a => [a.id, a]));
+    const institutionMap = new Map(bundle.institutions.map(i => [i.id, i]));
+    // Per-account holdings index for fast calcAccountValue lookups.
+    const holdingsByAccount = bundle.holdings.reduce((map, h) => {
+      const key = h.account_id ?? h.accountId;
+      if (key == null) return map;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(h);
+      return map;
+    }, new Map());
+
+    const getAccount = (accountId) => accountMap.get(accountId) ?? null;
+    const getInstitution = (institutionId) => institutionMap.get(institutionId) ?? null;
     const getInstitutionForAccount = (accountId) => {
       const acc = getAccount(accountId);
       return acc ? getInstitution(acc.institution_id ?? acc.institutionId) : null;
     };
     const calcAccountValue = (accountId) => {
-      const acc = getAccount(accountId);
+      const acc = accountMap.get(accountId);
       if (!acc) return 0;
-      const holdingsValue = bundle.holdings
-        .filter(h => (h.account_id ?? h.accountId) === accountId && h.quantity > 0)
+      const acctHoldings = holdingsByAccount.get(accountId) || [];
+      const holdingsValue = acctHoldings
+        .filter(h => h.quantity > 0)
         .reduce((sum, h) => sum + safeNumber(h.market_value), 0);
       return holdingsValue + safeNumber(acc.cash_balance);
     };
-    const calcPortfolioTotals = () => {
-      const holdingsValue = bundle.holdings.filter(h => h.quantity > 0).reduce((sum, h) => sum + safeNumber(h.market_value), 0);
-      const cashTotal = bundle.accounts.reduce((sum, a) => sum + safeNumber(a.cash_balance), 0);
-      const totalValue = holdingsValue + cashTotal;
-      const totalCostBasis = bundle.holdings.reduce((sum, h) => sum + safeNumber(h.cost_basis), 0);
-      const totalUnrealizedGain = bundle.holdings.reduce((sum, h) => sum + safeNumber(h.unrealized_gain_loss_amount), 0);
-      const totalRealizedGain = bundle.holdings.reduce((sum, h) => sum + safeNumber(h.realized_gain_loss_amount), 0);
-      return {
-        total_value: totalValue,
-        totalValue,
-        holdings_value: holdingsValue,
-        holdingsValue,
-        cash_total: cashTotal,
-        cashTotal,
-        total_cost_basis: totalCostBasis,
-        totalCostBasis,
-        total_unrealized_gain: totalUnrealizedGain,
-        totalUnrealizedGain,
-        total_realized_gain: totalRealizedGain,
-        totalRealizedGain,
-        holding_count: bundle.holdings.filter(h => h.quantity > 0).length,
-        holdingCount: bundle.holdings.filter(h => h.quantity > 0).length,
-        account_count: bundle.accounts.length,
-        accountCount: bundle.accounts.length,
-      };
+
+    // Pre-compute totals once per bundle change — avoids recomputing on every consumer call.
+    const activeHoldings = bundle.holdings.filter(h => h.quantity > 0);
+    const holdingsValue = activeHoldings.reduce((sum, h) => sum + safeNumber(h.market_value), 0);
+    const cashTotal = bundle.accounts.reduce((sum, a) => sum + safeNumber(a.cash_balance), 0);
+    const portfolioTotals = {
+      total_value: holdingsValue + cashTotal,
+      totalValue: holdingsValue + cashTotal,
+      holdings_value: holdingsValue,
+      holdingsValue,
+      cash_total: cashTotal,
+      cashTotal,
+      total_cost_basis: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.cost_basis), 0),
+      totalCostBasis: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.cost_basis), 0),
+      total_unrealized_gain: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.unrealized_gain_loss_amount), 0),
+      totalUnrealizedGain: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.unrealized_gain_loss_amount), 0),
+      total_realized_gain: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.realized_gain_loss_amount), 0),
+      totalRealizedGain: bundle.holdings.reduce((sum, h) => sum + safeNumber(h.realized_gain_loss_amount), 0),
+      holding_count: activeHoldings.length,
+      holdingCount: activeHoldings.length,
+      account_count: bundle.accounts.length,
+      accountCount: bundle.accounts.length,
     };
-    const calcContributionTotals = () => calculateContributionTotals(bundle.transactions, bundle.accounts);
+    const calcPortfolioTotals = () => portfolioTotals;
+
+    const contributionTotals = calculateContributionTotals(bundle.transactions, bundle.accounts);
+    const calcContributionTotals = () => contributionTotals;
+
     return { getAccount, getInstitution, getInstitutionForAccount, calcAccountValue, calcPortfolioTotals, calcContributionTotals };
   }, [bundle]);
 
@@ -1151,16 +636,6 @@ export function PortfolioDataProvider({ children }) {
     await refreshPortfolioData();
   }, [refreshPortfolioData, user?.id]);
 
-  // Surface a load failure to the user with an inline retry — replaces the
-  // old silent "looks empty" behaviour. The toast persists until acted on.
-  useEffect(() => {
-    if (!loadError) return;
-    toast.error(loadError, {
-      duration: 10000,
-      action: { label: 'Retry', onClick: () => refreshPortfolioData() },
-    });
-  }, [loadError, refreshPortfolioData]);
-
   const value = useMemo(() => ({
     ...bundle,
     // Suppress the empty-state flash: while Supabase is still in-flight,
@@ -1169,11 +644,10 @@ export function PortfolioDataProvider({ children }) {
     isEmptyPortfolio: bundle.isEmptyPortfolio && !isLoadingPortfolio,
     ...helpers,
     isLoadingPortfolio,
-    loadError,
     refreshPortfolioData,
     updateTransferTransaction,
     createTransaction,
-  }), [bundle, helpers, isLoadingPortfolio, loadError, refreshPortfolioData, updateTransferTransaction, createTransaction]);
+  }), [bundle, helpers, isLoadingPortfolio, refreshPortfolioData, updateTransferTransaction, createTransaction]);
 
   return <PortfolioDataContext.Provider value={value}>{children}</PortfolioDataContext.Provider>;
 }

@@ -8,8 +8,10 @@
     "build": "vite build",
     "lint": "eslint . --quiet",
     "lint:fix": "eslint . --fix",
+    "test": "vitest run",
     "typecheck": "tsc -p ./jsconfig.json",
     "preview": "vite preview",
+    "test:e2e": "playwright test",
     "screenshot": "node scripts/capture-pages.mjs",
     "ui:tour": "node scripts/visual-tour.mjs",
     "policies:pdf": "node scripts/policies-to-pdf.mjs",
@@ -54,7 +56,6 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.0.0",
     "date-fns": "^3.6.0",
-    "discord.js": "^14.26.4",
     "dotenv": "^17.4.2",
     "embla-carousel-react": "^8.5.2",
     "framer-motion": "^11.16.4",
@@ -62,9 +63,7 @@
     "input-otp": "^1.4.2",
     "jsonwebtoken": "^9.0.3",
     "jspdf": "^4.2.1",
-    "lodash": "^4.17.21",
     "lucide-react": "^0.475.0",
-    "moment": "^2.30.1",
     "next-themes": "^0.4.4",
     "plaid": "^42.2.0",
     "react": "^18.2.0",
@@ -89,6 +88,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",
+    "@playwright/test": "^1.56.0",
     "@types/node": "^22.13.5",
     "@types/react": "^18.2.66",
     "@types/react-dom": "^18.2.22",
@@ -101,10 +101,11 @@
     "eslint-plugin-react-refresh": "^0.4.18",
     "eslint-plugin-unused-imports": "^4.3.0",
     "globals": "^15.14.0",
-    "playwright": "^1.60.0",
+    "playwright": "^1.56.0",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.2",
-    "vite": "^6.1.0"
+    "vite": "^6.1.0",
+    "vitest": "^4.1.7"
   }
 }

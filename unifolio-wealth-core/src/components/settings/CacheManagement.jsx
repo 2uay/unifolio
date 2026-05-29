@@ -1,66 +1,11 @@
-import React, { useState } from 'react';
-import { Archive, Download, Trash2, RefreshCw } from 'lucide-react';
+import React from 'react';
+import { Archive, Download, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePrivacy } from '@/lib/PrivacyContext.jsx';
-import { supabase } from '@/lib/supabaseClient';
-import { useAuth } from '@/lib/AuthContext';
-import { getSecurityCurrency } from '@/lib/securityCurrency';
 
 export default function CacheManagement() {
   const { privacyMode } = usePrivacy();
-  const { user } = useAuth();
   const PM = '••••••';
-  const [retagging, setRetagging] = useState(false);
-  const [retagResult, setRetagResult] = useState(null);
-
-  // One-shot migration: re-tag any holdings/transactions/realized rows
-  // that were imported BEFORE the csvParser/importPersistence currency
-  // fixes (commits 4cb8dfa, 95c7477). For rows whose persisted currency
-  // disagrees with the ticker's listing (e.g. TTWO tagged CAD when its
-  // listing is USD), we re-set currency + listing_currency from
-  // getSecurityCurrency(ticker) and clear identity_confidence so
-  // withAliases will apply the override consistently.
-  //
-  // We only touch rows where identity_confidence is NOT 'confirmed' —
-  // user-edited identities are sacrosanct, even if they disagree with
-  // the ticker.
-  const resetCurrencyTags = async () => {
-    if (!user?.id) { setRetagResult({ error: 'Sign in required' }); return; }
-    setRetagging(true);
-    setRetagResult(null);
-    try {
-      let totalRetagged = 0;
-      let totalScanned = 0;
-      for (const table of ['holdings', 'transactions', 'realized_positions']) {
-        const { data: rows, error } = await supabase
-          .from(table)
-          .select('id, ticker, display_ticker, underlying_ticker, currency, listing_currency, identity_confidence')
-          .eq('user_id', user.id);
-        if (error) throw error;
-        if (!Array.isArray(rows)) continue;
-        totalScanned += rows.length;
-        for (const row of rows) {
-          if (row.identity_confidence === 'confirmed') continue;
-          const correct = getSecurityCurrency({ ticker: row.ticker || row.display_ticker || row.underlying_ticker });
-          if (!correct) continue;
-          if (row.currency === correct && row.listing_currency === correct) continue;
-          const { error: updErr } = await supabase
-            .from(table)
-            .update({ currency: correct, listing_currency: correct, updated_at: new Date().toISOString() })
-            .eq('id', row.id)
-            .eq('user_id', user.id);
-          if (!updErr) totalRetagged += 1;
-        }
-      }
-      setRetagResult({ scanned: totalScanned, retagged: totalRetagged });
-      // Fire the same event Plaid/account-delete uses so PortfolioDataContext re-fetches.
-      window.dispatchEvent(new CustomEvent('unifolio:portfolio-imported', { detail: { retagged: totalRetagged } }));
-    } catch (err) {
-      setRetagResult({ error: err?.message || String(err) });
-    } finally {
-      setRetagging(false);
-    }
-  };
 
   // Placeholder cache summary
   const cacheStats = {
@@ -88,24 +33,6 @@ export default function CacheManagement() {
 
       {/* Cache actions */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between p-3 rounded-lg bg-secondary/30 border border-border/50">
-          <div className="min-w-0 pr-3">
-            <p className="text-sm font-medium">Reset currency tags from ticker</p>
-            <p className="text-xs text-muted-foreground">
-              One-shot fix for portfolios imported before our currency-handling patch — re-tags every non-confirmed holding's currency from its ticker (TTWO → USD, SHOP.TO → CAD). User-edited identities are preserved.
-            </p>
-            {retagResult && (
-              retagResult.error
-                ? <p className="text-xs text-red-400 mt-1">{retagResult.error}</p>
-                : <p className="text-xs text-emerald-400 mt-1">Retagged {retagResult.retagged} of {retagResult.scanned} rows.</p>
-            )}
-          </div>
-          <Button size="sm" variant="outline" onClick={resetCurrencyTags} disabled={retagging} className="gap-1.5 shrink-0">
-            <RefreshCw className={`w-3 h-3 ${retagging ? 'animate-spin' : ''}`} />
-            {retagging ? 'Re-tagging…' : 'Re-tag'}
-          </Button>
-        </div>
-
         <div className="flex items-center justify-between p-3 rounded-lg bg-secondary/30 border border-border/50">
           <div>
             <p className="text-sm font-medium">Export All Cached Data</p>

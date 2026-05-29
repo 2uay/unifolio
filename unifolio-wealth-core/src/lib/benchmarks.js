@@ -201,8 +201,12 @@ export function alignBenchmarkSeriesToDates(series, dates, fallbackBenchmark = n
     return dates.map(date => ({ date, close: null, fallback: true }));
   }
 
+  // Start with no value: dates earlier than the series' first datapoint must
+  // return null, not the first available close (which would use a *future*
+  // price for past dates). Forward-fill only begins once a datapoint at/after
+  // a given date has been seen.
   let idx = 0;
-  let last = sorted[0];
+  let last = null;
   return dates.map(date => {
     while (idx < sorted.length && sorted[idx].date <= date) {
       last = sorted[idx];

@@ -4,17 +4,70 @@
 // auto-maps columns, validates rows, and returns normalized data.
 // ============================================================
 
-import { buildSecurityAmbiguities, resolveSecurityIdentity, securityKey, verifyIdentities } from '@/lib/securityIdentity';
-import { getSecurityCurrency } from '@/lib/securityCurrency';
+import { buildSecurityAmbiguities, currencyForListing, resolveSecurityIdentity, securityKey, verifyIdentities } from '@/lib/securityIdentity';
+
+// ─── SECURITY CURRENCY DERIVATION ─────────────────────────────
+//
+// A security's NATIVE currency must come from the broker's per-security
+// currency field — NEVER from the account's denomination. A USD-listed stock
+// (e.g. TTWO) held in a CAD-base account is still a USD security. The account
+// currency only describes the account entity / its cash balance.
+//
+// Resolution order:
+//   1. The broker's per-security currency field (IBKR `CurrencyPrimary`,
+//      Wealthsimple "market price/value currency").
+//   2. The security's listing exchange (NASDAQ/NYSE → USD, TSX/NEO → CAD)
+//      via `currencyForListing`.
+//   3. A neutral default ('USD') only when the currency is genuinely
+//      undeterminable. The account currency is never consulted.
+/**
+ * @param {{ securityCurrency?: any, exchange?: any, fallback?: string }} [opts]
+ * @returns {string}
+ */
+function deriveSecurityCurrency(opts = {}) {
+  const { securityCurrency, exchange, fallback = 'USD' } = opts;
+  const explicit = String(securityCurrency || '').trim().toUpperCase();
+  if (explicit) return explicit;
+  const fromExchange = currencyForListing(exchange);
+  if (fromExchange) return fromExchange;
+  return fallback;
+}
+
+// Currency for a transaction row. When the row is tied to a security (has a
+// ticker/symbol) the currency is the SECURITY's native currency and must be
+// derived from the broker's per-security currency field or the listing
+// exchange — never the account currency. When the row is a pure cash movement
+// (deposit / withdrawal / interest / fee with no security), its currency
+// legitimately IS the account's cash-balance currency, so the account currency
+// remains a valid fallback there.
+/**
+ * @param {{ symbol?: any, securityCurrency?: any, exchange?: any, accountCurrency?: any }} [opts]
+ * @returns {string}
+ */
+function deriveTransactionCurrency(opts = {}) {
+  const { symbol, securityCurrency, exchange, accountCurrency } = opts;
+  const explicit = String(securityCurrency || '').trim().toUpperCase();
+  if (explicit) return explicit;
+  const hasSecurity = Boolean(String(symbol || '').trim());
+  if (hasSecurity) {
+    return deriveSecurityCurrency({ exchange });
+  }
+  // Pure cash row — the account's cash currency is the correct fallback.
+  return String(accountCurrency || '').trim().toUpperCase() || 'USD';
+}
 
 // ─── RAW CSV PARSING ──────────────────────────────────────────
 
 export function parseCSVText(text) {
+  // Strip UTF-8 BOM that Excel prepends to every CSV export (﻿).
+  // Without this the first column header is "﻿Date" (not "Date") and autoMapColumns fails it.
+  text = text.replace(/^﻿/, '');
   const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
   const rows = [];
   for (const line of lines) {
     if (!line.trim()) continue;
-    rows.push(parseCSVLine(line));
+    // Truncate individual cell values to 2,000 chars to prevent degenerate regex/loop paths.
+    rows.push(parseCSVLine(line).map(cell => cell.length > 2000 ? cell.slice(0, 2000) : cell));
   }
   return rows;
 }
@@ -72,12 +125,117 @@ export function detectBroker(headers) {
 
 // ─── COLUMN MAPPING ───────────────────────────────────────────
 
+// Pre-lowercased candidate arrays — created once at module load so
+// autoMapColumns never calls .toLowerCase() per invocation.
+const COLS = {
+  // date
+  DATE:               ['date'],
+  DATE_TD:            ['date', 'trade date'],
+  DATE_TRADE:         ['trade date', 'date'],
+  DATE_IBKR:          ['trade date', 'date/time', 'date'],
+  DATE_IBKR_FLEX:     ['tradedate', 'settledate', 'date'],
+  DATE_WS:            ['transaction_date', 'date'],
+  DATE_WS_ACTIVITY:   ['transaction_date'],
+  SETTLE_DATE:        ['settlement date'],
+  SETTLE_DATE_WS:     ['settlement_date', 'settlement date'],
+  SETTLE_DATE_WS_ACT: ['settlement_date'],
+  // account identifiers
+  INSTITUTION:        ['institution'],
+  ACCOUNT:            ['account'],
+  ACCOUNT_WS:         ['account_id', 'account'],
+  ACCOUNT_WS_ACT:     ['account_id'],
+  ACCOUNT_FLEX:       ['accountid', 'account'],
+  ACCOUNT_NUM:        ['account number', 'account'],
+  ACCOUNT_TYPE:       ['account type'],
+  ACCOUNT_TYPE_WS:    ['account_type'],
+  ACCOUNT_TYPE_WS_H:  ['account_type', 'account type'],
+  // transaction type
+  TYPE_UNIFOLIO:      ['type', 'activity type', 'transaction type'],
+  TYPE_IBKR:          ['buy/sell', 'activity type'],
+  TYPE_FLEX:          ['buysell', 'activitycode'],
+  TYPE_WS:            ['activity type', 'type'],
+  TYPE_WS_ACT:        ['activity_type'],
+  TYPE_QUESTRADE:     ['activity type', 'transaction type'],
+  TYPE_TD:            ['transaction type', 'activity type'],
+  WS_SUBTYPE:         ['activity_sub_type'],
+  DIRECTION:          ['direction'],
+  // ticker / symbol
+  TICKER_SYMBOL:      ['ticker', 'symbol'],
+  SYMBOL_TICKER:      ['symbol', 'ticker'],
+  TICKER:             ['ticker'],
+  SYMBOL:             ['symbol'],
+  // name / description
+  NAME_FULL:          ['asset name', 'name', 'description', 'security name'],
+  NAME_ASSET:         ['asset name', 'name'],
+  NAME_WS_H:          ['name', 'security name', 'description'],
+  NAME_WS:            ['name', 'security name'],
+  NAME:               ['name'],
+  NAME_IBKR:          ['description', 'financial instrument'],
+  NAME_FLEX:          ['description', 'longname'],
+  NAME_QUESTRADE:     ['description', 'security name'],
+  NAME_TD:            ['security name', 'description'],
+  // asset class
+  ASSET_CLASS:        ['asset class', 'asset category'],
+  ASSET_CLASS_ONLY:   ['asset class'],
+  ASSET_CATEGORY:     ['asset category'],
+  ASSET_CLASS_WS:     ['asset_class', 'asset class', 'security type'],
+  ASSET_CAT_FLEX:     ['assetcategory'],
+  // quantity
+  QTY_FULL:           ['quantity', 'qty', 'shares'],
+  QTY_SHORT:          ['quantity', 'qty'],
+  QTY:                ['quantity'],
+  // price
+  PRICE_UNIFOLIO:     ['price', 'trade price', 'execution price'],
+  PRICE_IBKR:         ['trade price', 'price'],
+  PRICE_FLEX:         ['tradeprice', 'price'],
+  PRICE_UNIT:         ['unit_price'],
+  PRICE_WS:           ['unit_price', 'price'],
+  PRICE_WS_H:         ['current_price', 'market price', 'price', 'unit_price'],
+  PRICE:              ['price'],
+  // amounts
+  GROSS_AMT:          ['gross amount'],
+  GROSS_AMT_WS:       ['gross amount', 'amount'],
+  GROSS_AMT_TD:       ['amount', 'gross amount'],
+  PROCEEDS:           ['proceeds'],
+  NET_AMT:            ['net amount'],
+  NET_AMT_WS:         ['net_cash_amount', 'net amount'],
+  NET_AMT_WS_ACT:     ['net_cash_amount'],
+  // fees
+  FEES_UNIFOLIO:      ['fees', 'commission', 'taxes'],
+  FEES_IBKR:          ['commission', 'taxes'],
+  FEES:               ['commission'],
+  FEES_WS:            ['commission', 'fees'],
+  // currency
+  CURRENCY:           ['currency'],
+  CURRENCY_WS:        ['account currency', 'currency'],
+  CURRENCY_WS_H:      ['market price currency', 'market value currency', 'currency'],
+  // cost / value
+  COST_BASIS:         ['cost basis'],
+  COST_BASIS_WS_H:    ['book_value', 'book value', 'cost basis', 'cost'],
+  COST_BASIS_FLEX:    ['costbasis'],
+  MKT_VALUE:          ['market value'],
+  MKT_VALUE_WS_H:     ['market_value', 'market value', 'current_value', 'current value', 'value'],
+  AVG_PRICE:          ['average price', 'avg price'],
+  AVG_PRICE_WS_H:     ['average_price', 'average price', 'avg price', 'book price'],
+  // P/L
+  REALIZED_GL:        ['realized g/l', 'realized p/l', 'realized gain'],
+  REALIZED_GL_IBKR:   ['realized p/l', 'realized gain/loss'],
+  REALIZED_GL_FLEX:   ['fifopnlrealized', 'realizedpl'],
+  // exchange / listing
+  EXCHANGE:           ['exchange', 'listing exchange', 'mic'],
+  LISTING_EXCHANGE:   ['exchange', 'listing exchange'],
+  MIC:                ['mic'],
+  // misc
+  NOTES:              ['notes'],
+};
+
 // Returns a map from Unifolio field → detected CSV header index
 export function autoMapColumns(headers, broker) {
   const normalized = headers.map(h => h.toLowerCase().trim());
-  const find = (...candidates) => {
+  // candidates are pre-lowercased COLS arrays — no .toLowerCase() needed here
+  const find = (candidates) => {
     for (const c of candidates) {
-      const idx = normalized.findIndex(h => h.includes(c.toLowerCase()));
+      const idx = normalized.findIndex(h => h.includes(c));
       if (idx !== -1) return idx;
     }
     return -1;
@@ -85,148 +243,151 @@ export function autoMapColumns(headers, broker) {
 
   const maps = {
     unifolio: {
-      date: find('date'),
-      settlementDate: find('settlement date'),
-      institution: find('institution'),
-      account: find('account'),
-      accountType: find('account type'),
-      type: find('type', 'activity type', 'transaction type'),
-      ticker: find('ticker', 'symbol'),
-      name: find('asset name', 'name', 'description', 'security name'),
-      assetClass: find('asset class', 'asset category'),
-      quantity: find('quantity', 'qty', 'shares'),
-      price: find('price', 'trade price', 'execution price'),
-      grossAmount: find('gross amount'),
-      fees: find('fees', 'commission', 'taxes'),
-      netAmount: find('net amount'),
-      currency: find('currency'),
-      costBasis: find('cost basis'),
-      proceeds: find('proceeds'),
-      realizedGL: find('realized g/l', 'realized p/l', 'realized gain'),
-      notes: find('notes'),
+      date:           find(COLS.DATE),
+      settlementDate: find(COLS.SETTLE_DATE),
+      institution:    find(COLS.INSTITUTION),
+      account:        find(COLS.ACCOUNT),
+      accountType:    find(COLS.ACCOUNT_TYPE),
+      type:           find(COLS.TYPE_UNIFOLIO),
+      ticker:         find(COLS.TICKER_SYMBOL),
+      name:           find(COLS.NAME_FULL),
+      assetClass:     find(COLS.ASSET_CLASS),
+      quantity:       find(COLS.QTY_FULL),
+      price:          find(COLS.PRICE_UNIFOLIO),
+      grossAmount:    find(COLS.GROSS_AMT),
+      fees:           find(COLS.FEES_UNIFOLIO),
+      netAmount:      find(COLS.NET_AMT),
+      currency:       find(COLS.CURRENCY),
+      costBasis:      find(COLS.COST_BASIS),
+      proceeds:       find(COLS.PROCEEDS),
+      realizedGL:     find(COLS.REALIZED_GL),
+      notes:          find(COLS.NOTES),
     },
     unifolio_holdings: {
-      institution: find('institution'),
-      account: find('account'),
-      accountType: find('account type'),
-      ticker: find('ticker'),
-      name: find('asset name', 'name'),
-      assetClass: find('asset class'),
-      quantity: find('quantity'),
-      price: find('price'),
-      marketValue: find('market value'),
-      currency: find('currency'),
-      costBasis: find('cost basis'),
-      avgPrice: find('average price', 'avg price'),
+      institution:    find(COLS.INSTITUTION),
+      account:        find(COLS.ACCOUNT),
+      accountType:    find(COLS.ACCOUNT_TYPE),
+      ticker:         find(COLS.TICKER),
+      name:           find(COLS.NAME_ASSET),
+      assetClass:     find(COLS.ASSET_CLASS_ONLY),
+      quantity:       find(COLS.QTY),
+      price:          find(COLS.PRICE),
+      marketValue:    find(COLS.MKT_VALUE),
+      currency:       find(COLS.CURRENCY),
+      costBasis:      find(COLS.COST_BASIS),
+      avgPrice:       find(COLS.AVG_PRICE),
     },
     ibkr: {
-      date: find('trade date', 'date/time', 'date'),
-      type: find('buy/sell', 'activity type'),
-      ticker: find('symbol'),
-      name: find('description', 'financial instrument'),
-      assetClass: find('asset category'),
-      quantity: find('quantity'),
-      price: find('trade price', 'price'),
-      grossAmount: find('proceeds'),
-      fees: find('commission', 'taxes'),
-      currency: find('currency'),
-      costBasis: find('cost basis'),
-      realizedGL: find('realized p/l', 'realized gain/loss'),
+      date:           find(COLS.DATE_IBKR),
+      type:           find(COLS.TYPE_IBKR),
+      ticker:         find(COLS.SYMBOL),
+      name:           find(COLS.NAME_IBKR),
+      assetClass:     find(COLS.ASSET_CATEGORY),
+      quantity:       find(COLS.QTY),
+      price:          find(COLS.PRICE_IBKR),
+      grossAmount:    find(COLS.PROCEEDS),
+      fees:           find(COLS.FEES_IBKR),
+      currency:       find(COLS.CURRENCY),
+      costBasis:      find(COLS.COST_BASIS),
+      realizedGL:     find(COLS.REALIZED_GL_IBKR),
     },
     ibkr_flex: {
-      date: find('tradedate', 'settledate', 'date'),
-      type: find('buysell', 'activitycode'),
-      ticker: find('symbol'),
-      name: find('description', 'longname'),
-      assetClass: find('assetcategory'),
-      quantity: find('quantity'),
-      price: find('tradeprice', 'price'),
-      grossAmount: find('proceeds'),
-      fees: find('commission', 'taxes'),
-      currency: find('currency'),
-      account: find('accountid', 'account'),
-      costBasis: find('costbasis'),
-      realizedGL: find('fifopnlrealized', 'realizedpl'),
+      date:           find(COLS.DATE_IBKR_FLEX),
+      type:           find(COLS.TYPE_FLEX),
+      ticker:         find(COLS.SYMBOL),
+      name:           find(COLS.NAME_FLEX),
+      assetClass:     find(COLS.ASSET_CAT_FLEX),
+      quantity:       find(COLS.QTY),
+      price:          find(COLS.PRICE_FLEX),
+      grossAmount:    find(COLS.PROCEEDS),
+      fees:           find(COLS.FEES_IBKR),
+      currency:       find(COLS.CURRENCY),
+      account:        find(COLS.ACCOUNT_FLEX),
+      costBasis:      find(COLS.COST_BASIS_FLEX),
+      realizedGL:     find(COLS.REALIZED_GL_FLEX),
     },
     wealthsimple: {
-      date: find('transaction_date', 'date'),
-      settlementDate: find('settlement_date', 'settlement date'),
-      type: find('activity type', 'type'),
-      ticker: find('ticker', 'symbol'),
-      name: find('name', 'security name'),
-      quantity: find('quantity', 'qty'),
-      price: find('unit_price', 'price'),
-      grossAmount: find('gross amount', 'amount'),
-      fees: find('commission', 'fees'),
-      netAmount: find('net_cash_amount', 'net amount'),
-      currency: find('account currency', 'currency'),
-      account: find('account_id', 'account'),
-      accountType: find('account_type'),
+      date:           find(COLS.DATE_WS),
+      settlementDate: find(COLS.SETTLE_DATE_WS),
+      type:           find(COLS.TYPE_WS),
+      ticker:         find(COLS.TICKER_SYMBOL),
+      name:           find(COLS.NAME_WS),
+      quantity:       find(COLS.QTY_SHORT),
+      price:          find(COLS.PRICE_WS),
+      grossAmount:    find(COLS.GROSS_AMT_WS),
+      fees:           find(COLS.FEES_WS),
+      netAmount:      find(COLS.NET_AMT_WS),
+      currency:       find(COLS.CURRENCY_WS),
+      account:        find(COLS.ACCOUNT_WS),
+      accountType:    find(COLS.ACCOUNT_TYPE_WS),
     },
     wealthsimple_holdings: {
-      account: find('account_id', 'account'),
-      accountType: find('account_type', 'account type'),
-      ticker: find('symbol', 'ticker'),
-      name: find('name', 'security name', 'description'),
-      assetClass: find('asset_class', 'asset class', 'security type'),
-      quantity: find('quantity', 'qty', 'shares'),
-      price: find('current_price', 'market price', 'price', 'unit_price'),
-      marketValue: find('market_value', 'market value', 'current_value', 'current value', 'value'),
+      account:        find(COLS.ACCOUNT_WS),
+      accountType:    find(COLS.ACCOUNT_TYPE_WS_H),
+      ticker:         find(COLS.SYMBOL_TICKER),
+      name:           find(COLS.NAME_WS_H),
+      assetClass:     find(COLS.ASSET_CLASS_WS),
+      quantity:       find(COLS.QTY_FULL),
+      price:          find(COLS.PRICE_WS_H),
+      marketValue:    find(COLS.MKT_VALUE_WS_H),
       // Wealthsimple holdings exports both an "account currency" (always CAD
       // for a TFSA) and a "Market Price Currency" / "Market Value Currency"
       // (the security's native trading currency, e.g. USD for VOO held in a
-      // CAD TFSA via WS's FX conversion). The latter is the source of truth
-      // for security identity; the former is just the account's home cash.
-      currency: find('market price currency', 'market value currency', 'currency', 'account currency'),
+      // CAD TFSA via WS's FX conversion). Only the per-security currency
+      // columns are a valid source for security identity; the account
+      // currency is the account's home cash and must never seed a security's
+      // currency. With no resolvable per-security column we leave currency
+      // empty so downstream listing/exchange resolution decides.
+      currency:       find(COLS.CURRENCY_WS_H),
       // Real exchange + MIC are present in WS holdings exports — capture them
       // so we don't have to guess from the name field.
-      exchange: find('exchange', 'listing exchange', 'mic'),
-      listingExchange: find('exchange', 'listing exchange'),
-      mic: find('mic'),
-      costBasis: find('book_value', 'book value', 'cost basis', 'cost'),
-      avgPrice: find('average_price', 'average price', 'avg price', 'book price'),
+      exchange:       find(COLS.EXCHANGE),
+      listingExchange: find(COLS.LISTING_EXCHANGE),
+      mic:            find(COLS.MIC),
+      costBasis:      find(COLS.COST_BASIS_WS_H),
+      avgPrice:       find(COLS.AVG_PRICE_WS_H),
     },
     wealthsimple_activity: {
-      date: find('transaction_date'),
-      settlementDate: find('settlement_date'),
-      account: find('account_id'),
-      accountType: find('account_type'),
-      type: find('activity_type'),
-      subType: find('activity_sub_type'),
-      direction: find('direction'),
-      ticker: find('symbol'),
-      name: find('name'),
-      currency: find('currency'),
-      quantity: find('quantity'),
-      price: find('unit_price'),
-      fees: find('commission'),
-      netAmount: find('net_cash_amount'),
+      date:           find(COLS.DATE_WS_ACTIVITY),
+      settlementDate: find(COLS.SETTLE_DATE_WS_ACT),
+      account:        find(COLS.ACCOUNT_WS_ACT),
+      accountType:    find(COLS.ACCOUNT_TYPE_WS),
+      type:           find(COLS.TYPE_WS_ACT),
+      subType:        find(COLS.WS_SUBTYPE),
+      direction:      find(COLS.DIRECTION),
+      ticker:         find(COLS.SYMBOL),
+      name:           find(COLS.NAME),
+      currency:       find(COLS.CURRENCY),
+      quantity:       find(COLS.QTY),
+      price:          find(COLS.PRICE_UNIT),
+      fees:           find(COLS.FEES),
+      netAmount:      find(COLS.NET_AMT_WS_ACT),
     },
     questrade: {
-      date: find('trade date', 'date'),
-      settlementDate: find('settlement date'),
-      type: find('activity type', 'transaction type'),
-      ticker: find('symbol', 'ticker'),
-      name: find('description', 'security name'),
-      quantity: find('quantity', 'qty'),
-      price: find('price'),
-      grossAmount: find('gross amount'),
-      fees: find('commission'),
-      netAmount: find('net amount'),
-      currency: find('currency'),
-      account: find('account number', 'account'),
+      date:           find(COLS.DATE_TRADE),
+      settlementDate: find(COLS.SETTLE_DATE),
+      type:           find(COLS.TYPE_QUESTRADE),
+      ticker:         find(COLS.SYMBOL_TICKER),
+      name:           find(COLS.NAME_QUESTRADE),
+      quantity:       find(COLS.QTY_SHORT),
+      price:          find(COLS.PRICE),
+      grossAmount:    find(COLS.GROSS_AMT),
+      fees:           find(COLS.FEES),
+      netAmount:      find(COLS.NET_AMT),
+      currency:       find(COLS.CURRENCY),
+      account:        find(COLS.ACCOUNT_NUM),
     },
     td: {
-      date: find('date', 'trade date'),
-      type: find('transaction type', 'activity type'),
-      ticker: find('symbol', 'ticker'),
-      name: find('security name', 'description'),
-      quantity: find('quantity', 'qty'),
-      price: find('price'),
-      grossAmount: find('amount', 'gross amount'),
-      fees: find('commission', 'fees'),
-      currency: find('currency'),
-      account: find('account number', 'account'),
+      date:           find(COLS.DATE_TD),
+      type:           find(COLS.TYPE_TD),
+      ticker:         find(COLS.SYMBOL_TICKER),
+      name:           find(COLS.NAME_TD),
+      quantity:       find(COLS.QTY_SHORT),
+      price:          find(COLS.PRICE),
+      grossAmount:    find(COLS.GROSS_AMT_TD),
+      fees:           find(COLS.FEES_WS),
+      currency:       find(COLS.CURRENCY),
+      account:        find(COLS.ACCOUNT_NUM),
     },
   };
 
@@ -240,9 +401,9 @@ function txnType(raw) {
   if (['position transfer', 'asset transfer', 'security transfer', 'transfer of positions', 'transfer position'].some(k => v.includes(k))) return 'Position Transfer';
   if (['transfer in', 'tfr in', 'xfer in', 'inbound transfer'].some(k => v.includes(k))) return 'Transfer In';
   if (['transfer out', 'tfr out', 'xfer out', 'outbound transfer'].some(k => v.includes(k))) return 'Transfer Out';
-  if (['buy', 'b', 'purchased', 'purchase'].some(k => v.includes(k))) return 'Buy';
-  if (['sell', 's', 'sold', 'sale'].some(k => v.includes(k))) return 'Sell';
-  if (['div', 'dividend', 'divend'].some(k => v.includes(k))) return 'Dividend';
+  if (v === 'b' || ['buy', 'purchased', 'purchase'].some(k => v.includes(k))) return 'Buy';
+  if (v === 's' || ['sell', 'sold', 'sale'].some(k => v.includes(k))) return 'Sell';
+  if (['div', 'dividend', 'divend', 'distribution'].some(k => v.includes(k))) return 'Dividend';
   if (['dep', 'deposit', 'contribution', 'cash in'].some(k => v.includes(k))) return 'Deposit';
   if (['withdrawal', 'withdraw', 'cash out'].some(k => v.includes(k))) return 'Withdrawal';
   if (['interest', 'int'].some(k => v.includes(k))) return 'Interest';
@@ -274,17 +435,6 @@ function parseNum(s) {
   return isNegative ? -n : n;
 }
 
-// JavaScript's Date constructor silently rolls over invalid dates
-// (`new Date(2024, 1, 31)` becomes March 2nd, not "invalid"), so a CSV
-// row with a typo like "31/02/2024" would otherwise be accepted and
-// corrupt downstream FIFO ordering. Reject when the constructed date
-// doesn't match the input components.
-function buildLocalDate(year, monthIdx, day) {
-  const d = new Date(year, monthIdx, day);
-  if (d.getFullYear() !== year || d.getMonth() !== monthIdx || d.getDate() !== day) return null;
-  return d;
-}
-
 function parseDate(s) {
   if (!s) return null;
   // Try ISO first
@@ -294,21 +444,18 @@ function parseDate(s) {
   const parts = s.split(/[\/\-\.]/);
   if (parts.length === 3) {
     const [a, b, c] = parts.map(Number);
-    if (c > 1000) {
-      const built = buildLocalDate(c, b - 1, a);
-      if (built) return built.toISOString().slice(0, 10);
-    }
-    if (a > 1000) {
-      const built = buildLocalDate(a, b - 1, c);
-      if (built) return built.toISOString().slice(0, 10);
-    }
+    if (c > 1000) return new Date(c, b - 1, a).toISOString().slice(0, 10);
+    if (a > 1000) return new Date(a, b - 1, c).toISOString().slice(0, 10);
   }
   return null;
 }
 
+const TICKER_RE = /^[A-Z0-9.\-]+$/i;
+
 export function parseRows(rows, headers, columnMap) {
   const valid = [];
   const errors = [];
+  const warnings = [];
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -332,6 +479,14 @@ export function parseRows(rows, headers, columnMap) {
     // Skip completely empty meaningful rows
     if (!ticker && !rawDate && quantity === 0) continue;
 
+    const rowWarnings = [];
+    if (ticker && (ticker.length > 20 || !TICKER_RE.test(ticker))) {
+      rowWarnings.push(`Unusual ticker format: "${ticker}"`);
+    }
+    if (rawQty && !Number.isFinite(quantity)) {
+      rowWarnings.push(`Non-numeric quantity: "${rawQty}"`);
+    }
+
     const record = {
       date: date || rawDate,
       type,
@@ -351,7 +506,10 @@ export function parseRows(rows, headers, columnMap) {
       proceeds: parseNum(getCell(row, columnMap, 'proceeds')),
       realizedGL: parseNum(getCell(row, columnMap, 'realizedGL')),
       notes: getCell(row, columnMap, 'notes') || '',
+      ...(rowWarnings.length > 0 ? { _warnings: rowWarnings } : {}),
     };
+
+    if (rowWarnings.length > 0) warnings.push({ rowIndex: i + 1, ticker, messages: rowWarnings });
 
     if (rowErrors.length > 0) {
       errors.push({ rowIndex: i, row: record, errors: rowErrors });
@@ -360,7 +518,7 @@ export function parseRows(rows, headers, columnMap) {
     }
   }
 
-  return { valid, errors };
+  return { valid, errors, warnings };
 }
 
 // ─── HOLDINGS PARSING ─────────────────────────────────────────
@@ -368,6 +526,7 @@ export function parseRows(rows, headers, columnMap) {
 export function parseHoldingsRows(rows, headers, columnMap) {
   const valid = [];
   const errors = [];
+  const warnings = [];
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -389,6 +548,26 @@ export function parseHoldingsRows(rows, headers, columnMap) {
       continue;
     }
 
+    const rowWarnings = [];
+    if (ticker.length > 20 || !TICKER_RE.test(ticker)) {
+      rowWarnings.push(`Unusual ticker format: "${ticker}"`);
+    }
+    if (rawQty && !Number.isFinite(quantity)) {
+      rowWarnings.push(`Non-numeric quantity: "${rawQty}"`);
+    }
+    if (rowWarnings.length > 0) warnings.push({ rowIndex: i + 1, ticker, messages: rowWarnings });
+
+    // A holding's currency is the security's native currency: take the broker's
+    // per-security currency column, else derive it from the listing exchange.
+    // The account currency is never consulted here.
+    const exchange = getCell(row, columnMap, 'exchange')
+      || getCell(row, columnMap, 'listingExchange')
+      || getCell(row, columnMap, 'mic');
+    const currency = deriveSecurityCurrency({
+      securityCurrency: getCell(row, columnMap, 'currency'),
+      exchange,
+    });
+
     valid.push(resolveSecurityIdentity({
       ticker,
       name: getCell(row, columnMap, 'name') || ticker,
@@ -398,14 +577,17 @@ export function parseHoldingsRows(rows, headers, columnMap) {
       avgPrice,
       marketValue,
       costBasis,
-      currency: (getCell(row, columnMap, 'currency') || 'USD').toUpperCase(),
+      currency,
+      exchange,
+      listingExchange: exchange,
       account: getCell(row, columnMap, 'account') || '',
       accountType: getCell(row, columnMap, 'accountType') || '',
       institution: getCell(row, columnMap, 'institution') || '',
+      ...(rowWarnings.length > 0 ? { _warnings: rowWarnings } : {}),
     }));
   }
 
-  return { valid, errors };
+  return { valid, errors, warnings };
 }
 
 // ─── IBKR FLEX SECTIONED REPORT PARSING ──────────────────────
@@ -461,12 +643,17 @@ function daysBetweenDates(start, end) {
 function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}, institution = 'Interactive Brokers') {
   const realized = [];
   const lotsByTicker = {};
-  // NOTE: an earlier filter excluded every ticker containing a `.`, which
-  // silently dropped Canadian-listed securities (.TO/.NE/.V) and US
-  // dual-class tickers (BRK.B) from the realized-P/L FIFO. Now only the
-  // type filter applies — every Buy/Sell with a non-empty ticker is included.
+  // Exclude FX / currency-conversion rows from realized-P/L FIFO. IBKR books FX
+  // trades with currency-pair tickers (EUR.USD, CAD.USD) and AssetClass CASH;
+  // they must not be lot-matched as equities. We key the exclusion on the row's
+  // type and asset class — NOT on the ticker containing a "." — because a
+  // dotted ticker is also how Canadian-listed equities (.TO/.NE/.V/.CN) and US
+  // dual-class shares (BRK.B) are spelled, and those are real realizable
+  // positions that must flow through the FIFO computation.
+  const isFxRow = t => t.type === 'Currency Conversion'
+    || String(t.assetClass || '').toUpperCase() === 'CASH';
   const sorted = [...trades]
-    .filter(t => t.ticker && ['Buy', 'Sell'].includes(t.type))
+    .filter(t => t.ticker && !isFxRow(t) && ['Buy', 'Sell'].includes(t.type))
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 
   sorted.forEach(trade => {
@@ -523,6 +710,12 @@ function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}
     const realizedGL = trade.realizedGL || (totalSaleValue - totalCostBasis);
     const openDate = matchedLots[0]?.openDate || trade.date;
     const sec = securityBySymbol[ticker] || {};
+    // Security currency comes from the trade's resolved currency (CurrencyPrimary
+    // upstream) or the security's listing exchange — never the account currency.
+    const securityCurrency = deriveSecurityCurrency({
+      securityCurrency: trade.listing_currency || trade.currency || sec.CurrencyPrimary,
+      exchange: trade.listing_exchange || sec.ListingExchange,
+    });
 
     realized.push({
       id: `realized-${ticker}-${trade.tradeId || trade.id || trade.date}-${realized.length}`,
@@ -536,10 +729,7 @@ function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}
       display_ticker: trade.display_ticker || ticker,
       quote_symbol: trade.quote_symbol || ticker,
       listing_exchange: trade.listing_exchange || sec.ListingExchange || '',
-      // A security's native currency must NEVER inherit the account's base
-      // currency — a USD stock in a CAD account is still USD. Fall back to
-      // ticker-derived currency before any account-level default.
-      listing_currency: trade.listing_currency || trade.currency || getSecurityCurrency(ticker),
+      listing_currency: securityCurrency,
       security_identity: trade.security_identity || '',
       identity_confidence: trade.identity_confidence || '',
       underlying_ticker: trade.underlying_ticker || ticker,
@@ -549,7 +739,7 @@ function buildRealizedPositionsFromTrades(trades, account, securityBySymbol = {}
       sector: 'Unknown',
       country: sec.IssuerCountryCode || '',
       exchange: sec.ListingExchange || '',
-      currency: trade.currency || getSecurityCurrency(ticker),
+      currency: securityCurrency,
       quantity: quantityClosed,
       // avg_buy_price and avg_sell_price both use actualSellQty as the
       // denominator so the displayed per-share prices match what the user
@@ -658,6 +848,18 @@ function buildWealthsimpleTransaction(row, index) {
     ? 0
     : Math.abs(quantityRaw);
   const date = parseWealthsimpleDate(row.transaction_date);
+  // Wealthsimple's activity-export `currency` column is the ACCOUNT currency
+  // (CAD for everything bought from a CAD account), NOT the security's native
+  // currency. `resolveSecurityIdentity` (below) re-derives a security row's
+  // native currency from its name/identity and overwrites this field, so for a
+  // security row we must never hard-default to the account's 'CAD' — pass the
+  // raw value (may be empty) and let the resolver decide. Cash rows have no
+  // security, so their currency legitimately IS the account currency (WS
+  // retail accounts default to CAD).
+  const rowCurrency = String(cleanWsValue(row.currency) || '').toUpperCase();
+  const currency = isSecurityRow
+    ? rowCurrency
+    : (rowCurrency || 'CAD');
 
   return resolveSecurityIdentity({
     id: `wealthsimple-${cleanWsValue(row.account_id) || 'account'}-${date || 'date'}-${index}`,
@@ -673,7 +875,7 @@ function buildWealthsimpleTransaction(row, index) {
     grossAmount: netAmount,
     fees: commission,
     netAmount,
-    currency: String(cleanWsValue(row.currency) || 'CAD').toUpperCase(),
+    currency,
     account: cleanWsValue(row.account_id) || 'wealthsimple-account',
     account_id: cleanWsValue(row.account_id) || 'wealthsimple-account',
     accountType: cleanWsValue(row.account_type) || 'Brokerage',
@@ -781,13 +983,8 @@ function parseWealthsimpleActivityReport(dataRows, headers, filename) {
 
     if (row.type === 'Position Transfer' && row.transferDirection === 'out' && row.quantity > 0) {
       consumeLots(key, row.quantity);
-      // Wealthsimple supports fractional shares down to ~1e-6, so we have to
-      // distinguish "rounding noise left after a clean transfer-out" from
-      // "legitimate fractional remainder still in the account." 1/100th of a
-      // share was too generous and would silently delete real positions held
-      // by fractional-share users. Match the same epsilon consumeLots() uses.
       const remainingQuantity = lotsByKey[key].reduce((sum, lot) => sum + lot.quantity, 0);
-      if (remainingQuantity > 0 && remainingQuantity <= 0.000001) {
+      if (remainingQuantity > 0 && remainingQuantity <= 0.01) {
         lotsByKey[key] = [];
       }
       return;
@@ -851,6 +1048,16 @@ function parseWealthsimpleActivityReport(dataRows, headers, filename) {
       const costBasis = lots.reduce((sum, lot) => sum + Math.max(lot.cost || lot.quantity * lot.price, 0), 0);
       const avgPrice = quantity ? costBasis / quantity : 0;
       const source = transactions.find(row => row.account === accountId && securityKey(row) === securityKeyValue) || {};
+      // The security currency comes from the resolved source transaction (its
+      // identity-derived currency) or the listing exchange — never the account.
+      // The security_key encodes `underlying@exchange:currency`; use its
+      // currency component as a last resort before a neutral default.
+      const keyCurrency = String(securityKeyValue || '').split(':').pop();
+      const securityCurrency = deriveSecurityCurrency({
+        securityCurrency: source.listing_currency || source.currency
+          || (/^(USD|CAD)$/i.test(keyCurrency) ? keyCurrency : ''),
+        exchange: source.listing_exchange,
+      });
       return {
         id: `holding-${accountId}-${securityKeyValue}`,
         ticker: source.display_ticker || source.ticker || securityKeyValue,
@@ -859,7 +1066,7 @@ function parseWealthsimpleActivityReport(dataRows, headers, filename) {
         display_ticker: source.display_ticker || source.ticker || securityKeyValue,
         quote_symbol: source.quote_symbol || source.ticker || securityKeyValue,
         listing_exchange: source.listing_exchange || '',
-        listing_currency: source.listing_currency || source.currency || getSecurityCurrency(source.ticker || securityKeyValue),
+        listing_currency: securityCurrency,
         security_identity: source.security_identity || '',
         identity_confidence: source.identity_confidence || '',
         underlying_ticker: source.underlying_ticker || source.ticker || '',
@@ -890,7 +1097,7 @@ function parseWealthsimpleActivityReport(dataRows, headers, filename) {
         dailyPnl: 0,
         daily_pnl_percent: 0,
         dailyPct: 0,
-        currency: source.currency || 'CAD',
+        currency: securityCurrency,
         account: accountId,
         account_id: accountId,
         accountId: accountId,
@@ -1147,16 +1354,16 @@ function parseIBKRSectionedReport(allRows, filename) {
       const quantity = parseNum(row.Quantity);
       const price = parseNum(row.MarkPrice);
       const avgPrice = parseNum(row.CostBasisPrice || row.OpenPrice);
-      // PositionValue is in the security's trade currency; PositionValueInBase
-      // is in the account base currency. Using the InBase fallback silently
-      // mixes units when the row's `currency` field is set to CurrencyPrimary
-      // (trade currency) below — a USD position in a CAD account ends up
-      // with market_value in CAD but tagged USD. Don't fall back across
-      // currencies; compute from quantity × price instead when PositionValue
-      // is absent. Both inputs are already in the security's trade currency.
-      const marketValue = parseNum(row.PositionValue) || quantity * price;
+      const marketValue = parseNum(row.PositionValue || row.PositionValueInBase) || quantity * price;
       const costBasis = parseNum(row.CostBasisMoney) || quantity * avgPrice;
       const realizedGL = parseNum(fifo.TotalRealizedPnl);
+      // Security currency from IBKR CurrencyPrimary, else the listing exchange.
+      // Never the account's base currency — a USD stock in a CAD account is USD.
+      const listingExchange = row.ListingExchange || security.ListingExchange || '';
+      const securityCurrency = deriveSecurityCurrency({
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: listingExchange,
+      });
       return resolveSecurityIdentity({
         id: `holding-${row.ClientAccountID || account.clientAccountId}-${ticker}`,
         ticker,
@@ -1187,15 +1394,15 @@ function parseIBKRSectionedReport(allRows, filename) {
         dailyPnl: 0,
         daily_pnl_percent: 0,
         dailyPct: 0,
-        currency: row.CurrencyPrimary || security.CurrencyPrimary || getSecurityCurrency(security.Symbol || row.Symbol),
+        currency: securityCurrency,
         account: row.ClientAccountID || account.clientAccountId,
         account_id: row.ClientAccountID || account.clientAccountId,
         accountId: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
         conid: row.Conid || security.Conid || '',
-        listingExchange: row.ListingExchange || security.ListingExchange || '',
-        exchange: row.ListingExchange || security.ListingExchange || '',
+        listingExchange: listingExchange,
+        exchange: listingExchange,
         country: row.IssuerCountryCode || security.IssuerCountryCode || '',
         sector: 'Unknown',
         reportDate: compactDate(row.ReportDate),
@@ -1210,13 +1417,22 @@ function parseIBKRSectionedReport(allRows, filename) {
   const tradeTransactions = tradeRows.map(row => {
     const side = (row['Buy/Sell'] || '').toUpperCase();
     const ticker = (row.Symbol || '').toUpperCase();
-    const isFx = (row.AssetClass || '').toUpperCase() === 'CASH' || ticker.includes('.');
+    const isFx = (row.AssetClass || '').toUpperCase() === 'CASH';
     const rawTxnType = row.TransactionType || row.ActivityCode || row['Notes/Codes'] || '';
     const inferredType = txnType(rawTxnType);
     const qty = parseNum(row.Quantity);
     const type = inferredType === 'Position Transfer'
       ? 'Position Transfer'
       : isFx ? 'Currency Conversion' : side === 'SELL' || qty < 0 ? 'Sell' : side === 'BUY' ? 'Buy' : inferredType;
+    const securityFromSecu = securityBySymbol[ticker] || {};
+    const tradeListingExchange = row.ListingExchange || securityFromSecu.ListingExchange || '';
+    // The traded security's native currency is IBKR `CurrencyPrimary`, else the
+    // listing exchange. `IBCommissionCurrency` is the commission's currency and
+    // the account's base currency are both irrelevant to security identity.
+    const securityCurrency = deriveSecurityCurrency({
+      securityCurrency: row.CurrencyPrimary || securityFromSecu.CurrencyPrimary,
+      exchange: tradeListingExchange,
+    });
     return resolveSecurityIdentity({
       id: row.TransactionID || row.TradeID || row.IBExecID || '',
       date: compactDate(row.TradeDate || row.DateTime || row.ReportDate),
@@ -1229,14 +1445,10 @@ function parseIBKRSectionedReport(allRows, filename) {
       price: parseNum(row.TradePrice),
       grossAmount: parseNum(row.TradeMoney || row.Proceeds),
       fees: Math.abs(parseNum(row.IBCommission || row.Taxes)),
-      // NetCash is in the trade's currency (CurrencyPrimary). NetCashInBase
-      // is in the account base currency. The old NetCashInBase fallback
-      // silently broke the unit invariant — see transactionEngine.js (commit
-      // 6794f8b) for the ratio guard that catches the symptom downstream.
-      // Drop the InBase fallback so we never persist a row whose netAmount
-      // is in a different currency than the `currency` field below.
-      netAmount: parseNum(row.NetCash),
-      currency: (row.IBCommissionCurrency || row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+      netAmount: parseNum(row.NetCash || row.NetCashInBase),
+      currency: securityCurrency,
+      listingExchange: tradeListingExchange,
+      exchange: tradeListingExchange,
       account: row.ClientAccountID || account.clientAccountId,
       accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
       institution: 'Interactive Brokers',
@@ -1264,12 +1476,22 @@ function parseIBKRSectionedReport(allRows, filename) {
       else if (/transfer/i.test(rawType) && amount < 0) type = 'Transfer Out';
       else if (/deposit/i.test(rawType) && amount >= 0) type = 'Deposit';
       else if (/withdraw/i.test(rawType) && amount < 0) type = 'Withdrawal';
+      const symbol = (row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || {};
+      // Dividend / withholding rows tied to a security carry that SECURITY's
+      // currency; pure cash rows (deposits, fees) carry the account's currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || row.TradeID || '',
         date: compactDate(row['Date/Time'] || row.ReportDate),
         settlementDate: compactDate(row.SettleDate),
         type,
-        ticker: (row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.Description || rawType,
         assetClass: normalizedAssetClass(row.AssetClass),
         quantity: 0,
@@ -1277,7 +1499,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: amount,
         fees: type === 'Fee' ? Math.abs(amount) : 0,
         netAmount: amount,
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1302,11 +1524,21 @@ function parseIBKRSectionedReport(allRows, filename) {
       const qty = parseNum(row.Quantity || row.PositionAmount);
       const direction = qty >= 0 ? 'Transfer In' : 'Transfer Out';
       const value = Math.abs(parseNum(row.PositionValue || row.CashValue || row.Value || (qty * parseNum(row.TransferPrice || row.Price))));
+      const symbol = (row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || {};
+      // A security transfer carries the transferred SECURITY's native currency;
+      // a cash transfer carries the account's cash currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || row.TransferID || '',
         date: compactDate(row.Date || row['Date/Time'] || row.SettleDate || row.ReportDate),
         type: direction,
-        ticker: (row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.Description || row.Symbol || direction,
         assetClass: normalizedAssetClass(row.AssetClass),
         quantity: qty,
@@ -1314,7 +1546,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: value,
         fees: 0,
         netAmount: value,
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1337,11 +1569,21 @@ function parseIBKRSectionedReport(allRows, filename) {
       const actionType = (row.Type || row.ActionDescription || '').toUpperCase();
       const isSplit = /SPLIT|FORWARD\s*SPLIT|REVERSE\s*SPLIT/.test(actionType);
       const ratio = parseNum(row.Quantity || row.Ratio || row.SplitRatio) || 1;
+      const symbol = (row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || {};
+      // A corporate action belongs to a security — currency follows the
+      // security's listing, never the account's base currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || row.ActionID || '',
         date: compactDate(row.Date || row.ReportDate || row['Date/Time']),
         type: isSplit ? 'Split' : 'Corporate Action',
-        ticker: (row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.Description || row.ActionDescription || actionType,
         assetClass: normalizedAssetClass(row.AssetClass),
         quantity: isSplit ? ratio : parseNum(row.Quantity),
@@ -1349,7 +1591,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: 0,
         fees: 0,
         netAmount: parseNum(row.Proceeds || row.Value),
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1369,11 +1611,21 @@ function parseIBKRSectionedReport(allRows, filename) {
       const qty = parseNum(row.Quantity);
       const isAssign = /ASSIGN/i.test(row.TransactionType || row.Description || '');
       const isExercise = /EXERCISE/i.test(row.TransactionType || row.Description || '');
+      const symbol = (row.UnderlyingSymbol || row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || securityBySymbol[(row.Symbol || '').toUpperCase()] || {};
+      // An option event belongs to its underlying security — currency follows
+      // that security's listing, never the account's base currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || '',
         date: compactDate(row.Date || row['Date/Time'] || row.ReportDate),
         type: isAssign ? 'Option Assignment' : isExercise ? 'Option Exercise' : 'Option',
-        ticker: (row.UnderlyingSymbol || row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.Description || row.Symbol,
         assetClass: 'Option',
         quantity: qty,
@@ -1381,7 +1633,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: parseNum(row.Proceeds),
         fees: Math.abs(parseNum(row.IBCommission || row.Commission)),
         netAmount: parseNum(row.NetCash || row.Proceeds),
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1399,11 +1651,21 @@ function parseIBKRSectionedReport(allRows, filename) {
     .filter(row => row.ClientAccountID && row.ClientAccountID !== '-')
     .map(row => {
       const amount = Math.abs(parseNum(row.TaxAmount || row.Amount));
+      const symbol = (row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || {};
+      // Withholding tax tied to a security inherits that security's currency;
+      // an account-level tax row inherits the account's cash currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || '',
         date: compactDate(row.Date || row['Date/Time'] || row.ReportDate),
         type: 'Withholding Tax',
-        ticker: (row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.Description || 'Withholding tax',
         assetClass: normalizedAssetClass(row.AssetClass),
         quantity: 0,
@@ -1411,7 +1673,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: -amount,
         fees: amount,
         netAmount: -amount,
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1428,6 +1690,13 @@ function parseIBKRSectionedReport(allRows, filename) {
     .filter(row => row.ClientAccountID && row.ClientAccountID !== '-')
     .map(row => {
       const amount = parseNum(row.InterestAmount || row.Amount);
+      // Interest is a pure cash movement (no security) — its currency is the
+      // account's cash-balance currency, which is a legitimate fallback here.
+      const currency = deriveTransactionCurrency({
+        symbol: null,
+        securityCurrency: row.CurrencyPrimary,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.TransactionID || '',
         date: compactDate(row.Date || row['Date/Time'] || row.ReportDate),
@@ -1440,7 +1709,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: amount,
         fees: amount < 0 ? Math.abs(amount) : 0,
         netAmount: amount,
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1469,11 +1738,21 @@ function parseIBKRSectionedReport(allRows, filename) {
       else if (/transfer/i.test(rawType)) type = amount >= 0 ? 'Transfer In' : 'Transfer Out';
       else if (/deposit/i.test(rawType)) type = 'Deposit';
       else if (/withdraw/i.test(rawType)) type = 'Withdrawal';
+      const symbol = (row.Symbol || '').toUpperCase() || null;
+      const security = securityBySymbol[symbol] || {};
+      // Security-linked funds rows (e.g. dividends) carry the security's
+      // currency; pure cash flows carry the account's cash currency.
+      const currency = deriveTransactionCurrency({
+        symbol,
+        securityCurrency: row.CurrencyPrimary || security.CurrencyPrimary,
+        exchange: row.ListingExchange || security.ListingExchange,
+        accountCurrency: account.currency,
+      });
       return resolveSecurityIdentity({
         id: row.ActivityID || '',
         date: compactDate(row.Date || row.ReportDate),
         type,
-        ticker: (row.Symbol || '').toUpperCase() || null,
+        ticker: symbol,
         name: row.ActivityDescription || rawType,
         assetClass: normalizedAssetClass(row.AssetClass),
         quantity: 0,
@@ -1481,7 +1760,7 @@ function parseIBKRSectionedReport(allRows, filename) {
         grossAmount: amount,
         fees: 0,
         netAmount: amount,
-        currency: (row.CurrencyPrimary || account.currency || 'USD').toUpperCase(),
+        currency,
         account: row.ClientAccountID || account.clientAccountId,
         accountType: accountById[row.ClientAccountID]?.accountType || account.accountType,
         institution: 'Interactive Brokers',
@@ -1851,27 +2130,36 @@ export function parseFile(text, filename) {
   }
 
   const headers = allRows[headerRowIndex];
-  const dataRows = allRows.slice(headerRowIndex + 1);
+  let dataRows = allRows.slice(headerRowIndex + 1);
+
+  // Cap at 20,000 data rows to prevent main-thread blocking on huge files.
+  // Files from all major brokers are well under this limit (typically < 5,000 rows).
+  const ROW_LIMIT = 20000;
+  let rowsOmitted = 0;
+  if (dataRows.length > ROW_LIMIT) {
+    rowsOmitted = dataRows.length - ROW_LIMIT;
+    dataRows = dataRows.slice(0, ROW_LIMIT);
+  }
 
   if (isWealthsimpleActivityReport(headers)) {
-    return parseWealthsimpleActivityReport(dataRows, headers, filename);
+    return { ...parseWealthsimpleActivityReport(dataRows, headers, filename), rowsOmitted };
   }
   if (isWealthsimpleHoldingsReport(headers)) {
-    return parseWealthsimpleHoldingsReport(dataRows, headers, filename);
+    return { ...parseWealthsimpleHoldingsReport(dataRows, headers, filename), rowsOmitted };
   }
 
   const broker = detectBroker(headers);
   const columnMap = autoMapColumns(headers, broker);
   const isHoldings = broker === 'unifolio_holdings' || (filename || '').toLowerCase().includes('holding') || (filename || '').toLowerCase().includes('position');
 
-  let valid, errors;
+  let valid, errors, warnings;
   if (isHoldings) {
-    ({ valid, errors } = parseHoldingsRows(dataRows, headers, columnMap));
+    ({ valid, errors, warnings } = parseHoldingsRows(dataRows, headers, columnMap));
   } else {
-    ({ valid, errors } = parseRows(dataRows, headers, columnMap));
+    ({ valid, errors, warnings } = parseRows(dataRows, headers, columnMap));
   }
 
-  return { broker, headers, rawRows: dataRows, columnMap, valid, errors, isHoldings, headerRowIndex };
+  return { broker, headers, rawRows: dataRows, columnMap, valid, errors, warnings: warnings || [], rowsOmitted, isHoldings, headerRowIndex };
 }
 
 // ─── BROKER DISPLAY NAMES ─────────────────────────────────────

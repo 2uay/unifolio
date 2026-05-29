@@ -36,7 +36,7 @@ export default function MetalBreakdownCard({ metal }) {
   const storage = metal.asset_details?.storageNickname;
 
   return (
-    <div className="bg-card rounded-xl border border-border p-4 space-y-3">
+    <div className="glass-panel card-hover rounded-2xl p-4 space-y-3">
       {/* Header */}
       <div className="flex items-start gap-3">
         <span className="text-3xl">{METAL_ICONS[metalType]}</span>

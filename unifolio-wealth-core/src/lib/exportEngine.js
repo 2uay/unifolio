@@ -3,9 +3,7 @@
 // All data export functions — CSV, JSON backup
 // ============================================================
 
-// Quote a CSV cell when it contains a comma, double-quote, or newline (incl. a
-// bare carriage return) so a value can never shift or corrupt later columns.
-function escapeCSV(val) {
+export function escapeCSV(val) {
   if (val == null) return '';
   const s = String(val);
   if (/[",\n\r]/.test(s)) {
@@ -16,7 +14,7 @@ function escapeCSV(val) {
 
 function buildCSV(headers, rows) {
   const lines = [
-    headers.map(escapeCSV).join(','),
+    headers.join(','),
     ...rows.map(row => row.map(escapeCSV).join(',')),
   ];
   return lines.join('\n');
@@ -167,4 +165,37 @@ export function exportFilteredHoldingsCSV(displayHoldings, convert, displayCurre
 
   const csv = buildCSV(headers, rows);
   triggerDownload(csv, `unifolio-holdings-view-${today()}.csv`);
+}
+
+// ─── SELECTED HOLDINGS CSV ─────────────────────────────────────
+
+export function exportSelectedHoldingsCSV(selectedHoldings, getAccount) {
+  const headers = [
+    'Ticker', 'Account', 'Quantity', 'Avg Cost', 'Cost Basis',
+    'Market Value', 'Unrealized P&L', 'Unrealized %', 'Currency',
+  ];
+
+  const rows = (selectedHoldings || []).map(h => {
+    const qty = h.position ?? h.quantity ?? 0;
+    const avgCost = h.average_price ?? h.avgPrice ?? 0;
+    const costBasis = avgCost * qty;
+    const mv = h.market_value ?? h.marketValue ?? (h.lastPrice ?? h.current_price ?? 0) * qty;
+    const unrealized = h.unrealized_gain_loss_amount ?? h.unrealizedAmt ?? mv - costBasis;
+    const unrealizedPct = h.unrealized_gain_loss_percent ?? h.unrealizedPct ?? (costBasis > 0 ? (unrealized / costBasis) * 100 : 0);
+    const acc = typeof getAccount === 'function' ? getAccount(h.account_id ?? h.accountId) : null;
+    return [
+      h.ticker ?? '',
+      acc?.account_type ?? acc?.type ?? '',
+      qty,
+      Number(avgCost).toFixed(4),
+      Number(costBasis).toFixed(2),
+      Number(mv).toFixed(2),
+      Number(unrealized).toFixed(2),
+      Number(unrealizedPct).toFixed(2) + '%',
+      h.currency ?? '',
+    ];
+  });
+
+  const csv = buildCSV(headers, rows);
+  triggerDownload(csv, `unifolio-selection-${today()}.csv`);
 }

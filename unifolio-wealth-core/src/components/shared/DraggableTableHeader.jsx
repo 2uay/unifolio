@@ -35,6 +35,7 @@ export default function DraggableTableHeader({
   rowClassName = '',
   cellClassName = '',
   droppableId = 'table-header',
+  prefixCell = null, // optional: { className, content } — non-draggable first <th>
 }) {
   const orderedColumns = orderedColumnIds
     .map((id) => columns.find((column) => column.id === id))
@@ -58,6 +59,11 @@ export default function DraggableTableHeader({
               {...provided.droppableProps}
               className={rowClassName}
             >
+              {prefixCell && (
+                <th className={cn('whitespace-nowrap align-middle', prefixCell.className)}>
+                  {prefixCell.content}
+                </th>
+              )}
               {orderedColumns.map((column, index) => (
                 <Draggable key={column.id} draggableId={column.id} index={index}>
                   {(dragProvided, snapshot) => (

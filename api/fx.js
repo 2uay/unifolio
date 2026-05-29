@@ -21,6 +21,15 @@
 
 const ALLOWED = new Set(['USD', 'CAD', 'EUR', 'GBP', 'JPY', 'AUD']);
 
+const SAFE_ORIGINS = ['https://unifolio.app', 'http://localhost:5173', 'http://localhost:5174'];
+
+function allowedOrigin(req) {
+  const appOrigin = process.env.APP_ORIGIN;
+  if (appOrigin) return appOrigin;
+  const reqOrigin = req?.headers?.origin;
+  return SAFE_ORIGINS.includes(reqOrigin) ? reqOrigin : SAFE_ORIGINS[1];
+}
+
 async function fromFrankfurter(from, to) {
   // The legacy .app host 301-redirects to .dev; the redirect breaks
   // CORS preflight in browsers but not server-side. We still call .dev
@@ -48,6 +57,14 @@ async function fromOpenErApi(from, to) {
 }
 
 export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', allowedOrigin(req));
+
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    return res.status(200).end();
+  }
+
   const from = String(req.query.from || '').toUpperCase();
   const to = String(req.query.to || '').toUpperCase();
   if (!from || !to) return res.status(400).json({ error: 'from and to are required' });
@@ -58,7 +75,6 @@ export default async function handler(req, res) {
   // 1h edge cache, 24h SWR — FX moves slowly, and we want any
   // momentary upstream blip to keep serving the last good rate.
   res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
-  res.setHeader('Access-Control-Allow-Origin', '*');
 
   if (from === to) {
     return res.json({ from, to, rate: 1, source: 'identity', asOf: new Date().toISOString().slice(0, 10) });

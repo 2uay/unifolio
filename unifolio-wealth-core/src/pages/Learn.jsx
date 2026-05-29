@@ -494,7 +494,7 @@ export default function Learn() {
       <TopicList topics={topics} search={search} />
 
       {/* Bottom CTA */}
-      <div className="rounded-xl border border-border bg-card p-6 text-center space-y-3">
+      <div className="glass-panel rounded-2xl p-6 text-center space-y-3">
         <Layers className="h-8 w-8 text-primary mx-auto" />
         <h3 className="text-base font-bold text-foreground">Ready to apply this to your own portfolio?</h3>
         <p className="text-xs text-muted-foreground max-w-md mx-auto">

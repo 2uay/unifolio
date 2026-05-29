@@ -5,13 +5,16 @@ import { supabase } from '@/lib/supabaseClient';
 
 const ThemeContext = createContext(null);
 
+// The single default theme. Guests and non-Pro users always get this — it is
+// the only theme available without Pro. Pro/Lifetime users can pick any theme.
 const DEFAULT_THEME = 'liquidglass';
+// Legacy default ids that may still live in old localStorage / Supabase rows.
+// They are treated as "no real preference" so users aren't stuck on a stale
+// default after we switched to Liquid Glass.
 const LEGACY_DEFAULT_THEME = 'redblackwhiteaccent';
 const PREVIOUS_DEFAULT_THEME = 'royalpurple';
 const LS_KEY = 'unifolio_default_theme';
 const LS_MONO_KEY = 'unifolio_mono_color';
-const SESSION_RANDOM_KEY = 'unifolio_session_random_theme';
-const LAST_RANDOM_KEY = 'unifolio_last_random_theme';
 
 function persistDefaultTheme() {
   localStorage.setItem(LS_KEY, DEFAULT_THEME);
@@ -36,6 +39,10 @@ export function ThemeProvider({ children }) {
   const committedThemeRef = useRef(DEFAULT_THEME);
   const committedMonoColorRef = useRef('#3b82f6');
   const livingRafRef = useRef(null);
+  // Tracks whether the current user may use non-default themes. Updated once
+  // auth resolves; consulted by changeTheme/setRandomTheme so a non-Pro user
+  // can never land on (or be saved onto) a non-default theme.
+  const isProRef = useRef(false);
 
   const applyCustomMonochrome = (hexColor) => {
     const monoTheme = generateMonochromeTheme(hexColor);
@@ -45,7 +52,6 @@ export function ThemeProvider({ children }) {
     });
     applyThemePaletteVariables(monoTheme, 'custom-monochrome');
     root.style.setProperty('--logo-hue-base', '0deg');
-    root.setAttribute('data-theme', 'custom-monochrome');
   };
 
   const applyById = (themeId, monoColor, { commit = true } = {}) => {
@@ -69,16 +75,16 @@ export function ThemeProvider({ children }) {
   };
 
   useEffect(() => {
-    // Step 1: paint the Liquid Glass default immediately. It is the theme for
-    // everyone except Pro/Lifetime users, whose saved choice (if any) is
-    // applied below once auth resolves. No random themes on load.
+    // Step 1: first paint always uses the Liquid Glass default. Pro users with
+    // a real saved preference get it re-applied below once auth resolves.
+    // Guests and non-Pro users always stay on the default — never random.
     const storedTheme = localStorage.getItem(LS_KEY);
     if (storedTheme === LEGACY_DEFAULT_THEME || storedTheme === PREVIOUS_DEFAULT_THEME) {
       persistDefaultTheme();
     }
     applyById(DEFAULT_THEME);
 
-    // Step 2: subscribe to auth state — load a Pro user's saved theme on sign-in
+    // Step 2: subscribe to auth state — load Supabase preference on sign-in
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (session?.user) {
         try {
@@ -89,37 +95,47 @@ export function ThemeProvider({ children }) {
             .single();
 
           // Plan resolution prefers user_profiles.plan (admin override path)
-          // over auth.users.app_metadata.plan.
+          // over auth.users.app_metadata.plan, so an admin can grant
+          // Lifetime/Pro via a simple SQL update on user_profiles.
           const profilePlan = data?.plan;
           const metaPlan = session.user.app_metadata?.plan;
           const plan = profilePlan && profilePlan !== 'free' ? profilePlan : metaPlan;
           const isLifetime = plan === 'lifetime';
           const isPro = plan === 'pro' || isLifetime;
+          isProRef.current = isPro;
           const savedTheme = data?.theme_id;
           const monoColor = data?.custom_monochrome_color || null;
 
-          // Only Pro/Lifetime users may use a non-default theme. Everyone else
-          // — including a non-Pro user carrying a stale saved theme — gets
-          // Liquid Glass. A Lifetime-only theme is rejected on downgrade.
-          const savedThemeMeta = savedTheme ? themes[savedTheme] : null;
-          const lifetimeBlocked = Boolean(savedThemeMeta?.lifetime) && !isLifetime;
-          const canUseSaved = isPro
-            && Boolean(savedTheme)
-            && savedTheme !== DEFAULT_THEME
-            && (savedTheme === 'custom-monochrome' || Boolean(savedThemeMeta))
-            && !lifetimeBlocked;
-
-          if (canUseSaved) {
-            applyById(savedTheme, monoColor);
-            localStorage.setItem(LS_KEY, savedTheme);
-            if (monoColor) localStorage.setItem(LS_MONO_KEY, monoColor);
-          } else {
+          if (!isPro) {
+            // Non-Pro users only ever get the default theme. Themes are a Pro
+            // feature — no saved preference can override this.
             applyById(DEFAULT_THEME);
             localStorage.setItem(LS_KEY, DEFAULT_THEME);
+          } else {
+            // System-default ids count as "no real preference" so a Pro user
+            // who saved a default long ago isn't stuck on it.
+            const systemDefaults = new Set([DEFAULT_THEME, LEGACY_DEFAULT_THEME, PREVIOUS_DEFAULT_THEME, 'malachite']);
+            // Reject a saved Lifetime-only theme if the user isn't on a
+            // Lifetime plan any more (downgrade case).
+            const savedThemeMeta = savedTheme ? themes[savedTheme] : null;
+            const lifetimeBlocked = Boolean(savedThemeMeta?.lifetime) && !isLifetime;
+            const hasRealUserChoice = Boolean(savedTheme) && !systemDefaults.has(savedTheme) && !lifetimeBlocked;
+
+            if (hasRealUserChoice) {
+              // Pro user with an explicit theme — honour it
+              applyById(savedTheme, monoColor);
+              localStorage.setItem(LS_KEY, savedTheme);
+              if (monoColor) localStorage.setItem(LS_MONO_KEY, monoColor);
+            } else {
+              // Pro user with no real saved theme → the Pro signature theme
+              applyById('unifoliopro');
+              localStorage.setItem(LS_KEY, 'unifoliopro');
+            }
           }
         } catch { /* silent — keep current theme */ }
       } else {
-        // Guests / demo users always get the Liquid Glass default.
+        // Guests/demo users always get the Liquid Glass default.
+        isProRef.current = false;
         applyById(DEFAULT_THEME);
       }
       setIsLoading(false);
@@ -135,14 +151,16 @@ export function ThemeProvider({ children }) {
     return () => subscription.unsubscribe();
   }, []);
 
-  // Living theme animation: shift hues over time
+  // Rainbow hue cycling: shift hues over time. Runs ONLY for themes explicitly
+  // flagged `rainbowCycle` — the genuine rainbow/spectrum themes. The Liquid
+  // Glass default and every other theme stay perfectly still.
   useEffect(() => {
     if (livingRafRef.current) {
       cancelAnimationFrame(livingRafRef.current);
       livingRafRef.current = null;
     }
     const theme = themes[selectedTheme];
-    if (!theme?.isLiving || !theme?.living) return;
+    if (!theme?.rainbowCycle || !theme?.living) return;
 
     const { primaryBaseHue, shiftSpeed, saturation, lightness, chartHueOffsets, chartSat, chartLight, ringOffset = 20, accentOffset, oscillateRange } = theme.living;
     const root = document.documentElement;
@@ -201,19 +219,22 @@ export function ThemeProvider({ children }) {
     };
   }, [selectedTheme]);
 
-  // changeTheme: apply immediately + persist to localStorage + save to Supabase
+  // changeTheme: apply immediately + persist to localStorage + save to Supabase.
+  // Themes are a Pro feature — a non-Pro user can only ever be on the default,
+  // so any attempt to switch off it is coerced back to DEFAULT_THEME.
   const changeTheme = async (themeId, customColor = null) => {
-    const color = themeId === 'custom-monochrome' ? (customColor || customMonochromeColor) : null;
+    const effectiveId = isProRef.current ? themeId : DEFAULT_THEME;
+    const color = effectiveId === 'custom-monochrome' ? (customColor || customMonochromeColor) : null;
 
-    applyById(themeId, color);
-    localStorage.setItem(LS_KEY, themeId);
-    sessionStorage.setItem('unifolio_guest_theme', themeId);
+    applyById(effectiveId, color);
+    localStorage.setItem(LS_KEY, effectiveId);
+    sessionStorage.setItem('unifolio_guest_theme', effectiveId);
     if (color != null) localStorage.setItem(LS_MONO_KEY, color);
     else localStorage.removeItem(LS_MONO_KEY);
 
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (user) await saveToSupabase(user.id, themeId, color);
+      if (user) await saveToSupabase(user.id, effectiveId, color);
     } catch { /* silent */ }
   };
 
@@ -222,16 +243,14 @@ export function ThemeProvider({ children }) {
     applyById(DEFAULT_THEME);
   };
 
-  // Pick a fresh random theme right now and apply it. Clears the per-session
-  // cache so the next `pickSessionRandomTheme()` rolls anew.
+  // Pick a fresh random theme right now and apply it. Random theming is a Pro
+  // feature — non-Pro users always get the Liquid Glass default instead.
   const setRandomTheme = ({ excludePro = false } = {}) => {
-    let lastPick = null;
-    try { lastPick = localStorage.getItem(LAST_RANDOM_KEY); } catch { /* ignore */ }
-    const pick = getRandomTheme({ excludeId: lastPick, excludePro });
-    try {
-      sessionStorage.setItem(SESSION_RANDOM_KEY, pick);
-      localStorage.setItem(LAST_RANDOM_KEY, pick);
-    } catch { /* ignore */ }
+    if (!isProRef.current) {
+      applyById(DEFAULT_THEME);
+      return DEFAULT_THEME;
+    }
+    const pick = getRandomTheme({ excludeId: selectedTheme, excludePro });
     applyById(pick);
     return pick;
   };

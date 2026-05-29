@@ -7,7 +7,11 @@
 // Wired into deletion, export, auth, MFA, and Plaid token-revoke flows. See
 // docs/DATA_RETENTION_POLICY.md §3.4 for the canonical retention policy.
 
-import { makeServiceSupabase, getAuthUser, cors } from '../plaid/_client.js';
+import { makeServiceSupabase, getAuthUser, cors, rejectBadMethod, isPlainObject, sendError } from '../plaid/_client.js';
+
+// Cap the serialized metadata so a client cannot push an unbounded blob into
+// the audit_log table.
+const MAX_METADATA_BYTES = 4096;
 
 const ALLOWED_EVENTS = new Set([
   // Auth
@@ -26,20 +30,33 @@ const ALLOWED_EVENTS = new Set([
 
 export default async function handler(req, res) {
   cors(res);
-  if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (rejectBadMethod(req, res, ['POST', 'OPTIONS'])) return;
 
   const user = await getAuthUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
+  // Reject non-object bodies (arrays, strings, missing) cleanly.
+  if (req.body !== undefined && req.body !== null && !isPlainObject(req.body)) {
+    return res.status(400).json({ error: 'Request body must be a JSON object' });
+  }
+
   const { event_type, metadata } = req.body || {};
-  if (!event_type || !ALLOWED_EVENTS.has(event_type)) {
+  if (typeof event_type !== 'string' || !ALLOWED_EVENTS.has(event_type)) {
     return res.status(400).json({ error: 'Invalid or missing event_type' });
   }
 
   // Strip any PII the client may have sent — we only persist the bare event +
   // small JSON tag (counts, ids, etc.). Caller is trusted to not send raw data.
-  const safeMetadata = (metadata && typeof metadata === 'object') ? metadata : {};
+  // Reject array bodies for metadata and enforce a size cap.
+  let safeMetadata = isPlainObject(metadata) ? metadata : {};
+  try {
+    if (Buffer.byteLength(JSON.stringify(safeMetadata), 'utf8') > MAX_METADATA_BYTES) {
+      return res.status(400).json({ error: 'metadata is too large' });
+    }
+  } catch {
+    // Non-serializable (circular) metadata — drop it rather than fail the write.
+    safeMetadata = {};
+  }
 
   // Capture IP + UA for security investigation. Both are short strings.
   const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').toString().split(',')[0].trim();
@@ -56,8 +73,7 @@ export default async function handler(req, res) {
   });
 
   if (error) {
-    console.error('[audit/write]', error?.message || error);
-    return res.status(500).json({ error: 'Failed to write audit row' });
+    return sendError(res, 500, 'Failed to write audit row', '[audit/write]', error);
   }
 
   res.status(204).end();

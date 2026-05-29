@@ -131,15 +131,20 @@ function mapAccountSubtype(subtype) {
     rrif: 'RRIF',
     resp: 'RESP',
     cash: 'Cash',
+    checking: 'Cash',
+    savings: 'Cash',
   };
-  return map[subtype?.toLowerCase()] ?? subtype ?? 'Brokerage';
+  return map[subtype?.toLowerCase()] ?? 'Brokerage';
 }
 
 function mapSecurityType(type) {
   const map = {
     equity: 'Stock',
     etf: 'ETF',
-    mutual_fund: 'Mutual Fund',
+    // Plaid sends 'mutual fund' (space-separated) and we also handle the underscore variant
+    'mutual fund': 'Fund',
+    mutual_fund: 'Fund',
+    'fixed income': 'Bond',
     fixed_income: 'Bond',
     cash: 'Cash',
     derivative: 'Option',
@@ -153,8 +158,13 @@ function mapTransactionType(type, subtype) {
   if (combined.includes('buy') || combined.includes('purchase')) return 'Buy';
   if (combined.includes('sell') || combined.includes('sale')) return 'Sell';
   if (combined.includes('dividend')) return 'Dividend';
+  // Check specific transfer directions before the generic transfer check
+  if (combined.includes('transfer_in')) return 'Transfer In';
+  if (combined.includes('transfer_out')) return 'Transfer Out';
   if (combined.includes('transfer')) return 'Transfer';
   if (combined.includes('fee') || combined.includes('expense')) return 'Fee';
   if (combined.includes('interest')) return 'Interest';
   return 'Other';
 }
+
+export const __TEST__ = { mapAccountSubtype, mapSecurityType, mapTransactionType, pickNativeCurrency };

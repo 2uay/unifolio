@@ -50,7 +50,7 @@ export default function CustomAssetCard({ asset, onEdit, onDelete }) {
   }
 
   return (
-    <div className="bg-card rounded-xl border border-border overflow-hidden hover:border-primary/30 transition-colors">
+    <div className="glass-panel card-hover rounded-2xl overflow-hidden hover:border-primary/30 transition-colors">
       {/* Header */}
       <div className="px-5 py-4 border-b border-border/50 flex items-start justify-between">
         <div className="flex-1">
