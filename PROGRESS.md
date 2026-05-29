@@ -2036,3 +2036,34 @@ accessibility gap (expandable rows have no tabIndex/onKeyDown).
 **Decisions for future runs:**
 - `PortfolioDataContext.jsx` is now ~40 lines shorter (~680 lines total). Phase 5 completes the I14 extraction series; any remaining candidates would be part of a Phase 6 if warranted.
 - Build passes, 0 lint errors, 579/579 tests passing (10 new).
+
+---
+
+### 2026-05-29 — Backlog replenish (Tier 18)
+
+**Task:** Replenish pass — all Tier 17 tasks completed, 5 new tasks appended to BACKLOG.md.
+
+**Method:** Audited remaining zero-coverage lib modules (`healthScore.js`, `heatmapEngine.js`),
+reviewed `Holdings.jsx` and `PortfolioDataContext.jsx` for remaining extractable functions, and
+scanned for latent security risks. `react-markdown` was already installed but unused.
+
+**New tasks added (Tier 18):**
+- CC1: Unit tests for `calcHealthScore` (healthScore.js, 8 scored factors, Insights page) — zero
+  coverage despite being the primary data point on the Insights health-score panel.
+- CC2: Unit tests for `heatmapEngine.js` color functions — `getHeatmapColor`, `formatHeatmapLabel`,
+  `getHeatmapCellColor` (pure functions, zero coverage, Holdings heatmap view).
+- CC3: Replace `dangerouslySetInnerHTML` with `react-markdown` in `TransactionAIAssistant.jsx` —
+  AI responses rendered with raw regex markdown conversion; latent XSS if AI reflects injected HTML.
+  `react-markdown@9.0.1` already installed but unused.
+- CC4: Extract `buildRealizedTickerGroups` from Holdings.jsx to `src/lib/realizedGroupsEngine.js`
+  (I15 Phase 3) — 90-line module-scope function, untestable, powers the Closed Positions section.
+- CC5: Extract `mergeEngineRecomputation` from PortfolioDataContext.jsx (I14 Phase 6) — 100-line
+  engine integration layer, the most critical untested function in the system.
+
+**Decisions for future runs:**
+- `heatmapEngine.js` functions are used in `Holdings.jsx` via inline JSX (not a separate component
+  import) so no import changes are needed for test extraction.
+- `react-markdown` disallowedElements safety backstop should include `['script', 'iframe', 'object']`.
+- CC5 requires `vi.mock` for `transactionEngineEnabled` and `buildHoldingsFromTransactions`;
+  `transactionEngineEnabled` is in `src/lib/transactionEngine.js` (verify export path first).
+- PR #39 (`[autodev] Cumulative release`) remains open as the single cumulative draft PR.
