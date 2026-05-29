@@ -19,7 +19,7 @@ import { getLocallyDeletedAccountIds, isLocalDeleteAllPending } from '@/lib/data
 import { displayTicker, securityKey } from '@/lib/securityIdentity';
 import { buildHoldingsFromTransactions } from '@/lib/transactionEngine';
 import { linkTransferTransactions } from '@/lib/transferLinker';
-import { withAliases, normalizeTransaction, normalizeRealized, buildSnapshotsFallback, calculateContributionTotals } from '@/lib/holdingsNormalizer';
+import { withAliases, normalizeTransaction, normalizeRealized, buildSnapshotsFallback, calculateContributionTotals, applyTransferContextToHoldings } from '@/lib/holdingsNormalizer';
 import { enrichHoldingsWithMarketData } from '@/lib/marketEnricher';
 
 const PortfolioDataContext = createContext(null);
@@ -270,47 +270,6 @@ async function buildHistoricalSnapshots(holdings, accounts, transactions) {
   return snapshots;
 }
 
-
-function applyTransferContextToHoldings(holdings = [], transactions = [], accounts = []) {
-  const accountLookup = new Map(accounts.flatMap(a => [[a.id, a], [a.account_name, a]].filter(([key]) => key)));
-  const activeTransfers = transactions
-    .filter(t => ['position_transfer', 'transfer_in', 'transfer_out'].includes(t.type))
-    .filter(t => t.ticker && safeNumber(t.quantity) > 0)
-    .filter(t => t.destination_account_id || t.transfer_context?.destinationAccount);
-
-  if (!activeTransfers.length) return holdings;
-
-  return holdings.map(holding => {
-    const match = activeTransfers.find(t => {
-      const sameSecurity = securityKey(t) === securityKey(holding);
-      const sameSource = !t.source_account_id || t.source_account_id === holding.account_id || t.transfer_context?.sourceAccount === holding.account_id;
-      return sameSecurity && sameSource && Math.abs(safeNumber(t.quantity) - safeNumber(holding.quantity)) <= Math.max(0.01, safeNumber(holding.quantity) * 0.01);
-    });
-    if (!match) return holding;
-    const destinationRaw = match.destination_account_id || match.transfer_context?.destinationAccount;
-    const destination = accountLookup.get(destinationRaw);
-    if (!destination?.id || destination.id === holding.account_id) return holding;
-    return {
-      ...holding,
-      account_id: destination.id,
-      accountId: destination.id,
-      accountType: destination.account_type || holding.accountType,
-      transfer_context: match.transfer_context,
-      purchase_history: (holding.purchase_history || []).map(lot => ({
-        ...lot,
-        transferDate: match.date,
-        sourceAccount: match.source_account_id || match.transfer_context?.sourceAccount || holding.account_id,
-        destinationAccount: destination.id,
-      })),
-      purchaseHistory: (holding.purchase_history || []).map(lot => ({
-        ...lot,
-        transferDate: match.date,
-        sourceAccount: match.source_account_id || match.transfer_context?.sourceAccount || holding.account_id,
-        destinationAccount: destination.id,
-      })),
-    };
-  });
-}
 
 function sampleBundle() {
   return {

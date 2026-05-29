@@ -138,8 +138,7 @@ export function normalizeRealized(row) {
 // Detects whether a transaction is a real external cash deposit/withdrawal
 // vs. an internal account-to-account transfer. If both source and destination
 // are known internal account IDs the movement is classified as internal (null).
-// Not exported here — exported in BB5 alongside applyTransferContextToHoldings.
-function isExternalCashContribution(t, knownAccountIds) {
+export function isExternalCashContribution(t, knownAccountIds) {
   const type = String(t.transaction_type ?? t.type ?? '').toLowerCase().replace(/\s+/g, '_');
   const hasTicker = Boolean(t.ticker);
   const source = t.source_account_id || t.transfer_context?.sourceAccount || '';
@@ -186,6 +185,52 @@ export function calculateContributionTotals(transactions = [], accounts = []) {
     totals.netContributions = totals.totalDeposited - totals.totalWithdrawn;
     return totals;
   }, { totalDeposited: 0, totalWithdrawn: 0, netContributions: 0, byCurrency: {} });
+}
+
+// Annotates holdings with transfer-context data: when a position_transfer,
+// transfer_in, or transfer_out transaction matches a holding (same security,
+// source account, quantity within 1% tolerance), the holding's account_id is
+// repointed to the destination account and purchase lots are annotated with
+// the transfer date and accounts involved.
+export function applyTransferContextToHoldings(holdings = [], transactions = [], accounts = []) {
+  const accountLookup = new Map(accounts.flatMap(a => [[a.id, a], [a.account_name, a]].filter(([key]) => key)));
+  const activeTransfers = transactions
+    .filter(t => ['position_transfer', 'transfer_in', 'transfer_out'].includes(t.type))
+    .filter(t => t.ticker && safeNumber(t.quantity) > 0)
+    .filter(t => t.destination_account_id || t.transfer_context?.destinationAccount);
+
+  if (!activeTransfers.length) return holdings;
+
+  return holdings.map(holding => {
+    const match = activeTransfers.find(t => {
+      const sameSecurity = securityKey(t) === securityKey(holding);
+      const sameSource = !t.source_account_id || t.source_account_id === holding.account_id || t.transfer_context?.sourceAccount === holding.account_id;
+      return sameSecurity && sameSource && Math.abs(safeNumber(t.quantity) - safeNumber(holding.quantity)) <= Math.max(0.01, safeNumber(holding.quantity) * 0.01);
+    });
+    if (!match) return holding;
+    const destinationRaw = match.destination_account_id || match.transfer_context?.destinationAccount;
+    const destination = accountLookup.get(destinationRaw);
+    if (!destination?.id || destination.id === holding.account_id) return holding;
+    return {
+      ...holding,
+      account_id: destination.id,
+      accountId: destination.id,
+      accountType: destination.account_type || holding.accountType,
+      transfer_context: match.transfer_context,
+      purchase_history: (holding.purchase_history || []).map(lot => ({
+        ...lot,
+        transferDate: match.date,
+        sourceAccount: match.source_account_id || match.transfer_context?.sourceAccount || holding.account_id,
+        destinationAccount: destination.id,
+      })),
+      purchaseHistory: (holding.purchase_history || []).map(lot => ({
+        ...lot,
+        transferDate: match.date,
+        sourceAccount: match.source_account_id || match.transfer_context?.sourceAccount || holding.account_id,
+        destinationAccount: destination.id,
+      })),
+    };
+  });
 }
 
 export function withAliases(holding, accountMap = {}) {

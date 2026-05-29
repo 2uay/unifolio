@@ -2012,3 +2012,27 @@ accessibility gap (expandable rows have no tabIndex/onKeyDown).
 - The mobile view uses `<button>` elements (already keyboard-accessible natively) — no change needed there.
 - The editing `<tr>` (inline edit form row) and the expansion `<tr>` (detail panel row) are informational/interactive-child rows, not independently expandable — no keyboard treatment needed.
 - Build passes, 0 lint errors, 569/569 tests passing (no new tests — pure accessibility/event wiring).
+
+---
+
+### 2026-05-29 — BB5: Extract `applyTransferContextToHoldings` + `isExternalCashContribution` from PortfolioDataContext.jsx
+
+**Task:** BB5 — Extract `applyTransferContextToHoldings` and `isExternalCashContribution` from `PortfolioDataContext.jsx` (I14 Phase 5, architecture)
+
+**Context:** `isExternalCashContribution` was already moved to `holdingsNormalizer.js` in BB3 but not exported (comment noted BB5 would export it). `applyTransferContextToHoldings` (~40 lines) remained inline in `PortfolioDataContext.jsx`.
+
+**Changes:**
+- `src/lib/holdingsNormalizer.js`:
+  - Changed `function isExternalCashContribution` → `export function isExternalCashContribution` (removed the "Not exported here" comment; exports alongside `applyTransferContextToHoldings`).
+  - Added `export function applyTransferContextToHoldings(holdings, transactions, accounts)` — moved verbatim from `PortfolioDataContext.jsx`. Uses `safeNumber` and `securityKey` already imported in this module.
+- `src/lib/PortfolioDataContext.jsx`:
+  - Removed the 40-line inline `applyTransferContextToHoldings` function definition.
+  - Added `applyTransferContextToHoldings` to the existing `holdingsNormalizer` import line.
+- `test/holdingsNormalizer.test.js`:
+  - Added `isExternalCashContribution` and `applyTransferContextToHoldings` to the import line.
+  - Added `describe('isExternalCashContribution')` (5 tests): deposit with no source → "deposit"; deposit where source is a known internal account → null; buy transaction → null; withdrawal from unknown source → "withdrawal"; transaction with ticker → null.
+  - Added `describe('applyTransferContextToHoldings')` (5 tests): matched transfer_in repoints account_id to destination; unmatched holding unchanged; input array not mutated; purchase lots annotated with transferDate + accounts; empty transactions returns same reference.
+
+**Decisions for future runs:**
+- `PortfolioDataContext.jsx` is now ~40 lines shorter (~680 lines total). Phase 5 completes the I14 extraction series; any remaining candidates would be part of a Phase 6 if warranted.
+- Build passes, 0 lint errors, 579/579 tests passing (10 new).

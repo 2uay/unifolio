@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { inferCanonicalCurrency, correctedCurrencyForExchange, withAliases, normalizeTransaction, normalizeRealized, buildSnapshotsFallback, calculateContributionTotals } from '../src/lib/holdingsNormalizer';
+import { inferCanonicalCurrency, correctedCurrencyForExchange, withAliases, normalizeTransaction, normalizeRealized, buildSnapshotsFallback, calculateContributionTotals, isExternalCashContribution, applyTransferContextToHoldings } from '../src/lib/holdingsNormalizer';
 
 describe('inferCanonicalCurrency', () => {
   it('returns USD for NYSE exchange', () => {
@@ -380,5 +380,117 @@ describe('calculateContributionTotals', () => {
     expect(result.byCurrency.CAD.deposited).toBe(500);
     expect(result.byCurrency.CAD.withdrawn).toBe(100);
     expect(result.byCurrency.USD.deposited).toBe(200);
+  });
+});
+
+describe('isExternalCashContribution', () => {
+  const knownIds = new Set(['acc-1', 'acc-2']);
+
+  it('deposit with no source/destination → "deposit"', () => {
+    const t = { type: 'deposit', total_amount: 1000 };
+    expect(isExternalCashContribution(t, knownIds)).toBe('deposit');
+  });
+
+  it('deposit where source is a known internal account ID → null (internal transfer)', () => {
+    const t = { type: 'transfer_in', source_account_id: 'acc-1', destination_account_id: 'acc-2' };
+    expect(isExternalCashContribution(t, knownIds)).toBeNull();
+  });
+
+  it('buy transaction → null', () => {
+    const t = { type: 'buy', ticker: 'AAPL', total_amount: 5000 };
+    expect(isExternalCashContribution(t, knownIds)).toBeNull();
+  });
+
+  it('withdrawal from unknown source → "withdrawal"', () => {
+    const t = { type: 'withdrawal', total_amount: 200 };
+    expect(isExternalCashContribution(t, knownIds)).toBe('withdrawal');
+  });
+
+  it('transaction with ticker is treated as security trade, not cash → null', () => {
+    const t = { type: 'deposit', ticker: 'AAPL', total_amount: 500 };
+    expect(isExternalCashContribution(t, knownIds)).toBeNull();
+  });
+});
+
+describe('applyTransferContextToHoldings', () => {
+  const accounts = [
+    { id: 'acc-src', account_name: 'RRSP', account_type: 'RRSP' },
+    { id: 'acc-dst', account_name: 'TFSA', account_type: 'TFSA' },
+  ];
+
+  it('holding with a matched transfer_in gets repointed to the destination account', () => {
+    const holdings = [{
+      ticker: 'AAPL', quantity: 10, account_id: 'acc-src', purchase_history: [],
+    }];
+    const transactions = [{
+      type: 'transfer_in',
+      ticker: 'AAPL',
+      quantity: 10,
+      source_account_id: 'acc-src',
+      destination_account_id: 'acc-dst',
+      date: '2024-03-01',
+      transfer_context: {},
+    }];
+    const result = applyTransferContextToHoldings(holdings, transactions, accounts);
+    expect(result[0].account_id).toBe('acc-dst');
+    expect(result[0].accountType).toBe('TFSA');
+  });
+
+  it('holding with no matching transfer remains unchanged', () => {
+    const holdings = [{
+      ticker: 'MSFT', quantity: 5, account_id: 'acc-src', purchase_history: [],
+    }];
+    const transactions = [{
+      type: 'transfer_in',
+      ticker: 'AAPL',
+      quantity: 5,
+      destination_account_id: 'acc-dst',
+      transfer_context: {},
+    }];
+    const result = applyTransferContextToHoldings(holdings, transactions, accounts);
+    expect(result[0].account_id).toBe('acc-src');
+  });
+
+  it('does not mutate the input holdings array', () => {
+    const original = [{ ticker: 'AAPL', quantity: 10, account_id: 'acc-src', purchase_history: [] }];
+    const transactions = [{
+      type: 'position_transfer',
+      ticker: 'AAPL',
+      quantity: 10,
+      destination_account_id: 'acc-dst',
+      transfer_context: {},
+    }];
+    const result = applyTransferContextToHoldings(original, transactions, accounts);
+    // original array reference unchanged
+    expect(original[0].account_id).toBe('acc-src');
+    // result is a new array
+    expect(result).not.toBe(original);
+  });
+
+  it('purchase lots are annotated with transferDate and accounts', () => {
+    const holdings = [{
+      ticker: 'AAPL',
+      quantity: 10,
+      account_id: 'acc-src',
+      purchase_history: [{ qty: 10, price: 150 }],
+    }];
+    const transactions = [{
+      type: 'transfer_in',
+      ticker: 'AAPL',
+      quantity: 10,
+      source_account_id: 'acc-src',
+      destination_account_id: 'acc-dst',
+      date: '2024-06-15',
+      transfer_context: {},
+    }];
+    const result = applyTransferContextToHoldings(holdings, transactions, accounts);
+    expect(result[0].purchase_history[0].transferDate).toBe('2024-06-15');
+    expect(result[0].purchase_history[0].destinationAccount).toBe('acc-dst');
+  });
+
+  it('returns input unchanged when no transfer transactions exist', () => {
+    const holdings = [{ ticker: 'AAPL', quantity: 10, account_id: 'acc-src' }];
+    const result = applyTransferContextToHoldings(holdings, [], accounts);
+    expect(result).toBe(holdings);
   });
 });

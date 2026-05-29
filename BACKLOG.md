@@ -1236,7 +1236,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   (sorted by date server-side) so no `aria-sort` is needed. No visual change to mouse behavior.
   **Files:** `src/pages/Transactions.jsx` (clickable `<tr>` at line ~354)
 
-- [ ] **BB5 — Extract `applyTransferContextToHoldings` and `isExternalCashContribution` from PortfolioDataContext.jsx (I14 Phase 5, architecture).**
+- [x] **BB5 — Extract `applyTransferContextToHoldings` and `isExternalCashContribution` from PortfolioDataContext.jsx (I14 Phase 5, architecture).**
   Two more pure functions remain inline in `PortfolioDataContext.jsx` (lines ~289–355):
   `isExternalCashContribution` (~12 lines) detects whether a transaction is a real external cash
   deposit/withdrawal vs. an internal transfer (by checking if both source and destination accounts
