@@ -1225,7 +1225,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   **Files:** `src/lib/holdingsNormalizer.js` (add exports), `src/lib/PortfolioDataContext.jsx`
   (import substitution), `test/holdingsNormalizer.test.js` (append tests)
 
-- [ ] **BB4 — Keyboard accessibility for Transactions table rows (accessibility).**
+- [x] **BB4 — Keyboard accessibility for Transactions table rows (accessibility).**
   `src/pages/Transactions.jsx` renders a table of transactions where clicking a `<tr>` expands a
   detail panel — but the rows have no `tabIndex`, no `onKeyDown`, and no ARIA state, so keyboard
   users cannot expand or collapse rows without a mouse. Apply the same pattern used in Holdings

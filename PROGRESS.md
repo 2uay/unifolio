@@ -1991,3 +1991,24 @@ accessibility gap (expandable rows have no tabIndex/onKeyDown).
 - `applyTransferContextToHoldings` remains inline in `PortfolioDataContext.jsx` (BB5's scope).
 - `PortfolioDataContext.jsx` is now ~45 lines shorter.
 - Build passes, 0 lint errors, 569/569 tests passing (10 new).
+
+---
+
+### 2026-05-29 — BB4: Keyboard accessibility for Transactions table rows
+
+**Task:** BB4 — Keyboard accessibility for Transactions table rows (accessibility)
+
+**Root cause:** `src/pages/Transactions.jsx` rendered clickable `<tr>` rows with an `onClick` to expand the detail panel but no keyboard equivalents — no `tabIndex`, no `onKeyDown`, and no ARIA state. Keyboard users could not expand or collapse transaction rows without a mouse.
+
+**Changes:**
+- `src/pages/Transactions.jsx` (desktop table `<tr>`, line ~354):
+  - Added `tabIndex={0}` — puts each row in the Tab key sequence.
+  - Added `role="row"` — explicit ARIA role (clarifies the element is interactive).
+  - Added `aria-expanded={isExpanded}` — communicates expanded/collapsed state to screen readers.
+  - Added `onKeyDown` handler: Enter or Space → `e.preventDefault()` + toggle `expandedId` (same as `onClick`); Escape (when expanded) → `setExpandedId(null)` to close.
+  - Added `focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring` to the `className` for a visible keyboard focus ring.
+
+**Decisions for future runs:**
+- The mobile view uses `<button>` elements (already keyboard-accessible natively) — no change needed there.
+- The editing `<tr>` (inline edit form row) and the expansion `<tr>` (detail panel row) are informational/interactive-child rows, not independently expandable — no keyboard treatment needed.
+- Build passes, 0 lint errors, 569/569 tests passing (no new tests — pure accessibility/event wiring).

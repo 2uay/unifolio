@@ -352,8 +352,19 @@ export default function Transactions() {
                 return (
                   <React.Fragment key={tx.id}>
                     <tr
-                      className={cn('border-b border-border/50 hover:bg-secondary/20 transition-colors cursor-pointer', isExpanded && 'bg-secondary/20')}
+                      className={cn('border-b border-border/50 hover:bg-secondary/20 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring', isExpanded && 'bg-secondary/20')}
                       onClick={() => setExpandedId(prev => prev === tx.id ? null : tx.id)}
+                      tabIndex={0}
+                      role="row"
+                      aria-expanded={isExpanded}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setExpandedId(prev => prev === tx.id ? null : tx.id);
+                        } else if (e.key === 'Escape' && isExpanded) {
+                          setExpandedId(null);
+                        }
+                      }}
                     >
                       {visibleColumns.map((columnId) => (
                         <td key={`${tx.id}-${columnId}`} className={cn('px-4 py-2.5', ['quantity', 'price', 'total', 'fees', 'edit'].includes(columnId) ? 'text-right' : 'text-left')}>
