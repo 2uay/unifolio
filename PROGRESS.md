@@ -1965,3 +1965,29 @@ accessibility gap (expandable rows have no tabIndex/onKeyDown).
 **Decisions for future runs:**
 - The `?? subtype` fallback in `mapAccountSubtype` was removed because it returned raw Plaid subtype strings (e.g. `'checking'`) which are not valid account types in Unifolio's schema. The safe default is `'Brokerage'`.
 - Build passes, 0 lint errors, 559/559 tests passing (35 new).
+
+---
+
+### 2026-05-29 — BB3: Extract `buildSnapshotsFallback` + `calculateContributionTotals` from PortfolioDataContext.jsx
+
+**Task:** BB3 — Extract `buildSnapshotsFallback` + `calculateContributionTotals` from `PortfolioDataContext.jsx` (I14 Phase 4, architecture)
+
+**Root cause:** Both functions were pure (no React, no context) but lived inline in `PortfolioDataContext.jsx`, making them impossible to test in isolation. `buildSnapshotsFallback` is the fallback snapshot builder used when no price history exists; `calculateContributionTotals` sums external cash contributions from transactions.
+
+**Changes:**
+- `src/lib/holdingsNormalizer.js`:
+  - Added private `isExternalCashContribution` helper (not yet exported — BB5 will export it alongside `applyTransferContextToHoldings`). It was moved here because `calculateContributionTotals` calls it, and both need to live in the same module.
+  - Added `export function buildSnapshotsFallback(holdings, accounts)` — unchanged logic, with JSDoc.
+  - Added `export function calculateContributionTotals(transactions, accounts)` — unchanged logic, with JSDoc.
+- `src/lib/PortfolioDataContext.jsx`:
+  - Removed ~45-line inline definitions of `isExternalCashContribution`, `buildSnapshotsFallback`, and `calculateContributionTotals`.
+  - Updated `holdingsNormalizer` import to include `buildSnapshotsFallback` and `calculateContributionTotals`.
+- `test/holdingsNormalizer.test.js`: Added two new `describe` blocks (10 new tests):
+  - `buildSnapshotsFallback` (4 tests): correct total value = sum of market values + cash balances; value 0 for empty inputs; shape has required fields; value is a number.
+  - `calculateContributionTotals` (6 tests): deposits + withdrawals summed correctly; non-contribution types (buy/sell/dividend) excluded; internal transfers (both sides are known account IDs) excluded; ticker-bearing transfer_in excluded; zero totals for empty input; byCurrency bucketing correct.
+
+**Decisions for future runs:**
+- `isExternalCashContribution` is intentionally NOT exported yet — BB5 will export it alongside `applyTransferContextToHoldings`. BB5 should note that `isExternalCashContribution` is already in `holdingsNormalizer.js` and only needs to be exported + have tests added.
+- `applyTransferContextToHoldings` remains inline in `PortfolioDataContext.jsx` (BB5's scope).
+- `PortfolioDataContext.jsx` is now ~45 lines shorter.
+- Build passes, 0 lint errors, 569/569 tests passing (10 new).

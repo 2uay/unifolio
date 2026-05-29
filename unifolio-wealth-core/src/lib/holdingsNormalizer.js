@@ -135,6 +135,59 @@ export function normalizeRealized(row) {
   };
 }
 
+// Detects whether a transaction is a real external cash deposit/withdrawal
+// vs. an internal account-to-account transfer. If both source and destination
+// are known internal account IDs the movement is classified as internal (null).
+// Not exported here — exported in BB5 alongside applyTransferContextToHoldings.
+function isExternalCashContribution(t, knownAccountIds) {
+  const type = String(t.transaction_type ?? t.type ?? '').toLowerCase().replace(/\s+/g, '_');
+  const hasTicker = Boolean(t.ticker);
+  const source = t.source_account_id || t.transfer_context?.sourceAccount || '';
+  const destination = t.destination_account_id || t.transfer_context?.destinationAccount || '';
+  const internalTransfer = knownAccountIds.has(source) && knownAccountIds.has(destination);
+  if (hasTicker || internalTransfer) return null;
+  if (type === 'deposit' || type === 'transfer_in') return 'deposit';
+  if (type === 'withdrawal' || type === 'transfer_out') return 'withdrawal';
+  return null;
+}
+
+// Creates a single-point snapshot from current holdings + account cash balances.
+// Used as a fallback when there is no historical price data to reconstruct a
+// full time series.
+export function buildSnapshotsFallback(holdings = [], accounts = []) {
+  const currentValue = holdings.reduce((sum, h) => sum + safeNumber(h.market_value), 0)
+    + accounts.reduce((sum, a) => sum + safeNumber(a.cash_balance), 0);
+  return [{
+    date: new Date().toISOString().slice(0, 10),
+    value: Math.round(currentValue * 100) / 100,
+    daily_return_amount: 0,
+    daily_return_percent: 0,
+    cumulative_return_percent: 0,
+    deposits: 0,
+    withdrawals: 0,
+    net_contributions: 0,
+    valuation_method: 'current_import_value',
+  }];
+}
+
+// Sums external cash deposits and withdrawals from a transaction list.
+// Internal account-to-account transfers (where both sides are known accounts)
+// are excluded — only real external cash movements are counted.
+export function calculateContributionTotals(transactions = [], accounts = []) {
+  const knownAccountIds = new Set(accounts.flatMap(a => [a.id, a.account_name]).filter(Boolean));
+  return transactions.reduce((totals, t) => {
+    const kind = isExternalCashContribution(t, knownAccountIds);
+    if (!kind) return totals;
+    const amount = Math.abs(safeNumber(t.total_amount ?? t.total ?? t.netAmount ?? t.grossAmount));
+    if (kind === 'deposit') totals.totalDeposited += amount;
+    if (kind === 'withdrawal') totals.totalWithdrawn += amount;
+    totals.byCurrency[t.currency || 'USD'] = totals.byCurrency[t.currency || 'USD'] || { deposited: 0, withdrawn: 0 };
+    totals.byCurrency[t.currency || 'USD'][kind === 'deposit' ? 'deposited' : 'withdrawn'] += amount;
+    totals.netContributions = totals.totalDeposited - totals.totalWithdrawn;
+    return totals;
+  }, { totalDeposited: 0, totalWithdrawn: 0, netContributions: 0, byCurrency: {} });
+}
+
 export function withAliases(holding, accountMap = {}) {
   const qty = safeNumber(holding.quantity ?? holding.position);
   const avg = safeNumber(holding.average_price ?? holding.avgPrice);

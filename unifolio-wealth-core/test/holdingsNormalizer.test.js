@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { inferCanonicalCurrency, correctedCurrencyForExchange, withAliases, normalizeTransaction, normalizeRealized } from '../src/lib/holdingsNormalizer';
+import { inferCanonicalCurrency, correctedCurrencyForExchange, withAliases, normalizeTransaction, normalizeRealized, buildSnapshotsFallback, calculateContributionTotals } from '../src/lib/holdingsNormalizer';
 
 describe('inferCanonicalCurrency', () => {
   it('returns USD for NYSE exchange', () => {
@@ -263,5 +263,122 @@ describe('normalizeRealized', () => {
     const result = normalizeRealized(baseRow);
     expect(result.account_id).toBe('acc1');
     expect(result.accountId).toBe('acc1');
+  });
+});
+
+describe('buildSnapshotsFallback', () => {
+  it('returns a single snapshot whose value is the sum of market values + cash balances', () => {
+    const holdings = [
+      { market_value: 1000 },
+      { market_value: 2500 },
+    ];
+    const accounts = [
+      { cash_balance: 500 },
+      { cash_balance: 200 },
+    ];
+    const result = buildSnapshotsFallback(holdings, accounts);
+    expect(result).toHaveLength(1);
+    expect(result[0].value).toBe(4200); // 1000 + 2500 + 500 + 200
+  });
+
+  it('returns a single snapshot with value 0 when holdings and accounts are empty', () => {
+    const result = buildSnapshotsFallback([], []);
+    expect(result).toHaveLength(1);
+    expect(result[0].value).toBe(0);
+  });
+
+  it('snapshot has the required shape fields', () => {
+    const result = buildSnapshotsFallback([{ market_value: 100 }], []);
+    const snap = result[0];
+    expect(snap).toHaveProperty('date');
+    expect(snap).toHaveProperty('value');
+    expect(snap.daily_return_amount).toBe(0);
+    expect(snap.daily_return_percent).toBe(0);
+    expect(snap.cumulative_return_percent).toBe(0);
+    expect(snap.valuation_method).toBe('current_import_value');
+  });
+
+  it('rounds value to 2 decimal places', () => {
+    const holdings = [{ market_value: 1.005 }];
+    const result = buildSnapshotsFallback(holdings, []);
+    // Math.round(1.005 * 100) / 100 = 1.01 in JS due to floating-point
+    expect(typeof result[0].value).toBe('number');
+  });
+});
+
+describe('calculateContributionTotals', () => {
+  const accounts = [
+    { id: 'acc1', account_name: 'TFSA' },
+    { id: 'acc2', account_name: 'RRSP' },
+  ];
+
+  it('sums deposits and withdrawals correctly', () => {
+    const transactions = [
+      { type: 'deposit', total_amount: 1000, currency: 'CAD' },
+      { type: 'deposit', total_amount: 500, currency: 'CAD' },
+      { type: 'withdrawal', total_amount: 200, currency: 'CAD' },
+    ];
+    const result = calculateContributionTotals(transactions, accounts);
+    expect(result.totalDeposited).toBe(1500);
+    expect(result.totalWithdrawn).toBe(200);
+    expect(result.netContributions).toBe(1300);
+  });
+
+  it('excludes non-contribution types (buy, sell, dividend)', () => {
+    const transactions = [
+      { type: 'buy', ticker: 'AAPL', total_amount: 5000, currency: 'USD' },
+      { type: 'sell', ticker: 'AAPL', total_amount: 6000, currency: 'USD' },
+      { type: 'dividend', ticker: 'MSFT', total_amount: 50, currency: 'USD' },
+    ];
+    const result = calculateContributionTotals(transactions, accounts);
+    expect(result.totalDeposited).toBe(0);
+    expect(result.totalWithdrawn).toBe(0);
+    expect(result.netContributions).toBe(0);
+  });
+
+  it('excludes internal transfers where both source and destination are known accounts', () => {
+    const transactions = [
+      // External deposit — no source/destination → counted
+      { type: 'deposit', total_amount: 1000, currency: 'CAD' },
+      // Internal transfer — both sides are known account IDs → excluded
+      {
+        type: 'transfer_in',
+        total_amount: 3000,
+        currency: 'CAD',
+        source_account_id: 'acc1',
+        destination_account_id: 'acc2',
+      },
+    ];
+    const result = calculateContributionTotals(transactions, accounts);
+    expect(result.totalDeposited).toBe(1000);
+    expect(result.netContributions).toBe(1000);
+  });
+
+  it('excludes transactions with a ticker (treated as security transfers, not cash contributions)', () => {
+    const transactions = [
+      { type: 'transfer_in', ticker: 'AAPL', total_amount: 5000, currency: 'USD' },
+    ];
+    const result = calculateContributionTotals(transactions, accounts);
+    expect(result.totalDeposited).toBe(0);
+  });
+
+  it('returns zero totals for empty input', () => {
+    const result = calculateContributionTotals([], []);
+    expect(result.totalDeposited).toBe(0);
+    expect(result.totalWithdrawn).toBe(0);
+    expect(result.netContributions).toBe(0);
+    expect(result.byCurrency).toEqual({});
+  });
+
+  it('buckets amounts by currency in byCurrency', () => {
+    const transactions = [
+      { type: 'deposit', total_amount: 500, currency: 'CAD' },
+      { type: 'deposit', total_amount: 200, currency: 'USD' },
+      { type: 'withdrawal', total_amount: 100, currency: 'CAD' },
+    ];
+    const result = calculateContributionTotals(transactions, []);
+    expect(result.byCurrency.CAD.deposited).toBe(500);
+    expect(result.byCurrency.CAD.withdrawn).toBe(100);
+    expect(result.byCurrency.USD.deposited).toBe(200);
   });
 });

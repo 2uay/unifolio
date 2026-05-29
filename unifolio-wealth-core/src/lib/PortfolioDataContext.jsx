@@ -19,7 +19,7 @@ import { getLocallyDeletedAccountIds, isLocalDeleteAllPending } from '@/lib/data
 import { displayTicker, securityKey } from '@/lib/securityIdentity';
 import { buildHoldingsFromTransactions } from '@/lib/transactionEngine';
 import { linkTransferTransactions } from '@/lib/transferLinker';
-import { withAliases, normalizeTransaction, normalizeRealized } from '@/lib/holdingsNormalizer';
+import { withAliases, normalizeTransaction, normalizeRealized, buildSnapshotsFallback, calculateContributionTotals } from '@/lib/holdingsNormalizer';
 import { enrichHoldingsWithMarketData } from '@/lib/marketEnricher';
 
 const PortfolioDataContext = createContext(null);
@@ -138,21 +138,6 @@ function withTimeout(promise, ms, label) {
 }
 
 
-function buildSnapshotsFallback(holdings, accounts) {
-  const currentValue = holdings.reduce((sum, h) => sum + safeNumber(h.market_value), 0)
-    + accounts.reduce((sum, a) => sum + safeNumber(a.cash_balance), 0);
-  return [{
-    date: new Date().toISOString().slice(0, 10),
-    value: Math.round(currentValue * 100) / 100,
-    daily_return_amount: 0,
-    daily_return_percent: 0,
-    cumulative_return_percent: 0,
-    deposits: 0,
-    withdrawals: 0,
-    net_contributions: 0,
-    valuation_method: 'current_import_value',
-  }];
-}
 
 async function buildHistoricalSnapshots(holdings, accounts, transactions) {
   const today = new Date().toISOString().slice(0, 10);
@@ -285,33 +270,6 @@ async function buildHistoricalSnapshots(holdings, accounts, transactions) {
   return snapshots;
 }
 
-
-function isExternalCashContribution(t, knownAccountIds) {
-  const type = String(t.transaction_type ?? t.type ?? '').toLowerCase().replace(/\s+/g, '_');
-  const hasTicker = Boolean(t.ticker);
-  const source = t.source_account_id || t.transfer_context?.sourceAccount || '';
-  const destination = t.destination_account_id || t.transfer_context?.destinationAccount || '';
-  const internalTransfer = knownAccountIds.has(source) && knownAccountIds.has(destination);
-  if (hasTicker || internalTransfer) return null;
-  if (type === 'deposit' || type === 'transfer_in') return 'deposit';
-  if (type === 'withdrawal' || type === 'transfer_out') return 'withdrawal';
-  return null;
-}
-
-function calculateContributionTotals(transactions = [], accounts = []) {
-  const knownAccountIds = new Set(accounts.flatMap(a => [a.id, a.account_name]).filter(Boolean));
-  return transactions.reduce((totals, t) => {
-    const kind = isExternalCashContribution(t, knownAccountIds);
-    if (!kind) return totals;
-    const amount = Math.abs(safeNumber(t.total_amount ?? t.total ?? t.netAmount ?? t.grossAmount));
-    if (kind === 'deposit') totals.totalDeposited += amount;
-    if (kind === 'withdrawal') totals.totalWithdrawn += amount;
-    totals.byCurrency[t.currency || 'USD'] = totals.byCurrency[t.currency || 'USD'] || { deposited: 0, withdrawn: 0 };
-    totals.byCurrency[t.currency || 'USD'][kind === 'deposit' ? 'deposited' : 'withdrawn'] += amount;
-    totals.netContributions = totals.totalDeposited - totals.totalWithdrawn;
-    return totals;
-  }, { totalDeposited: 0, totalWithdrawn: 0, netContributions: 0, byCurrency: {} });
-}
 
 function applyTransferContextToHoldings(holdings = [], transactions = [], accounts = []) {
   const accountLookup = new Map(accounts.flatMap(a => [[a.id, a], [a.account_name, a]].filter(([key]) => key)));

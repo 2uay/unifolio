@@ -1207,7 +1207,7 @@ This is the queue the `/next-task` command works through. Run it on a loop
   making private internals public API.
   **Files:** `src/lib/plaidNormalizer.js` (add `__TEST__` export), new `test/plaidNormalizer.test.js`
 
-- [ ] **BB3 — Extract `buildSnapshotsFallback` + `calculateContributionTotals` from PortfolioDataContext.jsx (I14 Phase 4, architecture).**
+- [x] **BB3 — Extract `buildSnapshotsFallback` + `calculateContributionTotals` from PortfolioDataContext.jsx (I14 Phase 4, architecture).**
   Following W4/X4/Y5 extractions, `PortfolioDataContext.jsx` is still 750 lines. The next
   extractable pure functions are `buildSnapshotsFallback` (lines ~141–156, creates time-series
   snapshots from holdings+accounts when no historical data exists — used by `buildHistoricalSnapshots`
