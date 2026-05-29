@@ -1254,3 +1254,100 @@ This is the queue the `/next-task` command works through. Run it on a loop
   No behavior change — pure structural refactor.
   **Files:** `src/lib/holdingsNormalizer.js` (add exports), `src/lib/PortfolioDataContext.jsx`
   (import substitution), `test/holdingsNormalizer.test.js` (append tests)
+
+## Tier 18 — Test Coverage, Architecture & Security (replenish batch 2026-05-29)
+
+- [ ] **CC1 — Unit tests for `calcHealthScore` in `healthScore.js` (correctness coverage HIGH).**
+  `src/lib/healthScore.js` (260 lines) exports `calcHealthScore` — the engine that drives the
+  portfolio health score and grade shown on the Insights page. It computes 8 scored factors
+  (concentration risk, sector diversification, currency exposure, account type mix, unrealized
+  gain buffer, cash drag, asset class mix, performance trend) with multi-level thresholds. It has
+  zero test coverage; a regression in any threshold silently shows wrong scores and grades to
+  every user on Insights. Add `test/healthScore.test.js` covering:
+  (1) empty holdings → `{ score: 0, grade: 'N/A' }`;
+  (2) single holding at 50% of portfolio → concentration factor score = 0 (threshold > 40%);
+  (3) single holding at 10% → concentration factor full score (20 pts);
+  (4) single sector → sector score = 2 (single-sector penalty);
+  (5) 4 sectors with low HHI → sector score = 15 (well-diversified);
+  (6) TFSA + Margin account mix → account type score = 10 (registered + non-registered);
+  (7) 40% unrealized gain → unrealized buffer score = 15;
+  (8) total score ≥ 80 → grade `'A'`; total 65-79 → `'B'`; total 45-64 → `'C'`; < 45 → `'D'`;
+  (9) `factors` array has 8 entries with `id`, `score`, `max`, `note`, `good` fields.
+  Keep fixtures minimal (2-5 synthetic holdings). No changes to `healthScore.js`.
+  **Files:** new `test/healthScore.test.js`, `src/lib/healthScore.js`
+
+- [ ] **CC2 — Unit tests for `heatmapEngine.js` color functions (correctness coverage MEDIUM).**
+  `src/lib/heatmapEngine.js` (137 lines) exports `getHeatmapColor`, `formatHeatmapLabel`, and
+  `getHeatmapCellColor` — pure functions that map portfolio concentration percentages to HSL color
+  values and labels used by the Holdings page heatmap view. Zero test coverage. A regression
+  corrupts the heatmap display for every user. Add `test/heatmapEngine.test.js` covering:
+  (1) `getHeatmapColor` with `isRealized=true` → `intensity: 0`, transparent background,
+  `label: 'Closed position'`;
+  (2) `pctOfPortfolio=0, maxPctInView=50` → `intensity < 0.2` (subtle tint);
+  (3) `pctOfPortfolio=45, maxPctInView=50` → `absoluteIntensity=0.9` drives `intensity ≥ 0.8`
+  (very-high bucket: `hue=12`, `lightness=45`);
+  (4) relative weight boost: `pctOfPortfolio=10, maxPctInView=10` → `relativeWeight=1.0`,
+  `boostFactor=1.3` (maxPct<20 triggers boost) → `intensity ≥ 0.8`;
+  (5) `formatHeatmapLabel(0.005, 0)` → `'Minimal concentration'`;
+  (6) `formatHeatmapLabel(20, 0.7)` → contains `'High concentration'`;
+  (7) `getHeatmapCellColor` with `isRealized=true` → returns string `'transparent'`;
+  (8) `getHeatmapCellColor(50, 50, false)` → returns an `hsla(...)` string (opacity ≥ 0.25).
+  No changes to `heatmapEngine.js`.
+  **Files:** new `test/heatmapEngine.test.js`, `src/lib/heatmapEngine.js`
+
+- [ ] **CC3 — Replace `dangerouslySetInnerHTML` in `TransactionAIAssistant.jsx` with `react-markdown` (security MEDIUM).**
+  `src/components/transactions/TransactionAIAssistant.jsx` line 53 renders AI assistant responses
+  via `dangerouslySetInnerHTML={{ __html: msg.content.replace(/bold-regex/).replace(/italic-regex/) }}`.
+  This regex conversion does not strip `<script>`, `onerror=`, `<img>`, or other HTML/event
+  handlers that could appear in a prompt-injected AI response. `react-markdown@9.0.1` is already
+  in `package.json` but unused anywhere in `src/`. Fix: add `import ReactMarkdown from
+  'react-markdown'` and replace the `<span dangerouslySetInnerHTML>` with
+  `<ReactMarkdown className="prose prose-sm max-w-none text-xs leading-relaxed">
+  {msg.content}</ReactMarkdown>`. Remove the two `.replace()` regex calls — `react-markdown`
+  handles `**bold**` and `*italic*` natively and never injects raw HTML. Add
+  `disallowedElements={['script', 'iframe', 'object']}` as a safety backstop. Verify that AI
+  response formatting (bold section headers, bullet lists) still renders correctly in the
+  Transaction AI chat panel.
+  **Files:** `src/components/transactions/TransactionAIAssistant.jsx` (line ~53)
+
+- [ ] **CC4 — Extract `buildRealizedTickerGroups` from Holdings.jsx to `src/lib/realizedGroupsEngine.js` (I15 Phase 3, architecture).**
+  `buildRealizedTickerGroups` is a ~90-line module-scope function at line 98 of
+  `src/pages/Holdings.jsx`. It groups FIFO realized positions by ticker, summing proceeds, cost,
+  gain/loss, and fees (with optional FX conversion via a `convert` function), and powers the
+  "Closed Positions" section. It is not exported and cannot be independently tested. Fix: move it
+  verbatim to `src/lib/realizedGroupsEngine.js`, export it, and replace the inline definition in
+  Holdings.jsx with an import. Add `test/realizedGroupsEngine.test.js` covering:
+  (1) single realized position → one group entry with correct ticker, proceeds, cost, gain/loss;
+  (2) two positions for the same ticker → merged into one group with summed proceeds and cost;
+  (3) `convert` function applied — USD position with `displayCurrency='CAD'` → `proceeds_base`,
+  `cost_base`, `gain_loss_base` use converted amounts;
+  (4) empty input array → returns `{}` (no crash);
+  (5) `_isUnclosed: true` position → excluded from groups (only fully-closed positions included).
+  No behavior change — pure structural refactor.
+  **Files:** new `src/lib/realizedGroupsEngine.js`, `src/pages/Holdings.jsx` (import substitution),
+  new `test/realizedGroupsEngine.test.js`
+
+- [ ] **CC5 — Extract `mergeEngineRecomputation` from PortfolioDataContext.jsx (I14 Phase 6, architecture HIGH).**
+  Following the W4/X4/Y5/BB3/BB5 extraction series, `mergeEngineRecomputation` (lines 39–138,
+  ~100 lines) is the next largest untestable function in `PortfolioDataContext.jsx`. It is the
+  integration layer that merges transaction-engine output with broker statement holdings: calls
+  `linkTransferTransactions`, `buildHoldingsFromTransactions`, indexes engine rows by
+  `(account_id::ticker)`, then merges engine-computed values (realized gain, dividends, lot
+  history) into broker rows — preferring broker cost basis when the engine reconstructs zero.
+  This is the most critical function in the system (every reconciled holding passes through it)
+  and is completely untestable in isolation. Fix: move it to `src/lib/holdingsNormalizer.js`,
+  export it, and replace the inline definition in PortfolioDataContext.jsx with an import.
+  The function's dependencies (`transactionEngineEnabled`, `linkTransferTransactions`,
+  `buildHoldingsFromTransactions`, `safeNumber`) must be imported into holdingsNormalizer.js.
+  Add tests to `test/holdingsNormalizer.test.js` using `vi.mock` for `transactionEngineEnabled`
+  and `buildHoldingsFromTransactions`:
+  (1) `transactionEngineEnabled()=false` → input holdings returned unchanged;
+  (2) empty transactions → input holdings returned unchanged;
+  (3) engine qty matches broker qty → engine realized gain, dividends, lots merged in;
+  (4) engine qty mismatches broker → broker cost basis preserved; only flow fields merged;
+  (5) engine cost = 0 but broker cost > 0 → `_broker_cost_preserved: true`, broker cost kept;
+  (6) no matching engine row for a holding → holding returned as-is, no `_engine_computed`.
+  No behavior change — pure structural refactor.
+  **Files:** `src/lib/holdingsNormalizer.js` (add export, add imports), `src/lib/PortfolioDataContext.jsx`
+  (import substitution), `test/holdingsNormalizer.test.js` (append tests), `src/lib/transactionEngine.js`
+  (verify `transactionEngineEnabled` is exported or re-export from holdingsNormalizer)
