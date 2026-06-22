@@ -10,11 +10,12 @@ import { useCurrency } from '@/lib/CurrencyContext';
 import { usePortfolioData } from '@/lib/PortfolioDataContext';
 import { computeTwrSeries } from '@/lib/portfolioEngine';
 import EmptyPortfolioState from '@/components/shared/EmptyPortfolioState';
+import PerformancePageSkeleton from '@/components/shared/PerformancePageSkeleton';
 
 export default function Performance() {
   const { convert, displayCurrency } = useCurrency();
   const { privacyMode } = usePrivacy();
-  const { holdings, accounts, portfolioSnapshots, getInstitutionForAccount, isEmptyPortfolio } = usePortfolioData();
+  const { holdings, accounts, portfolioSnapshots, getInstitutionForAccount, isEmptyPortfolio, isLoadingPortfolio } = usePortfolioData();
   const PM = '••••••';
 
   const snapshots = safeArray(portfolioSnapshots);
@@ -54,6 +55,15 @@ export default function Performance() {
       returnPct: safeDivide(unrealized, convert(costBasis, 'USD')) * 100,
     };
   }).filter(a => a.value > 0).sort((a, b) => b.value - a.value), [accounts, holdings, getInstitutionForAccount, convert, displayCurrency]);
+
+  if (isLoadingPortfolio) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Performance" description="Track your portfolio returns over time" />
+        <PerformancePageSkeleton />
+      </div>
+    );
+  }
 
   if (isEmptyPortfolio) {
     return (
