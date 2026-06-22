@@ -36,12 +36,17 @@ export default function Institutions() {
 
   const loadPlaidItems = useCallback(async () => {
     if (!user) return;
-    const { data } = await supabase
-      .from('plaid_items')
-      .select('id, item_id, institution_name, institution_logo, accounts, last_synced_at, status, error_code')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false });
-    setPlaidItems(data || []);
+    try {
+      const { data } = await supabase
+        .from('plaid_items')
+        .select('id, item_id, institution_name, institution_logo, accounts, last_synced_at, status, error_code')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+      setPlaidItems(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.warn('[Institutions] plaid_items unavailable:', err?.message || err);
+      setPlaidItems([]);
+    }
   }, [user?.id]);
 
   useEffect(() => { loadPlaidItems(); }, [loadPlaidItems]);
